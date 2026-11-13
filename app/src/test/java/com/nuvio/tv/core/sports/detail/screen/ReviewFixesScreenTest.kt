@@ -78,6 +78,14 @@ class FocusRestoreAndBadgeTest {
         GameFocusRestore.arm("g1", 0)
         assertEquals("expired", false, GameFocusRestore.take("g1", GameFocusRestore.TTL_MS + 1))
     }
+    @Test fun `isArmed is true only while a restore is armed and fresh`() {
+        GameFocusRestore.take("g1", 0) // clear any state left by other tests
+        GameFocusRestore.arm("g1", 1_000)
+        assertEquals("armed", true, GameFocusRestore.isArmed(1_100))
+        assertEquals("expired", false, GameFocusRestore.isArmed(1_000 + GameFocusRestore.TTL_MS + 1))
+        GameFocusRestore.take("g1", 1_200)
+        assertEquals("consumed", false, GameFocusRestore.isArmed(1_300))
+    }
     @Test fun `null ids never match`() { GameFocusRestore.arm("g1", 0); assertEquals(false, GameFocusRestore.take(null, 1)) }
 
     @Test fun `period sports drop the bare minute that contradicts the detail clock`() {

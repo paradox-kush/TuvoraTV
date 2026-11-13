@@ -47,6 +47,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -105,6 +108,9 @@ private const val SPORTS_LIVE_REFRESH_INTERVAL_MS = 2 * 60 * 1000L
 /** Slow full refresh: re-pull the entire followed set to discover newly-scheduled fixtures. The
  *  heavy call now runs 4×/hour instead of every 2 minutes — the core of the egress fix. */
 private const val SPORTS_FULL_REFRESH_INTERVAL_MS = 15 * 60 * 1000L
+
+/** Frames to wait for a lazily composed row's FocusRequester to attach before giving up (B168). */
+private const val SPORTS_FOCUS_ATTACH_FRAMES = 10
 
 /**
  * Sports Centre hub (drawer destination): featured event banners, live & upcoming fixtures for
@@ -216,7 +222,16 @@ fun SportsHubScreen(
     // Discovery drill-in: a league/event page listing everything happening in it.
     var leaguePage by remember { mutableStateOf<RadarLeague?>(null) }
     var fixturesPage by remember { mutableStateOf<SportsFixturesCollection?>(null) }
-    val firstFocus = remember { FocusRequester() }
+    // One requester per row the hub can open on; [SportsHubInitialFocusPolicy] picks between them.
+    val featuredFocus = remember { FocusRequester() }
+    val upcomingFocus = remember { FocusRequester() }
+    val browseFocus = remember { FocusRequester() }
+    // Opening-focus state lives ABOVE the sub-page early returns below, so closing a league / fixtures /
+    // match sheet cannot reset it and re-pull focus to the top row (B168).
+    var focusState by remember { mutableStateOf(SportsHubInitialFocusPolicy.State()) }
+    val restoringGameCard = remember {
+        com.nuvio.tv.core.sports.detail.screen.GameFocusRestore.isArmed(RadarTime.nowMs())
+    }
 
     fixturesPage?.let { page ->
         SportsFixturesPage(
@@ -272,10 +287,44 @@ fun SportsHubScreen(
         return
     }
 
+    // Opening focus (B168). A key pressed inside the hub hands focus to the user for good; until
+    // then focus may move UP to a row that loaded late, never down and never twice to one row.
+    // Returning from a game screen: the hub still places focus first (the card's restore moves it
+    // within the hub ~150 ms later and fails if focus is outside it), then counts that restore as
+    // a user move so no late row can pull focus off the restored card.
+    val bestFocus = SportsHubInitialFocusPolicy.best(
+        featured = featured.size,
+        upcoming = upcoming.size,
+        categories = state.catalog.categories.size,
+    )
+    LaunchedEffect(bestFocus, focusState.userMoved, searchActive) {
+        if (searchActive) return@LaunchedEffect
+        val target = SportsHubInitialFocusPolicy.next(focusState, bestFocus)
+            ?: return@LaunchedEffect
+        val requester = when (target) {
+            SportsHubFocusTarget.FEATURED -> featuredFocus
+            SportsHubFocusTarget.UPCOMING -> upcomingFocus
+            SportsHubFocusTarget.BROWSE -> browseFocus
+        }
+        // The row composes during the LazyColumn's measure, after this effect starts, so its
+        // requester may not be attached yet: retry for a few frames instead of giving up.
+        repeat(SPORTS_FOCUS_ATTACH_FRAMES) {
+            if (runCatching { requester.requestFocus() }.getOrDefault(false)) {
+                focusState = SportsHubInitialFocusPolicy.onPlaced(focusState, target, restoringGameCard)
+                return@LaunchedEffect
+            }
+            withFrameNanos { }
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(top = NuvioTheme.spacing.xl),
+            .padding(top = NuvioTheme.spacing.xl)
+            .onPreviewKeyEvent { event ->
+                if (event.type == KeyEventType.KeyDown) focusState = SportsHubInitialFocusPolicy.onUserKey(focusState)
+                false
+            },
     ) {
         Row(
             modifier = Modifier
@@ -347,7 +396,7 @@ fun SportsHubScreen(
                             FeaturedBannerCard(
                                 event = event,
                                 matchCount = state.upcoming(listOf(event.leagueId), nowMs, cap = 99).size,
-                                focusRequester = if (event === featured.first()) firstFocus else null,
+                                focusRequester = if (event === featured.first()) featuredFocus else null,
                                 // Into the event: every match, live + recent — discovery first.
                                 onClick = { state.leagueById(event.leagueId)?.let { leaguePage = it } },
                             )
@@ -369,9 +418,9 @@ fun SportsHubScreen(
                         liveScoreFor = { fx -> fx.id?.let { state.liveScores[it] } },
                         scoreViewFor = { fx -> state.scoreView(fx, nowMs) },
                         onMatch = openGame,
-                        // The featured rail owns first focus when it exists; otherwise the
-                        // top match card does — a follows-only profile used to land nowhere.
-                        firstItemFocusRequester = if (featured.isEmpty()) firstFocus else null,
+                        // The opening-focus target when there is no featured rail (B168 policy);
+                        // also the row's focus-restore fallback.
+                        firstItemFocusRequester = upcomingFocus,
                     )
                 }
             } else if (state.loadingFixtures && (state.follows.isNotEmpty() || featured.isNotEmpty())) {
@@ -445,9 +494,7 @@ fun SportsHubScreen(
                         CategoryTile(
                             category = category,
                             followedCount = category.leagues.count { it.id in state.followedLeagueIds },
-                            focusRequester = if (featured.isEmpty() && upcoming.isEmpty() &&
-                                category === state.catalog.categories.firstOrNull()
-                            ) firstFocus else null,
+                            focusRequester = if (category === state.catalog.categories.firstOrNull()) browseFocus else null,
                             onClick = { browseCategory = category },
                         )
                     }
@@ -457,16 +504,6 @@ fun SportsHubScreen(
                 }
             }
         }
-        }
-    }
-
-    // Initial focus only — re-requesting on every fixture refresh would yank the D-pad
-    // away from wherever the user has navigated to.
-    var initialFocusDone by remember { mutableStateOf(false) }
-    LaunchedEffect(featured.size, upcoming.size) {
-        if (!initialFocusDone && (featured.isNotEmpty() || upcoming.isNotEmpty() || state.catalog.categories.isNotEmpty())) {
-            initialFocusDone = true
-            runCatching { firstFocus.requestFocus() }
         }
     }
 
