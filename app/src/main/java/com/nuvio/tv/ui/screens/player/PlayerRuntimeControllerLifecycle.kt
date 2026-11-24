@@ -48,6 +48,8 @@ internal fun PlayerRuntimeController.releasePlayer(
         }
     }
 
+    networkSwitchRegistration?.dispose()
+    networkSwitchRegistration = null
     // Playback telemetry: how long this release takes (the player's own shutdown is the slow part).
     val teardownEngine = when {
         _exoPlayer != null -> com.nuvio.tv.core.telemetry.playback.PlayEngine.MEDIA3
