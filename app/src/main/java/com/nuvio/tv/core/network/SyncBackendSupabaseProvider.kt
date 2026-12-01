@@ -58,7 +58,7 @@ class SyncBackendSupabaseProvider @Inject constructor(
             ?.takeIf { holder -> holder.backend.hasSameConnectionIdentity(backend) }
             ?.let { return it.client }
 
-        val userAgent = "NuvioTV/${BuildConfig.VERSION_NAME.ifBlank { "dev" }}"
+        val userAgent = "TuvoraTV/${BuildConfig.VERSION_NAME.ifBlank { "dev" }}"
         val rateLimitCoordinator = BackendRateLimitCoordinator()
         lateinit var client: SupabaseClient
         client = createSupabaseClient(
