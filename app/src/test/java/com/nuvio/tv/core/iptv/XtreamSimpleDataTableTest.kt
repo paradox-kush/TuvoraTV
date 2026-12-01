@@ -186,6 +186,20 @@ class XtreamSimpleDataTableTest {
         assertEquals("PHP's bare empty array", 0, parse(Buffer().writeUtf8("[]")).size)
     }
 
+    /**
+     * Regression: Moshi does not skip a UTF-8 BOM, so a PHP panel that prefixes one failed every channel as missing
+     * listings and three of them opened the refusal cooldown on a healthy panel.
+     */
+    @Test
+    fun `a BOM before the body is ignored`() {
+        val bom = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())
+        val start = (now - 3 * hour) / 1000
+        val stop = (now - 2 * hour) / 1000
+        val table = Buffer().write(bom).writeUtf8("""{"epg_listings":[${row(startSec = start, stopSec = stop)}]}""")
+        assertEquals("a BOM-prefixed table yields its rows", 1, parse(table).size)
+        assertEquals("a BOM-prefixed bare empty array is still empty", 0, parse(Buffer().write(bom).writeUtf8("[]")).size)
+    }
+
     /** Some panels send epochs as JSON numbers with a fraction or an exponent; one must not fail the table. */
     @Test
     fun `numeric timestamps with a fraction still parse`() {

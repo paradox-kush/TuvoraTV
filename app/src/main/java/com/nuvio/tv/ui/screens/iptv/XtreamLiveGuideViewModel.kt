@@ -430,8 +430,13 @@ class XtreamLiveGuideViewModel @Inject constructor(
     /** The one history fetch in flight for this playlist, and the channel it is for ([ensureHistory]). */
     private var historyJob: Job? = null
     private var historyJobChannelId: String? = null
-    /** Per-playlist memory of a panel that refuses get_simple_data_table (3 failures → 10 min without asking). */
-    private val historyRefusal = GuideHistoryRefusalPolicy { System.currentTimeMillis() }
+    /**
+     * Per-playlist memory of a panel that refuses get_simple_data_table (3 failures → 10 min without asking).
+     * PROCESS-wide, not per ViewModel: a per-guide copy gave a refusing panel three fresh failures every time the
+     * guide opened. Internal for the test that a new guide sees the old one's refusals.
+     */
+    internal val historyRefusal: com.nuvio.tv.core.iptv.GuideHistoryRefusalPolicy =
+        com.nuvio.tv.core.iptv.GuideHistoryRefusalPolicy.shared
     /** A category under focus is shown once focus rests on it, not on every row passed. */
     private val categorySettler = GuideCategorySettler(viewModelScope) { selectCategory(it) }
     /** The latest "rows follow the window" read; a newer travel step cancels the older one. */
@@ -1680,7 +1685,8 @@ class XtreamLiveGuideViewModel @Inject constructor(
                     nowMs = System.currentTimeMillis(),
                 )
             }
-            // Only a real request speaks for the panel: a fresh stored copy (false) leaves the count alone.
+            // Only a real request speaks for the panel: a fresh stored copy, or no request possible (false), leaves
+            // the count alone.
             when (outcome) {
                 is LoadOutcome.Failed -> historyRefusal.onFailure(acc.id)
                 else -> if (outcome.valueOrNull() == true) historyRefusal.onSuccess(acc.id)
@@ -1693,7 +1699,7 @@ class XtreamLiveGuideViewModel @Inject constructor(
 
     /**
      * UX275: Retry on a failed past-window load. Asked by the viewer only, never by a loop. Asks the panel even
-     * while [GuideHistoryRefusalPolicy] is cooling it down — once per press.
+     * while [com.nuvio.tv.core.iptv.GuideHistoryRefusalPolicy] is cooling it down — once per press.
      */
     fun retryHistory() {
         val channel = _uiState.value.focusedChannel ?: return
@@ -1708,12 +1714,16 @@ class XtreamLiveGuideViewModel @Inject constructor(
         return liveStore.recents.first().map { it.id }.filter { it.startsWith(prefix) }
     }
 
-    /** Streams get_simple_data_table into the EPG table, atomically per channel, pruning as it goes. */
-    private suspend fun refillHistory(playlistId: String, channelId: String, catchUpDays: Int, nowMs: Long) {
-        val acc = account ?: return
-        val streamId = channelId.removePrefix(EPG_CHANNEL_PREFIX).toIntOrNull() ?: return
+    /**
+     * Streams get_simple_data_table into the EPG table, atomically per channel, pruning as it goes. Returns false
+     * when no request could be made (no account, a bad stream id, not an Xtream panel): that is not the panel
+     * answering, so the refusal policy must not read it as a success.
+     */
+    private suspend fun refillHistory(playlistId: String, channelId: String, catchUpDays: Int, nowMs: Long): Boolean {
+        val acc = account ?: return false
+        val streamId = channelId.removePrefix(EPG_CHANNEL_PREFIX).toIntOrNull() ?: return false
         val client = clientFactory.clientFor(acc)
-        if (client !is com.nuvio.tv.core.iptv.XtreamClient) return
+        if (client !is com.nuvio.tv.core.iptv.XtreamClient) return false
         val rows = ArrayList<com.nuvio.tv.core.iptv.content.EpgProgramme>(PROGRAMME_CAP)
         val parsed = client.historicalEpgInto(acc, streamId, channelId, nowMs, catchUpDays) { row ->
             // A corrupt feed must not be able to materialize thousands of rows on a TV stick.
@@ -1725,6 +1735,7 @@ class XtreamLiveGuideViewModel @Inject constructor(
         parsed.exceptionOrNull()?.let { throw it }
         contentDb.refillChannelEpg(playlistId, channelId, rows, nowMs)
         contentDb.pruneEpg(playlistId, com.nuvio.tv.core.iptv.CatchUpEpgWindow.pruneCutoffMs(nowMs, catchUpDays))
+        return true
     }
 
     /**

@@ -4,6 +4,8 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -29,6 +31,7 @@ class CatchUpEpgFetcherTest {
             refill = { _, _, _, _ ->
                 gate?.await()
                 refills.incrementAndGet()
+                true
             },
         )
     }
@@ -121,5 +124,79 @@ class CatchUpEpgFetcherTest {
         runCatching { fetcher.ensure(playlist, "101", 7, now) }
         runCatching { fetcher.ensure(playlist, "101", 7, now) }
         assertEquals("tried both times", 2, attempts.get())
+    }
+
+    /**
+     * Regression: a joiner returned true ("the panel answered") after awaiting an owner whose refill THREW, so the
+     * guide reset the refusal count on a failed fetch. The joiner now gets the owner's failure.
+     */
+    @Test
+    fun `a joiner sees the owner's failure`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val fetcher = CatchUpEpgFetcher(
+            fetchedAt = { _, _ -> null },
+            refill = { _, _, _, _ ->
+                gate.await()
+                error("panel said 403")
+            },
+        )
+        val owner = async { runCatching { fetcher.ensure(playlist, "101", 7, now) } }
+        val joiner = async { runCatching { fetcher.ensure(playlist, "101", 7, now) } }
+        testScheduler.runCurrent()
+        gate.complete(Unit)
+
+        assertTrue("the owner failed", owner.await().isFailure)
+        val joined = joiner.await()
+        assertTrue("the joiner must not read a failed fetch as a success: $joined", joined.isFailure)
+        assertEquals("the same failure", "panel said 403", joined.exceptionOrNull()?.message)
+    }
+
+    /** A joiner gets the owner's own answer, including "no request was made". */
+    @Test
+    fun `a joiner gets the owner's no-request answer`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val fetcher = CatchUpEpgFetcher(
+            fetchedAt = { _, _ -> null },
+            refill = { _, _, _, _ -> gate.await(); false },
+        )
+        val owner = async { fetcher.ensure(playlist, "101", 7, now) }
+        val joiner = async { fetcher.ensure(playlist, "101", 7, now) }
+        testScheduler.runCurrent()
+        gate.complete(Unit)
+
+        assertFalse("owner", owner.await())
+        assertFalse("joiner", joiner.await())
+    }
+
+    /**
+     * Regression: the guide's refill returns early when it cannot ask at all (no account, a bad stream id, not an
+     * Xtream panel), and ensure() still reported "a request was made", so the guide reset the panel's refusal count
+     * without a request. The refill's own "no request" now passes through.
+     */
+    @Test
+    fun `a refill that made no request is not reported as one`() = runTest {
+        val fetcher = CatchUpEpgFetcher(fetchedAt = { _, _ -> null }, refill = { _, _, _, _ -> false })
+        assertFalse("nothing was asked", fetcher.ensure(playlist, "101", 7, now))
+    }
+
+    /** A joiner whose owner's caller left (cancelled) asks for itself rather than failing or claiming an answer. */
+    @Test
+    fun `a joiner takes over a fetch its owner abandoned`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val refills = AtomicInteger()
+        val fetcher = CatchUpEpgFetcher(
+            fetchedAt = { _, _ -> null },
+            refill = { _, _, _, _ ->
+                if (refills.incrementAndGet() == 1) gate.await()
+                true
+            },
+        )
+        val owner = async { fetcher.ensure(playlist, "101", 7, now) }
+        val joiner = async { fetcher.ensure(playlist, "101", 7, now) }
+        testScheduler.runCurrent()
+        owner.cancel()
+
+        assertTrue("the joiner's own fetch answered", joiner.await())
+        assertEquals("the joiner asked again", 2, refills.get())
     }
 }
