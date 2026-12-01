@@ -16,6 +16,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+// Fork: our Media3 1.11 ParsableByteArray reads Build.FINGERPRINT (null on the plain JVM); run on Robolectric.
+@org.junit.runner.RunWith(org.robolectric.RobolectricTestRunner::class)
+@org.robolectric.annotation.Config(sdk = [35], application = android.app.Application::class)
 class BdavDtsHdReaderTest {
 
     private class Sample(val timeUs: Long, val size: Int, val flags: Int)
