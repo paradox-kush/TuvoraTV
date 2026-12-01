@@ -6,6 +6,7 @@ import com.nuvio.tv.ui.util.towardEnd
 import com.nuvio.tv.ui.util.isRtlLayout
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
@@ -120,6 +121,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.res.stringResource
 import com.nuvio.tv.R
 import android.util.Log
+import dev.chrisbanes.haze.HazeInputScale
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.hazeSource
 
 
 @OptIn(ExperimentalTvMaterial3Api::class)
@@ -171,6 +176,11 @@ fun StreamScreen(
                 viewModel.rewatchConsentRepository.dismiss()
             }
         }
+    }
+
+    // Hoisted + remembered once: focus moves never rebuild it. Null (no blur) below API 31.
+    val streamHazeState = remember {
+        if (StreamPanelBlurPolicy.isEnabled(Build.VERSION.SDK_INT)) HazeState() else null
     }
 
     LaunchedEffect(restoreSourceSelection) {
@@ -445,16 +455,22 @@ fun StreamScreen(
         }
     }
 
+    val showOverlay = uiState.showDirectAutoPlayOverlay || uiState.externalPlayerOverlayVisible
+
     Box(
         modifier = Modifier.fillMaxSize()
     ) {
         // Full screen backdrop
         StreamBackdrop(
             backdrop = uiState.backdrop ?: uiState.poster,
-            isLoading = uiState.isLoading
+            isLoading = uiState.isLoading,
+            modifier = if (streamHazeState != null && uiState.autoPlayDecided && !showOverlay) {
+                Modifier.hazeSource(state = streamHazeState)
+            } else {
+                Modifier
+            }
         )
 
-        val showOverlay = uiState.showDirectAutoPlayOverlay || uiState.externalPlayerOverlayVisible
         if (!uiState.autoPlayDecided) {
             LoadingOverlay(
                 visible = true,
@@ -564,6 +580,7 @@ fun StreamScreen(
                         }
                     },
                     onRetry = { viewModel.onEvent(StreamScreenEvent.OnRetry) },
+                    hazeState = streamHazeState,
                     modifier = Modifier
                         .weight(0.6f)
                         .fillMaxHeight()
@@ -630,7 +647,8 @@ fun StreamScreen(
 @Composable
 internal fun StreamBackdrop(
     backdrop: String?,
-    isLoading: Boolean
+    isLoading: Boolean,
+    modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val backgroundColor = NuvioTheme.colors.Background
@@ -648,7 +666,7 @@ internal fun StreamBackdrop(
         label = "backdrop_image_alpha"
     )
 
-    Box(modifier = Modifier
+    Box(modifier = modifier
         .fillMaxSize()
         .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
     ) {
@@ -834,6 +852,7 @@ internal fun RightStreamSection(
     shouldRestoreFocusedStream: Boolean,
     onRestoreFocusedStreamHandled: () -> Unit,
     onRetry: () -> Unit,
+    hazeState: HazeState? = null,
     modifier: Modifier = Modifier
 ) {
     val isRtl = isRtlLayout()
@@ -971,7 +990,24 @@ internal fun RightStreamSection(
                 modifier = Modifier
                     .fillMaxSize()
                     .clip(RoundedCornerShape(NuvioTheme.radii.xl))
-                    .background(NuvioTheme.colors.BackgroundCard.copy(alpha = 0.5f)),
+                    .then(
+                        if (hazeState != null) {
+                            Modifier.hazeEffect(state = hazeState) {
+                                blurRadius = NuvioTheme.effects.blurPanel
+                                noiseFactor = 0.04f
+                                inputScale = HazeInputScale.Fixed(0.66f)
+                            }
+                        } else {
+                            Modifier
+                        }
+                    )
+                    .background(
+                        if (hazeState != null) {
+                            Color(0xFF1C1C1E).copy(alpha = 0.65f)
+                        } else {
+                            NuvioTheme.colors.BackgroundCard.copy(alpha = 0.5f)
+                        }
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 when {
