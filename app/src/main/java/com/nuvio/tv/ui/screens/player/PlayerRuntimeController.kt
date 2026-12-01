@@ -264,6 +264,12 @@ class PlayerRuntimeController(
     internal var currentStreamCacheKey: String? = null
     internal var currentStreamMimeType: String?
     internal var currentHeaders: Map<String, String>
+    // ClearKey DRM pairs of the current stream (`kid:key,kid:key`, hex).
+    internal var currentClearKeys: String? = navigationArgs.clearKeys
+
+    // libmpv decrypts ClearKey DASH and MP4 through FFmpeg, but FFmpeg's HLS demuxer takes no keys.
+    internal val clearKeysNeedExoPlayer: Boolean
+        get() = currentClearKeys != null && currentStreamMimeType == androidx.media3.common.MimeTypes.APPLICATION_M3U8
     internal var streamSubtitles: List<Subtitle> = emptyList()
 
     init {
@@ -275,7 +281,8 @@ class PlayerRuntimeController(
         currentStreamMimeType = PlayerMediaSourceFactory.inferMimeType(
             url = initialPlaybackRequest.url,
             filename = currentFilename,
-            responseHeaders = currentStreamResponseHeaders
+            responseHeaders = currentStreamResponseHeaders,
+            declaredType = navigationArgs.streamType
         )
         currentHeaders = initialPlaybackRequest.headers
         streamSubtitles = StreamSidecarSubtitles.forUrl(initialStreamUrl)
@@ -736,6 +743,8 @@ class PlayerRuntimeController(
     internal var mpvChaptersStreamUrl: String? = null
     internal var exoChapterLoadJob: Job? = null
     internal val mpvTrackRefreshGate = MpvTrackRefreshGate()
+    internal val mpvChapterRefreshGate = MpvTrackRefreshGate()
+    internal var mpvChapterRefreshJob: Job? = null
     internal var pendingMpvHardRestartOnNextAttach: Boolean = false
     internal var mpvEventRelay: MpvEventRelay? = null
     internal var mpvEventRelayEpoch: Long = 0
@@ -831,10 +840,22 @@ class PlayerRuntimeController(
     internal var currentTraktEpisodeMappingKey: String? = null
     internal var hasSentScrobbleStartForCurrentItem: Boolean = false
     internal var hasRequestedScrobbleStartForCurrentItem: Boolean = false
+
+    /** A start was sent for this item while the playback was already past the completion bar. */
+    internal var hasSentStartAboveCompletionBarForCurrentItem: Boolean = false
     internal var scrobbleStartRequestGeneration: Long = 0L
     internal var playbackPreparationJob: Job? = null
     internal var traktMappingJob: Job? = null
     internal var hasSentCompletionScrobbleForCurrentItem: Boolean = false
+
+    /** A start was sent below the bar for this item, so the account owns its playback. */
+    internal var hasOpenedScrobbleSessionForCurrentItem: Boolean = false
+
+    /** Where the last start of this playback began, for a stop that ends above the bar. */
+    internal var scrobbleStartProgressPercent: Double? = null
+
+    /** Identifies this run of the player, so trackers collapse a completion they already wrote. */
+    internal var scrobblePlaybackId: Long = 0L
 
     internal var requestedUseLibassByUser: Boolean = false
     internal var libassPipelineOverrideForCurrentStream: Boolean? = null

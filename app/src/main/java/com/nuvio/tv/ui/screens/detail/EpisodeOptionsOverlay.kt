@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.screens.detail
 
+import com.nuvio.tv.ui.util.towardEnd
+import com.nuvio.tv.ui.util.isRtlLayout
 import android.content.Context
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.animation.AnimatedContent
@@ -106,6 +108,8 @@ internal fun EpisodeOptionsOverlay(
     episode: Video,
     imdbRating: Double? = null,
     isWatched: Boolean,
+    isRewatched: Boolean = false,
+    hasActiveRewatch: Boolean = false,
     blurUnwatchedEpisodes: Boolean = false,
     style: EpisodeOptionsOverlayStyle = EpisodeOptionsOverlayStyle.ARTWORK,
     isPending: Boolean,
@@ -121,6 +125,8 @@ internal fun EpisodeOptionsOverlay(
     onPlayManually: () -> Unit = {},
     showPlayManually: Boolean = false,
     onToggleWatched: () -> Unit,
+    onMarkRewatched: () -> Unit = {},
+    onUnmarkRewatched: () -> Unit = {},
     onMarkSeasonWatched: () -> Unit = {},
     onMarkSeasonUnwatched: () -> Unit = {},
     onMarkPreviousEpisodesWatched: () -> Unit = {},
@@ -133,7 +139,7 @@ internal fun EpisodeOptionsOverlay(
     val density = LocalDensity.current
     val configuration = LocalConfiguration.current
     val overlayColor = Color(0xFF050505)
-    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val isRtl = isRtlLayout()
     val primaryFocusRequester = remember { FocusRequester() }
     val detailsFocusRequester = remember { FocusRequester() }
     val detailsScrollState = rememberScrollState()
@@ -211,17 +217,33 @@ internal fun EpisodeOptionsOverlay(
     }
     val actions = buildList {
         if (showWatchedActions) {
-            add(
-                EpisodeOverlayAction(
-                    label = if (isWatched) {
-                        stringResource(R.string.episodes_mark_unwatched)
-                    } else {
-                        stringResource(R.string.episodes_mark_watched)
-                    },
-                    enabled = !isPending,
-                    onClick = onToggleWatched
+            if (isWatched && hasActiveRewatch) {
+                add(
+                    EpisodeOverlayAction(
+                        label = stringResource(
+                            if (isRewatched) R.string.episodes_mark_not_rewatched
+                            else R.string.episodes_mark_rewatched
+                        ),
+                        enabled = !isPending,
+                        onClick = if (isRewatched) onUnmarkRewatched else onMarkRewatched
+                    )
                 )
-            )
+            }
+            // A recorded rewatch owns the episode until it is removed: only the rewatch action
+            // shows, and the original watch can be cleared after the rewatch is gone.
+            if (!isRewatched) {
+                add(
+                    EpisodeOverlayAction(
+                        label = if (isWatched) {
+                            stringResource(R.string.episodes_mark_unwatched)
+                        } else {
+                            stringResource(R.string.episodes_mark_watched)
+                        },
+                        enabled = !isPending,
+                        onClick = onToggleWatched
+                    )
+                )
+            }
             add(
                 EpisodeOverlayAction(
                     label = if (isSeasonFullyWatched) {
@@ -517,8 +539,8 @@ internal fun EpisodeOptionsOverlay(
                     transitionSpec = {
                         val forward = targetState
                         val motion = spring<IntOffset>(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)
-                        (slideInHorizontally(motion) { if (forward) it / 3 else -it / 3 } + fadeIn(tween(180))) togetherWith
-                            (slideOutHorizontally(motion) { if (forward) -it / 3 else it / 3 } + fadeOut(tween(120))) using
+                        (slideInHorizontally(motion) { (if (forward) it / 3 else -it / 3).towardEnd(isRtl) } + fadeIn(tween(180))) togetherWith
+                            (slideOutHorizontally(motion) { (if (forward) -it / 3 else it / 3).towardEnd(isRtl) } + fadeOut(tween(120))) using
                             SizeTransform(clip = false)
                     },
                     contentAlignment = Alignment.Center,

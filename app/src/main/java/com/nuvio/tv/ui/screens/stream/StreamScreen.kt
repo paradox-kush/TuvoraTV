@@ -2,6 +2,8 @@
 
 package com.nuvio.tv.ui.screens.stream
 
+import com.nuvio.tv.ui.util.towardEnd
+import com.nuvio.tv.ui.util.isRtlLayout
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -99,6 +101,7 @@ import com.nuvio.tv.domain.model.Stream
 import com.nuvio.tv.ui.components.SourceChipItem
 import com.nuvio.tv.ui.components.SourceChipStatus
 import com.nuvio.tv.ui.components.P2pConsentDialog
+import com.nuvio.tv.ui.components.RewatchPromptOverlay
 import com.nuvio.tv.ui.components.StreamBadgeChips
 import com.nuvio.tv.ui.components.StreamsSkeletonList
 import com.nuvio.tv.ui.screens.player.LoadingOverlay
@@ -151,6 +154,22 @@ fun StreamScreen(
     )
     val scope = rememberCoroutineScope()
 
+    /*
+     * Host the question in this screen, beside the P2P consent dialog, instead of the activity
+     * level overlay. The local host is what makes the dialog appear over the source list before the
+     * player is navigated to; the activity host remains only as a fallback for questions raised
+     * after this screen is gone.
+     */
+    DisposableEffect(viewModel.rewatchConsentRepository) {
+        viewModel.rewatchConsentRepository.setLocalHostActive(true)
+        onDispose {
+            viewModel.rewatchConsentRepository.setLocalHostActive(false)
+            if (viewModel.rewatchConsentRepository.question.value != null) {
+                viewModel.rewatchConsentRepository.dismiss()
+            }
+        }
+    }
+
     LaunchedEffect(restoreSourceSelection) {
         if (restoreSourceSelection) {
             pendingRestoreOnResume = false
@@ -188,8 +207,10 @@ fun StreamScreen(
     }
 
     fun launchInternalPlayer(playbackInfo: StreamPlaybackInfo) {
-        viewModel.onInternalPlayerLaunching(playbackInfo)
-        onStreamSelected(playbackInfo)
+        scope.coroutineLaunch {
+            viewModel.onInternalPlayerLaunching(playbackInfo)
+            onStreamSelected(playbackInfo)
+        }
     }
 
     /**
@@ -225,13 +246,13 @@ fun StreamScreen(
         if (openExternalInBrowser(playbackInfo)) {
             return
         }
-        val preference = if (playbackInfo.isServerStream) PlayerPreference.INTERNAL else playerPreference ?: return
+        val preference = if (playbackInfo.forcesInternalPlayer) PlayerPreference.INTERNAL else playerPreference ?: return
         if (!torrentGatePassed && !passesTorrentGate(playbackInfo)) {
             return
         }
         when (preference) {
             PlayerPreference.INTERNAL -> {
-                launchInternalPlayer(playbackInfo)
+                launchInternalPlayer(playbackInfo = playbackInfo)
             }
             PlayerPreference.EXTERNAL -> {
                 if (playbackInfo.url != null || playbackInfo.isTorrent) {
@@ -255,7 +276,7 @@ fun StreamScreen(
             if (!showP2pConsentDialog) viewModel.onEvent(StreamScreenEvent.OnAutoPlayConsumed)
             return
         }
-        val preference = if (playbackInfo.isServerStream) PlayerPreference.INTERNAL else playerPreference ?: return
+        val preference = if (playbackInfo.forcesInternalPlayer) PlayerPreference.INTERNAL else playerPreference ?: return
         if (uiState.isDirectAutoPlayFlow) {
             // Respect player preference even in direct autoplay flow
             when (preference) {
@@ -283,8 +304,10 @@ fun StreamScreen(
                     viewModel.onEvent(StreamScreenEvent.OnAutoPlayConsumed)
                 }
                 else -> {
-                    viewModel.onInternalPlayerLaunching(playbackInfo)
-                    onAutoPlayResolved(playbackInfo)
+                    scope.coroutineLaunch {
+                        viewModel.onInternalPlayerLaunching(playbackInfo)
+                        onAutoPlayResolved(playbackInfo)
+                    }
                 }
             }
             return
@@ -307,7 +330,10 @@ fun StreamScreen(
             viewModel.onEvent(StreamScreenEvent.OnAutoPlayConsumed)
             return@LaunchedEffect
         }
-        val playbackInfo = viewModel.resolveAutoPlayStreamForPlayback(stream)
+        val playbackInfo = viewModel.resolveAutoPlayStreamForPlayback(
+            stream = stream,
+            progressPercent = (resumePercent?.toDouble() ?: 0.0) * 100.0
+        )
         if (playbackInfo == null) {
             viewModel.onEvent(StreamScreenEvent.OnAutoPlayConsumed)
             return@LaunchedEffect
@@ -353,8 +379,13 @@ fun StreamScreen(
                 if (!showP2pConsentDialog) viewModel.onEvent(StreamScreenEvent.OnAutoPlayConsumed)
                 return@LaunchedEffect
             }
+            // Cached last links do not pass through resolveStreamForPlayback, so ask here too.
+            viewModel.preparePlayback(
+                playbackInfo,
+                (resumePercent?.toDouble() ?: 0.0) * 100.0
+            )
             // Respect player preference for cached links too
-            when (playerPreference ?: return@LaunchedEffect) {
+            when (if (playbackInfo.forcesInternalPlayer) PlayerPreference.INTERNAL else playerPreference ?: return@LaunchedEffect) {
                 PlayerPreference.EXTERNAL -> {
                     val url = playbackInfo.url ?: if (playbackInfo.isTorrent) "torrent://${playbackInfo.infoHash}" else null
                     url?.let { urlString ->
@@ -484,7 +515,11 @@ fun StreamScreen(
                     onSharedStreamSelected = { stream ->
                         viewModel.onEvent(StreamScreenEvent.OnStreamSelected(stream))
                         scope.coroutineLaunch {
-                            val playbackInfo = viewModel.resolveStreamForPlayback(stream, saveLastLink = false)
+                            val playbackInfo = viewModel.resolveStreamForPlayback(
+                                stream = stream,
+                                saveLastLink = false,
+                                progressPercent = (resumePercent?.toDouble() ?: 0.0) * 100.0
+                            )
                             if (playbackInfo != null) {
                                 pendingRestoreOnResume = true
                                 routePlayback(playbackInfo)
@@ -505,7 +540,10 @@ fun StreamScreen(
                             focusedStreamIndex = currentIndex
                         }
                         scope.coroutineLaunch {
-                            val playbackInfo = viewModel.resolveStreamForPlayback(stream)
+                            val playbackInfo = viewModel.resolveStreamForPlayback(
+                                stream = stream,
+                                progressPercent = (resumePercent?.toDouble() ?: 0.0) * 100.0
+                            )
                             if (playbackInfo != null) {
                                 viewModel.persistBingeGroupForStream(stream)
                                 pendingRestoreOnResume = true
@@ -529,6 +567,11 @@ fun StreamScreen(
                 )
             }
         }
+
+        RewatchPromptOverlay(
+            repository = viewModel.rewatchConsentRepository,
+            isLocalHost = true
+        )
 
         // Player choice dialog for "Ask every time" preference
         if (showPlayerChoiceDialog && pendingPlaybackInfo != null) {
@@ -790,7 +833,7 @@ internal fun RightStreamSection(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val isRtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+    val isRtl = isRtlLayout()
     var enter by remember { mutableStateOf(false) }
     var firstStreamFocusRequestId by remember { mutableStateOf(0) }
     var listHasFocus by remember { mutableStateOf(false) }
@@ -916,7 +959,7 @@ internal fun RightStreamSection(
             enter = fadeIn(animationSpec = tween(260)) +
                 slideInHorizontally(
                     animationSpec = tween(260),
-                    initialOffsetX = { fullWidth -> (fullWidth * 0.06f).toInt() }
+                    initialOffsetX = { fullWidth -> (fullWidth * 0.06f).toInt().towardEnd(isRtl) }
                 ),
             exit = fadeOut(animationSpec = tween(120))
         ) {
@@ -1101,7 +1144,7 @@ private fun StreamsList(
     onFocusChanged: (Boolean) -> Unit = {},
     onExpandStreams: () -> Unit = {}
 ) {
-    val isRtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+    val isRtl = isRtlLayout()
     val lastKeyRepeatDispatchRef = remember { java.util.concurrent.atomic.AtomicLong(0L) }
     val restoreFocusRequester = remember { FocusRequester() }
     val streamListState = rememberLazyListState()

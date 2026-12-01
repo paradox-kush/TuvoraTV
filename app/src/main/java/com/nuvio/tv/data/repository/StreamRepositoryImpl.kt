@@ -265,7 +265,8 @@ class StreamRepositoryImpl @Inject constructor(
         forceRefresh: Boolean,
         priorityBingeGroup: String?,
         preferredPluginOnly: Boolean,
-        continuePluginOnly: Boolean
+        continuePluginOnly: Boolean,
+        contentId: String?
     ): Flow<NetworkResult<List<AddonStreams>>> = flow {
         emit(NetworkResult.Loading)
         // OWN-SOURCE LANE (media server): its ids play their own deferred streams - skip addon + debrid.
@@ -316,7 +317,8 @@ class StreamRepositoryImpl @Inject constructor(
                 },
                 priorityBingeGroup = priorityBingeGroup,
                 preferredPluginOnly = preferredPluginOnly,
-                continuePluginOnly = continuePluginOnly
+                continuePluginOnly = continuePluginOnly,
+                contentId = contentId
             ).withSourceQueryDeadline { NetworkResult.Error(context.getString(R.string.stream_source_query_timed_out)) }
         }
         // Own-source matching can mint single-use links and has its own refresh policy.
@@ -434,7 +436,8 @@ class StreamRepositoryImpl @Inject constructor(
         serverSources: List<ServerStreamSource>,
         priorityBingeGroup: String?,
         preferredPluginOnly: Boolean,
-        continuePluginOnly: Boolean
+        continuePluginOnly: Boolean,
+        contentId: String? = null
     ): Flow<NetworkResult<List<AddonStreams>>> = flow {
         emit(NetworkResult.Loading)
         // Media servers (upstream's native feature): a server item id plays only its own versions, so
@@ -513,7 +516,7 @@ class StreamRepositoryImpl @Inject constructor(
                 launch {
                     try {
                         if (!usenetSources.ready) return@launch
-                        builtInUsenetService.search(usenetSources, type, videoId, season, episode).collect { result ->
+                        builtInUsenetService.search(usenetSources, type, videoId, season, episode, contentId).collect { result ->
                             result.group?.let { resultChannel.send(it) }
                             result.failure?.let {
                                 attemptedFailures += StreamAttemptFailure(BuiltInUsenetService.GROUP_NAME,
@@ -1075,7 +1078,8 @@ class StreamRepositoryImpl @Inject constructor(
                 countryWhitelist = null,
                 proxyHeaders = headers?.let { ProxyHeaders(request = it, response = null) },
                 audioDelayMs = audioDelayMs,
-                audioDelayLanguage = audioDelayLanguage
+                audioDelayLanguage = audioDelayLanguage,
+                clearKeys = clearKeys
             ),
             infoHash = infoHash,
             fileIdx = null,
@@ -1083,7 +1087,8 @@ class StreamRepositoryImpl @Inject constructor(
             externalUrl = null,
             quality = quality,
             qualityValue = parseQualityValue(quality),
-            subtitles = subtitles
+            subtitles = subtitles,
+            declaredType = type
         )
     }
 

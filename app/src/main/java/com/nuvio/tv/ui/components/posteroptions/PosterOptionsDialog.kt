@@ -164,7 +164,9 @@ fun PosterListPickerDialog(
         LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = 300.dp),
+                .heightIn(max = 300.dp)
+                // Shrink the list before the Save button when the dialog hits the screen height
+                .weight(1f, fill = false),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             if (header != null) {

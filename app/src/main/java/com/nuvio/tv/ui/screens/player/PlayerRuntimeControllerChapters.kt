@@ -5,20 +5,55 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+internal fun shouldReadMpvChapters(
+    fromRequestedMedia: Boolean,
+    chaptersStreamUrl: String?,
+    currentStreamUrl: String,
+    hasSkipDetectionChapters: Boolean,
+    showChapters: Boolean,
+    hasUiChapters: Boolean
+): Boolean {
+    if (!fromRequestedMedia) return false
+    if (chaptersStreamUrl == currentStreamUrl &&
+        hasSkipDetectionChapters &&
+        (!showChapters || hasUiChapters)
+    ) {
+        return false
+    }
+    return true
+}
+
 /**
  * mpv lists the chapters itself; they come with the file, so once read for a stream they are kept.
  * They always feed skip intro, and reach the UI only while the chapters setting is on, the same as
- * on ExoPlayer. Turning the setting on mid-stream reads them again on the next tick.
+ * on ExoPlayer. Observed via `chapter-list` (and marked stale on first frame) and guarded by
+ * [NuvioMpvSurfaceView.isPositionFromRequestedMedia] so an outgoing episode's chapters are never
+ * stamped onto the next episode during an in-place `loadfile replace`.
  */
-internal fun PlayerRuntimeController.refreshMpvChapters(view: NuvioMpvSurfaceView) {
+internal suspend fun PlayerRuntimeController.refreshMpvChapters(view: NuvioMpvSurfaceView) {
+    // Fork (mpv rule): both libmpv reads run on the serial mpv lane, never on Main; state is touched
+    // back on the caller's dispatcher, and only while the same view still plays the same stream.
+    val streamUrlAtRead = currentStreamUrl
+    val fromRequestedMedia = MpvReads.read { view.isPositionFromRequestedMedia() }
+    if (mpvView !== view || currentStreamUrl != streamUrlAtRead) return
     val showChapters = _uiState.value.chaptersEnabled
-    if (mpvChaptersStreamUrl == currentStreamUrl &&
-        skipDetectionChapters.isNotEmpty() &&
-        (!showChapters || _uiState.value.chapters.isNotEmpty())
+    if (!shouldReadMpvChapters(
+            fromRequestedMedia = fromRequestedMedia,
+            chaptersStreamUrl = mpvChaptersStreamUrl,
+            currentStreamUrl = currentStreamUrl,
+            hasSkipDetectionChapters = skipDetectionChapters.isNotEmpty(),
+            showChapters = showChapters,
+            hasUiChapters = _uiState.value.chapters.isNotEmpty()
+        )
     ) {
+        if (fromRequestedMedia) {
+            mpvChapterRefreshGate.onRefreshStarted()
+        }
         return
     }
-    val chapters = PlayerChapters.normalize(view.readChapters())
+    mpvChapterRefreshGate.onRefreshStarted()
+    val chapters = PlayerChapters.normalize(MpvReads.read { view.readChapters() })
+    if (mpvView !== view || currentStreamUrl != streamUrlAtRead) return
     if (chapters.isEmpty()) return
     mpvChaptersStreamUrl = currentStreamUrl
     if (showChapters) _uiState.update { it.copy(chapters = chapters) }
@@ -133,6 +168,11 @@ internal fun PlayerRuntimeController.recomputeChapterSkipIntervalsIfNeeded() {
 }
 
 internal fun PlayerRuntimeController.clearChapterSkipState() {
+    exoChapterLoadJob?.cancel()
+    exoChapterLoadJob = null
+    mpvChaptersStreamUrl = null
+    mpvChapterRefreshJob?.cancel()
+    mpvChapterRefreshJob = null
     skipDetectionChapters = emptyList()
     chapterSkipIntervals = emptyList()
     skipChaptersComputedForDuration = 0L

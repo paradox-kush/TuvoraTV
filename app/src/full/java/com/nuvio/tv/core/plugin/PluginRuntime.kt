@@ -12,6 +12,7 @@ import com.nuvio.tv.domain.model.LocalScraperResult
 import com.nuvio.tv.domain.model.Subtitle
 import com.nuvio.tv.domain.model.toStreamAudioDelayLanguage
 import com.nuvio.tv.domain.model.toStreamAudioDelayMs
+import com.nuvio.tv.domain.model.toStreamClearKeys
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
@@ -565,7 +566,8 @@ class PluginRuntime @Inject constructor() {
 
             // Default User-Agent
             if (!headers.containsKey("User-Agent")) {
-                headers["User-Agent"] = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+                headers["User-Agent"] = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" +
+                    " Nuvio/${BuildConfig.VERSION_NAME.ifBlank { "dev" }}"
             }
 
             val requestBuilder = Request.Builder()
@@ -723,6 +725,8 @@ class PluginRuntime @Inject constructor() {
     }
 
     private fun getStaticPolyfillCode(): String {
+        val runtimeUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" +
+            " Nuvio/${BuildConfig.VERSION_NAME.ifBlank { "dev" }}"
         return """
             // Global constants (using globalThis to avoid redeclaration errors)
             globalThis.SCRAPER_ID = __get_scraper_id();
@@ -798,7 +802,7 @@ class PluginRuntime @Inject constructor() {
 
                 // Add default User-Agent
                 if (!headers['User-Agent']) {
-                    headers['User-Agent'] = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36';
+                    headers['User-Agent'] = '$runtimeUserAgent';
                 }
 
                 var result = __native_fetch(url, method, JSON.stringify(headers), body.kind, body.value, followRedirects);
@@ -1467,7 +1471,8 @@ class PluginRuntime @Inject constructor() {
                     audioDelayMs = ((item["behaviorHints"] as? Map<*, *>)?.get("audioDelayMs") as? Number)
                         .toStreamAudioDelayMs(),
                     audioDelayLanguage = ((item["behaviorHints"] as? Map<*, *>)?.get("audioDelayLanguage") as? String)
-                        .toStreamAudioDelayLanguage()
+                        .toStreamAudioDelayLanguage(),
+                    clearKeys = (item["behaviorHints"] as? Map<*, *>)?.get("clearKeys").toStreamClearKeys()
                 )
             }?.filter { it.url.isNotBlank() } ?: emptyList()
         } catch (e: Exception) {

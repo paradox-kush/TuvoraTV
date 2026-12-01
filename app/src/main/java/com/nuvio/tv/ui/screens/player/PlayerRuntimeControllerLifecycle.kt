@@ -71,6 +71,11 @@ internal fun PlayerRuntimeController.releasePlayer(
 
     releaseMediaSession()
     progressJob?.cancel()
+    exoChapterLoadJob?.cancel()
+    exoChapterLoadJob = null
+    mpvChaptersStreamUrl = null
+    mpvChapterRefreshJob?.cancel()
+    mpvChapterRefreshJob = null
     mpvTrackRefreshJob?.cancel()
     mpvTrackRefreshJob = null
     mpvTrackRefreshInProgress = false

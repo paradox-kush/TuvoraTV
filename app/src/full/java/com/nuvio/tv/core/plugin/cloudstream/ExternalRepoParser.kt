@@ -2,6 +2,7 @@ package com.nuvio.tv.core.plugin.cloudstream
 
 import com.nuvio.tv.core.diagnostics.LogRedaction
 import android.util.Log
+import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.domain.model.ExternalPluginEntry
 import com.nuvio.tv.domain.model.ExternalRepoManifest
 import com.squareup.moshi.Moshi
@@ -118,7 +119,8 @@ class ExternalRepoParser @Inject constructor(
         return try {
             val request = Request.Builder()
                 .url(url)
-                .header("User-Agent", "Tuvora/1.0")
+                .header("User-Agent", "Tuvora/${BuildConfig.VERSION_NAME.ifBlank { "dev" }} TuvoraTV/1.0")
+                .header("Cache-Control", "no-cache")
                 .build()
             httpClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
