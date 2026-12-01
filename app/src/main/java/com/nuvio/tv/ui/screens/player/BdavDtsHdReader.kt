@@ -66,10 +66,14 @@ internal class BdavDtsHdReader(
         packetLength += length
     }
 
-    override fun packetFinished(isEndOfInput: Boolean) {
+    // Media3 1.11 (our fork): packetFinished() then endOfInputReached() replace packetFinished(isEndOfInput).
+    override fun packetFinished() {
         readPacket()
         packetLength = 0
-        if (isEndOfInput) flushFrame()
+    }
+
+    override fun endOfInputReached() {
+        flushFrame()
     }
 
     private fun readPacket() {

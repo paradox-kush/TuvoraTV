@@ -83,7 +83,7 @@ internal fun SimklApiResponse.toSimklScrobbleResult(
     // Judge it by the progress this stop carried: below the watched threshold it stays a pause.
     val isDuplicateStop = isSoftSuccess && status == 409
     val outcome = when {
-        isDuplicateStop -> requestedAction.fallbackOutcome(progress)
+        isDuplicateStop -> requestedAction.fallbackOutcome(progress, completionThresholdPercent)
         else -> payload.stringValue("action")
             ?.toSimklScrobbleOutcome()
             ?: requestedAction.fallbackOutcome(progress, completionThresholdPercent)
