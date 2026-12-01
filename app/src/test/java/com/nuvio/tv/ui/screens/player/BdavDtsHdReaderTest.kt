@@ -84,7 +84,8 @@ class BdavDtsHdReaderTest {
     private fun BdavDtsHdReader.pes(timeUs: Long, vararg payload: ByteArray, end: Boolean = false) {
         packetStarted(timeUs, 0)
         payload.forEach { consume(ParsableByteArray(it)) }
-        packetFinished(end)
+        packetFinished()
+        if (end) endOfInputReached()
     }
 
     @Test fun `the core sets the track format`() {
