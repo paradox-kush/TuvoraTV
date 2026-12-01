@@ -142,6 +142,9 @@ class IptvContentDb internal constructor(context: Context, dbName: String) {
             // B64: created lazily like epg_meta — a version bump would drop every cached catalog, and
             // the old catalog is exactly what the legacy-id capture must read.
             d.execSQL(ID_SCHEME_DDL)
+            // pruneEpg deletes by (playlist_id, end_ms); epg_lookup is (playlist_id, channel_id, start_ms) so
+            // that scan walked the whole playlist's partition. IF NOT EXISTS on open (no version bump).
+            d.execSQL(EPG_PRUNE_INDEX_DDL)
             d.execSQL(LEGACY_IDS_DDL)
             // B64 follow-up: ids are hashes now, so the source order needs its own column (rows read
             // back in key order). Added in place, like the tables above; NULL on older rows = sid order.
@@ -1226,6 +1229,8 @@ class IptvContentDb internal constructor(context: Context, dbName: String) {
         private const val LEGACY_IDS_DDL =
             "CREATE TABLE IF NOT EXISTS m3u_legacy_ids(playlist_id TEXT NOT NULL, old_id TEXT NOT NULL, new_id TEXT NOT NULL, " +
                 "series_id TEXT, season INTEGER, episode INTEGER, series_name TEXT, PRIMARY KEY(playlist_id, old_id)) WITHOUT ROWID"
+        private const val EPG_PRUNE_INDEX_DDL =
+            "CREATE INDEX IF NOT EXISTS epg_prune ON epg_programmes(playlist_id, end_ms)"
         private const val EPG_SHADOW_DDL =
             "CREATE TABLE IF NOT EXISTS $EPG_SHADOW(playlist_id TEXT NOT NULL, channel_id TEXT NOT NULL, " +
                 "start_ms INTEGER NOT NULL, end_ms INTEGER NOT NULL, title TEXT NOT NULL, desc TEXT, " +

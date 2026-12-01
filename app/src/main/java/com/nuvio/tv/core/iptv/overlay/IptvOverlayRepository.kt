@@ -5,6 +5,7 @@ import com.nuvio.tv.core.auth.AuthManager
 import com.nuvio.tv.core.profile.ProfileManager
 import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.postgrest.rpc
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -12,6 +13,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -37,6 +39,12 @@ class IptvOverlayRepository @Inject constructor(
     private val authManager: AuthManager,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /**
+     * Where the overlay SQL runs. [IptvOverlayDb] is synchronous (`@Synchronized`, framework SQLite), so any
+     * caller that can be on Main must hop here first (B302: SQL on the main thread). Overridable for tests.
+     */
+    internal var ioDispatcher: CoroutineDispatcher = Dispatchers.IO
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val _uiState = MutableStateFlow(OverlaySnapshot())
     val uiState: StateFlow<OverlaySnapshot> = _uiState.asStateFlow()
@@ -173,11 +181,12 @@ class IptvOverlayRepository @Inject constructor(
     private fun JsonObject.strOrNull(k: String) = (this[k] as? JsonPrimitive)?.let { if (it.isString) it.content else null }
 
     /** Pull one profile's overlay edits from the server and apply them. Called from the sync loop / guide open. */
-    suspend fun pullForProfile(profileId: Int): Boolean {
+    suspend fun pullForProfile(profileId: Int): Boolean = withContext(ioDispatcher) {
+        // B302: callers (Realtime participant, guide open) are not guaranteed to be off Main, and every db.* below is SQL.
         // No cloud sync for a signed-out/anon user (or a lapsed session): every sync_* RPC would run as
         // `anon` and come back 42501, burning a request per guide-open. The local overlay still applies
         // (ensureLoaded/db.snapshot are ungated). Gate matches every other sync service — see AuthManager.canSync.
-        if (!authManager.canSync) return false
+        if (!authManager.canSync) return@withContext false
         var since = db.getCursor(profileId)
         var changed = false
         val epgPlaylists = HashSet<String>()
@@ -209,7 +218,7 @@ class IptvOverlayRepository @Inject constructor(
         }
         if (changed && profileId == profile()) _uiState.value = db.snapshot(profileId)
         if (epgPlaylists.isNotEmpty() && profileId == profile()) _epgOverrideChanges.tryEmit(epgPlaylists)
-        return changed
+        changed
     }
 
     fun pull() { scope.launch { runCatching { pullForProfile(profile()) } } }

@@ -951,10 +951,14 @@ class XtreamSettingsViewModel @Inject constructor(
                 val overlay = overlayRepository.freshSnapshot()
                 val source = clientFactory.clientFor(account)
                 val channels = if (overlay.channels.values.any { it.hidden }) {
-                    source.liveChannels(account).getOrThrow().map {
-                        com.nuvio.tv.core.iptv.overlay.IptvHiddenItemsPolicy.CatalogChannel(
-                            com.nuvio.tv.core.iptv.identity.IptvIdentity.entityId(account.id, it.name, it.epgChannelId), it.name,
-                        )
+                    val live = source.liveChannels(account).getOrThrow()
+                    // B302: the whole lineup is SHA-256'd per channel (entityId) — off Main, this block runs on viewModelScope.
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                        live.map {
+                            com.nuvio.tv.core.iptv.overlay.IptvHiddenItemsPolicy.CatalogChannel(
+                                com.nuvio.tv.core.iptv.identity.IptvIdentity.entityId(account.id, it.name, it.epgChannelId), it.name,
+                            )
+                        }
                     }
                 } else emptyList()
                 val categories = if (overlay.categories.values.any { it.hidden }) {
