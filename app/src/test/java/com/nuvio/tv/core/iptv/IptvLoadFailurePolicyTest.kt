@@ -155,6 +155,18 @@ class IptvLoadFailurePolicyTest {
         )
     }
 
+    /** Stands in for an R8-renamed app class: a release build showed `h3 · http://…` on screen. */
+    private class h3(message: String) : java.io.IOException(message)
+
+    @Test
+    fun `a renamed class shows a readable name on the breadcrumb`() {
+        assertEquals(
+            "the minified class name means nothing in a support screenshot",
+            "IOException · http://p.example",
+            classify(h3("reset"), host = "http://p.example").detail,
+        )
+    }
+
     @Test
     fun `the breadcrumb never carries the exception message`() {
         val failure = classify(
