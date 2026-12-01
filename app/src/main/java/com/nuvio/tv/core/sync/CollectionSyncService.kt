@@ -112,7 +112,7 @@ class CollectionSyncService @Inject constructor(
 
             // Preserve local if remote is empty but local has data
             val localCollections = collectionsDataStore.getCurrentCollections()
-            if (remoteCollections.isEmpty() && localCollections.isNotEmpty()) {
+            if (collectionsDataStore.isRawEmpty(remoteJson) && localCollections.isNotEmpty()) {
                 Log.w(TAG, "Remote collections empty while local has ${localCollections.size}; preserving local")
                 return@withContext Result.success(false)
             }
@@ -126,12 +126,12 @@ class CollectionSyncService @Inject constructor(
 
             isSyncingFromRemote = true
             try {
-                collectionsDataStore.setCollections(remoteCollections)
+                collectionsDataStore.setRawJson(remoteJson)
             } finally {
                 isSyncingFromRemote = false
             }
 
-            Log.d(TAG, "Applied ${remoteCollections.size} remote collections for profile $profileId")
+            Log.d(TAG, "Applied ${remoteCollections.size} decodable remote collections for profile $profileId")
             Result.success(true)
         } catch (e: Exception) {
             Log.e(TAG, "Failed to pull collections from remote", e)
