@@ -834,6 +834,8 @@ class XtreamSettingsViewModel @Inject constructor(
             // Sources measured under the old offset are stale too: a channel that fell to the
             // mirror because its rows looked skewed deserves a fresh panel ask under the new one.
             com.nuvio.tv.core.iptv.EpgSourceLadder.sessionMemory.forgetAccount(id)
+            // The history refusals were counted under the old setting: the re-asks it triggers start clean.
+            com.nuvio.tv.core.iptv.GuideHistoryRefusalPolicy.shared.forget(id)
         }
     }
 

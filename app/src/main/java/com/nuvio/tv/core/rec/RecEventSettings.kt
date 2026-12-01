@@ -71,8 +71,9 @@ class RecEventSettings @Inject constructor(
 
     private fun suppressedUntilMs(): Long = preferences.getLong(KEY_SUPPRESSED_UNTIL, 0L)
 
-    /** True when events may be collected and sent right now. */
-    fun isActive(nowMs: Long): Boolean = _enabled.value && nowMs >= suppressedUntilMs()
+    /** True when events may be collected and sent right now. Never under the QA lab (it sends no usage data at all). */
+    fun isActive(nowMs: Long): Boolean =
+        !com.nuvio.tv.core.telemetry.TelemetryLabGate.active && _enabled.value && nowMs >= suppressedUntilMs()
 
     /** Account deletion keeps the user's opt-out setting but removes queued data and identity. */
     fun clearAccountState() {

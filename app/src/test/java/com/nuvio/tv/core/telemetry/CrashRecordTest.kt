@@ -44,6 +44,24 @@ class CrashRecordTest {
         assertTrue("bounded", frames.size <= CrashRecord.MAX_FRAMES)
     }
 
+    /** Stands in for an R8-renamed app class: its runtime name is junk, its platform ancestor is not. */
+    private class h3(message: String) : IllegalStateException(message)
+
+    /** Regression: app_crash_report carried only the raw (minified) class name, unreadable without a mapping. */
+    @Test
+    fun crashRecordCarriesAReadableNameBesideTheRawOne() {
+        val record = CrashRecorder.record(Thread.currentThread(), h3("secret host"), "1.25.0")
+        assertEquals("raw name kept for retrace", h3::class.java.name, record.exceptionType)
+        assertEquals("readable name never the minified one", "IllegalStateException", record.exceptionName)
+        assertEquals("survives the outbox file", record, CrashRecord.fromJson(record.toJson()))
+    }
+
+    @Test
+    fun aRecordWrittenBeforeTheReadableNameStillLoads() {
+        val old = """{"schema_version":1,"crash_id":"x","crashed_at_ms":1,"app_version":"1","thread":"t","exception_type":"e","message":null,"frames":[],"trail":""}"""
+        assertEquals("no readable name on an old record", "", CrashRecord.fromJson(old)?.exceptionName)
+    }
+
     /** Regression: before this, a Java crash left nothing with a stack for the next launch. */
     @Test
     fun crashWritesARecordWithAStack() {

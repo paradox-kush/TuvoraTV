@@ -1,5 +1,6 @@
 package com.nuvio.tv.core.epg
 
+import com.nuvio.tv.core.analytics.TelemetryErrorName
 import com.nuvio.tv.core.diagnostics.LogRedaction
 import android.util.Log
 import com.nuvio.tv.core.iptv.IptvClientFactory
@@ -273,7 +274,7 @@ class EpgMirrorRepository @Inject constructor(
             EpgTelemetry.ingestFinished(
                 source = EpgTelemetry.Source.MIRROR,
                 outcome = EpgTelemetry.Outcome.ERROR,
-                errorClass = t::class.simpleName,
+                errorClass = TelemetryErrorName.of(t),
             )
         } finally {
             syncMutex.unlock()

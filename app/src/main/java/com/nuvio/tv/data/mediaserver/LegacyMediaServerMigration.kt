@@ -3,6 +3,7 @@ package com.nuvio.tv.data.mediaserver
 import android.content.Context
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import com.nuvio.tv.core.analytics.TelemetryErrorName
 import java.security.KeyStore
 import javax.crypto.SecretKey
 import kotlin.random.Random
@@ -116,7 +117,7 @@ internal class LegacyMediaServerMigration(
         return try {
             run()
         } catch (error: Exception) {
-            Outcome.Failed(error::class.java.simpleName)
+            Outcome.Failed(TelemetryErrorName.of(error))
         }
     }
 

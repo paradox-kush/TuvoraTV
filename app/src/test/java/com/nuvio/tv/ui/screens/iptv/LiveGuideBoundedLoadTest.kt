@@ -31,6 +31,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -177,5 +178,24 @@ class LiveGuideBoundedLoadTest {
         vm.retry()
         settle(vm) { it.channelsLoad == LoadStatus.Loaded }
         assertEquals("Retry loads it", LoadStatus.Loaded, vm.uiState.value.channelsLoad)
+    }
+
+    /**
+     * Regression: the guide-history refusal memory lived in each guide ViewModel, so a refusing panel got three fresh
+     * failed requests every time the guide was opened. It is process-wide now (Mobile keeps it in its repository).
+     */
+    @Test
+    fun `a new guide still knows the panel refused history`() = runTest(main.dispatcher) {
+        val playlist = "http://refusing.invalid|u"
+        val first = guide()
+        try {
+            repeat(com.nuvio.tv.core.iptv.GuideHistoryRefusalPolicy.FAILURE_THRESHOLD) { first.historyRefusal.onFailure(playlist) }
+
+            val reopened = guide()
+
+            assertFalse("the reopened guide does not ask a panel that just refused", reopened.historyRefusal.mayRequest(playlist))
+        } finally {
+            com.nuvio.tv.core.iptv.GuideHistoryRefusalPolicy.shared.forget(playlist)
+        }
     }
 }

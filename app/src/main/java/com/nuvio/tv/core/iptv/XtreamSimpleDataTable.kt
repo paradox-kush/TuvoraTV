@@ -3,7 +3,24 @@ package com.nuvio.tv.core.iptv
 import com.nuvio.tv.core.iptv.content.EpgProgramme
 import com.squareup.moshi.JsonReader
 import okio.BufferedSource
+import okio.ByteString
+import okio.ByteString.Companion.decodeHex
 import java.util.Base64
+
+/**
+ * `get_simple_data_table` answered 200 with a body that carries no `epg_listings` (a refusal such as
+ * `{"user_info":…}`, a WAF's HTML, an empty or non-JSON body). A failure, never an empty guide. Named for
+ * telemetry by [com.nuvio.tv.core.analytics.TelemetryErrorName]; never carries the body, host or message.
+ */
+class EpgTableMissingListingsException(cause: Throwable? = null) :
+    IllegalStateException("EPG table response had no epg_listings", cause)
+
+/**
+ * `get_simple_data_table`'s listings began and the body then ended or went malformed: what arrived is a
+ * partial week, which must not be stored as the whole one. Never carries the body, host or message.
+ */
+class EpgTableTruncatedException(cause: Throwable? = null) :
+    IllegalStateException("EPG table response was cut short", cause)
 
 /**
  * Reads `get_simple_data_table` — the only Xtream endpoint that returns PAST programmes, and
@@ -22,9 +39,15 @@ internal object XtreamSimpleDataTable {
      *
      * Rows are stored under [channelId] regardless of what their own `channel_id` says — the refill
      * is per-channel by contract, and panels are inconsistent about which id they echo back.
-     * A body that is not a listings payload (a panel erroring mid-session answers with
-     * `{"user_info":…}`) yields zero rather than throwing: the caller's fetch gate has already been
-     * stamped, and a thrown parse would look like a crash rather than an empty guide.
+     *
+     * A body that is not a listings payload is a FAILURE, never an empty guide (the bounded-load rule):
+     *  - no `epg_listings` at all — a panel refusing mid-session answers `{"user_info":…}`, a WAF answers
+     *    HTML, a dead panel answers nothing — throws [EpgTableMissingListingsException];
+     *  - a body that breaks off or turns malformed once the listings began throws
+     *    [EpgTableTruncatedException] (a partial week must not be stored as the whole week).
+     * The refill stamps the channel only after a parse returns, so a throw is retried on the next ask.
+     * Two shapes stay an honest empty table: `{"epg_listings":[]}` and PHP's bare empty `[]`. A network
+     * error mid-body (a socket timeout, a reset) propagates as itself.
      *
      * Epoch-skew correction ([XtreamEpochSkew]) happens HERE, before the keep-window: [manualOffsetMs]
      * (the per-playlist setting) wins outright; otherwise the response votes the liar equality and a
@@ -40,22 +63,51 @@ internal object XtreamSimpleDataTable {
         manualOffsetMs: Long? = null,
         clockPairOffsetMs: Long? = null,
         sink: (EpgProgramme) -> Unit,
-    ): Int = runCatching {
-        JsonReader.of(source).use { reader ->
-            if (reader.peek() != JsonReader.Token.BEGIN_OBJECT) return@use 0
-            val emitter = SkewCorrectingEmitter(channelId, nowMs, catchUpDays, manualOffsetMs, clockPairOffsetMs, sink)
-            reader.beginObject()
-            while (reader.hasNext()) {
-                if (reader.nextName() != "epg_listings") {
-                    reader.skipValue()
-                    continue
+    ): Int {
+        var listingsSeen = false
+        try {
+            // A UTF-8 BOM before the body (PHP files saved "with BOM") is not content, but Moshi reads it as an
+            // unexpected character: the table would fail as missing listings and three channels would start the
+            // refusal cooldown on a healthy panel.
+            if (source.rangeEquals(0, UTF8_BOM)) source.skip(UTF8_BOM.size.toLong())
+            return JsonReader.of(source).use { reader ->
+                when (reader.peek()) {
+                    JsonReader.Token.BEGIN_OBJECT -> Unit
+                    JsonReader.Token.BEGIN_ARRAY -> {
+                        // PHP encodes an empty table as `[]`; anything inside a bare array is not a table.
+                        reader.beginArray()
+                        if (reader.hasNext()) throw EpgTableMissingListingsException()
+                        reader.endArray()
+                        return@use 0
+                    }
+                    else -> throw EpgTableMissingListingsException()
                 }
-                readListings(reader, emitter)
+                val emitter = SkewCorrectingEmitter(channelId, nowMs, catchUpDays, manualOffsetMs, clockPairOffsetMs, sink)
+                reader.beginObject()
+                while (reader.hasNext()) {
+                    if (reader.nextName() != "epg_listings") {
+                        reader.skipValue()
+                        continue
+                    }
+                    listingsSeen = true
+                    readListings(reader, emitter)
+                }
+                reader.endObject()
+                if (!listingsSeen) throw EpgTableMissingListingsException()
+                emitter.finish()
             }
-            reader.endObject()
-            emitter.finish()
+        } catch (e: java.io.EOFException) {
+            throw malformed(listingsSeen, e)
+        } catch (e: com.squareup.moshi.JsonEncodingException) {
+            throw malformed(listingsSeen, e)
+        } catch (e: com.squareup.moshi.JsonDataException) {
+            throw malformed(listingsSeen, e)
         }
-    }.getOrDefault(0)
+    }
+
+    /** A body that broke off or went malformed: before the listings it never was a table; after, it is cut short. */
+    private fun malformed(listingsSeen: Boolean, cause: Throwable): Exception =
+        if (listingsSeen) EpgTableTruncatedException(cause) else EpgTableMissingListingsException(cause)
 
     /**
      * The listings themselves. Normally an array; a handful of panels key them by index instead,
@@ -236,7 +288,8 @@ internal object XtreamSimpleDataTable {
 
     /** Panels disagree on the encoding of every field, so every read tolerates all of them. */
     private fun JsonReader.flexLong(): Long? = when (peek()) {
-        JsonReader.Token.NUMBER -> nextLong()
+        // Read as text: nextLong() throws on `1.7E9` or `1710000000.0`, which would fail the whole table.
+        JsonReader.Token.NUMBER -> nextString().let { it.toLongOrNull() ?: it.toDoubleOrNull()?.toLong() }
         JsonReader.Token.STRING -> nextString().trim().toLongOrNull()
         JsonReader.Token.BOOLEAN -> if (nextBoolean()) 1L else 0L
         JsonReader.Token.NULL -> nextNull()
@@ -249,6 +302,8 @@ internal object XtreamSimpleDataTable {
         JsonReader.Token.NULL -> nextNull()
         else -> { skipValue(); null }
     }
+
+    private val UTF8_BOM: ByteString = "efbbbf".decodeHex()
 
     /** Above this a "seconds" value is not a date any panel means — it is milliseconds. */
     private const val MILLIS_THRESHOLD = 100_000_000_000L

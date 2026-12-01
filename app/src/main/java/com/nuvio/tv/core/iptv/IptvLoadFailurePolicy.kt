@@ -1,5 +1,6 @@
 package com.nuvio.tv.core.iptv
 
+import com.nuvio.tv.core.analytics.TelemetryErrorName
 import com.nuvio.tv.core.iptv.stalker.StalkerAuthException
 import com.nuvio.tv.core.iptv.stalker.StalkerPortalRefusedException
 import com.nuvio.tv.core.iptv.stalker.StalkerSessionUnavailableException
@@ -103,7 +104,8 @@ object IptvLoadFailurePolicy {
     private fun detailOf(error: Throwable?, host: String?): String {
         val reason = when {
             error is HttpStatusException -> "HTTP ${error.status}"
-            error != null -> error::class.simpleName ?: UNKNOWN_REASON
+            // Never the runtime class name: a release build renames it (`h3`), useless in a screenshot.
+            error != null -> TelemetryErrorName.of(error)
             else -> UNKNOWN_REASON
         }
         return listOfNotNull(reason, host?.takeIf { it.isNotBlank() }).joinToString(" · ")

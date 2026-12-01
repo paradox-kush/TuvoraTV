@@ -2080,7 +2080,13 @@ internal suspend fun PlayerRuntimeController.resolveDirectDebridStreamIfNeeded(
             recordLoadingDiagnosticEvent(
                 phase = "resolving_debrid_failed",
                 message = context.getString(com.nuvio.tv.R.string.player_loading_preparing),
-                detail = result.javaClass.simpleName
+                detail = when (result) {
+                    // Fixed strings: the class name is renamed in a release build.
+                    DirectDebridPlayableResult.MissingApiKey -> "MissingApiKey"
+                    DirectDebridPlayableResult.NotCached -> "NotCached"
+                    DirectDebridPlayableResult.Stale -> "Stale"
+                    else -> "Error"
+                }
             )
             null
         }

@@ -2047,7 +2047,8 @@ internal fun PlayerRuntimeController.initializePlayer(
                 result = "Error: $displayError"
             )
             lastPlaybackDiagnosticsForReport = diagnostics
-            lastPlaybackFailureCode = e.javaClass.simpleName.takeIf { it.isNotBlank() }
+            // Feeds the issue report and the fallback trigger: a release build renames the class (`h3`).
+            lastPlaybackFailureCode = com.nuvio.tv.core.analytics.TelemetryErrorName.of(e)
             scope.launch {
                 runCatching { playerSettingsDataStore.setLastPlaybackDiagnostics(diagnostics) }
             }

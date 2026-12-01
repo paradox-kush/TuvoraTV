@@ -4,6 +4,11 @@ import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.google.gson.Gson
+import com.google.gson.GsonBuilder
+import com.google.gson.JsonArray
+import com.google.gson.JsonElement
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
 import com.google.gson.reflect.TypeToken
 import com.nuvio.tv.R
 import com.nuvio.tv.core.profile.ProfileManager
@@ -52,6 +57,7 @@ class CollectionsDataStore @Inject constructor(
         factory.get(profileId, FEATURE)
 
     private val gson = Gson()
+    private val nullGson = GsonBuilder().serializeNulls().create()
     private val collectionsKey = stringPreferencesKey("collections_json")
     private fun string(resId: Int, vararg args: Any): String = appContext.getString(resId, *args)
 
@@ -64,19 +70,51 @@ class CollectionsDataStore @Inject constructor(
 
     suspend fun setCollections(collections: List<Collection>) {
         store().edit { prefs ->
-            if (collections.isEmpty()) {
-                prefs.remove(collectionsKey)
-            } else {
-                prefs[collectionsKey] = gson.toJson(collections.map { it.toSerializable() })
-            }
+            writeMerged(prefs, collections)
         }
+    }
+
+    /** Stores a blob pulled from the server verbatim, so data this build cannot decode is not lost. */
+    suspend fun setRawJson(json: String) {
+        store().edit { prefs ->
+            if (isRawEmpty(json)) prefs.remove(collectionsKey) else prefs[collectionsKey] = json
+        }
+    }
+
+    /** True when the blob is an empty JSON array (or blank). Undecodable entries count as content. */
+    fun isRawEmpty(json: String?): Boolean = rawElements(json).isEmpty()
+
+    private fun writeMerged(prefs: androidx.datastore.preferences.core.MutablePreferences, collections: List<Collection>) {
+        val merged = mergeOntoStored(prefs[collectionsKey], collections)
+        if (merged == null) prefs.remove(collectionsKey) else prefs[collectionsKey] = merged
+    }
+
+    /**
+     * Overlays [collections] onto the stored blob so unknown sources, unknown fields and
+     * undecodable collections survive. Returns null when the result is empty.
+     */
+    internal fun mergeOntoStored(storedJson: String?, collections: List<Collection>): String? {
+        val base = rawElements(storedJson).takeIf { it.isNotEmpty() }?.let { items ->
+            JsonArray().also { arr -> items.forEach { arr.add(it) } }
+        }
+        val fresh = nullGson.toJsonTree(collections.map { it.toSerializable() }).asJsonArray
+        val merged = CollectionsJsonMerge.merge(
+            base = base,
+            fresh = fresh,
+            isDecodableCollection = { decodeCollection(it) != null },
+            isKnownSource = { src ->
+                runCatching { gson.fromJson(src, SerializableSource::class.java).toDomainSource() != null }
+                    .getOrDefault(false)
+            }
+        )
+        return if (merged.size() == 0) null else gson.toJson(merged)
     }
 
     suspend fun addCollection(collection: Collection) {
         store().edit { prefs ->
             val current = parseCollections(prefs[collectionsKey]).toMutableList()
             current.add(collection)
-            prefs[collectionsKey] = gson.toJson(current.map { it.toSerializable() })
+            writeMerged(prefs, current)
         }
     }
 
@@ -87,7 +125,7 @@ class CollectionsDataStore @Inject constructor(
             if (index >= 0) {
                 current[index] = collection
             }
-            prefs[collectionsKey] = gson.toJson(current.map { it.toSerializable() })
+            writeMerged(prefs, current)
         }
     }
 
@@ -95,11 +133,7 @@ class CollectionsDataStore @Inject constructor(
         store().edit { prefs ->
             val current = parseCollections(prefs[collectionsKey]).toMutableList()
             current.removeAll { it.id == collectionId }
-            if (current.isEmpty()) {
-                prefs.remove(collectionsKey)
-            } else {
-                prefs[collectionsKey] = gson.toJson(current.map { it.toSerializable() })
-            }
+            writeMerged(prefs, current)
         }
     }
 
@@ -181,19 +215,39 @@ class CollectionsDataStore @Inject constructor(
         }
     }
 
-    private fun parseCollections(json: String?): List<Collection> {
+    private fun rawElements(json: String?): List<JsonElement> {
         if (json.isNullOrBlank()) return emptyList()
         return try {
-            val type = object : TypeToken<List<SerializableCollection>>() {}.type
-            val parsed = gson.fromJson<List<SerializableCollection>>(json, type).orEmpty()
-            // Deduplicate by ID at parse level to prevent duplicate LazyColumn keys
-            // even if stored data contains duplicates (e.g. from sync or corrupted state).
-            parsed.map { it.toDomain() }
-                .associateBy { it.id }
-                .values.toList()
+            val el = JsonParser.parseString(json)
+            if (el.isJsonArray) el.asJsonArray.toList() else emptyList()
         } catch (_: Exception) {
             emptyList()
         }
+    }
+
+    /** Decodes one entry; null when it is not a valid collection for this build. */
+    private fun decodeCollection(el: JsonElement): Collection? = try {
+        if (!el.isJsonObject) {
+            null
+        } else {
+            val o: JsonObject = el.asJsonObject
+            if (o.get("id")?.takeIf { it.isJsonPrimitive } == null || o.get("title")?.takeIf { it.isJsonPrimitive } == null) {
+                null
+            } else {
+                gson.fromJson(el, SerializableCollection::class.java).toDomain()
+            }
+        }
+    } catch (_: Exception) {
+        null
+    }
+
+    /** One undecodable entry is skipped, never failing the rest; it stays in the stored blob. */
+    internal fun parseCollections(json: String?): List<Collection> {
+        // Deduplicate by ID at parse level to prevent duplicate LazyColumn keys
+        // even if stored data contains duplicates (e.g. from sync or corrupted state).
+        return rawElements(json).mapNotNull { decodeCollection(it) }
+            .associateBy { it.id }
+            .values.toList()
     }
 
     @androidx.annotation.Keep
@@ -429,7 +483,9 @@ class CollectionsDataStore @Inject constructor(
                     sortHow = TraktSortHow.normalize(sortHow)
                 )
             }
-            else -> {
+            // Anything else (e.g. a future "mdblist") is not ours to interpret: null here means
+            // "not rendered", while CollectionsJsonMerge keeps the raw JSON on write.
+            "addon", "" -> {
                 val sourceAddonId = addonId?.takeIf { it.isNotBlank() } ?: return null
                 val sourceType = type?.takeIf { it.isNotBlank() } ?: return null
                 val sourceCatalogId = catalogId?.takeIf { it.isNotBlank() } ?: return null
@@ -440,6 +496,7 @@ class CollectionsDataStore @Inject constructor(
                     genre = genre
                 )
             }
+            else -> null
         }
     }
 

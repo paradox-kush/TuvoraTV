@@ -427,6 +427,16 @@ class XtreamLiveGuideViewModel @Inject constructor(
     private var categoriesJob: Job? = null
     private var channelsJob: Job? = null
     private var epgFocusJob: Job? = null
+    /** The one history fetch in flight for this playlist, and the channel it is for ([ensureHistory]). */
+    private var historyJob: Job? = null
+    private var historyJobChannelId: String? = null
+    /**
+     * Per-playlist memory of a panel that refuses get_simple_data_table (3 failures → 10 min without asking).
+     * PROCESS-wide, not per ViewModel: a per-guide copy gave a refusing panel three fresh failures every time the
+     * guide opened. Internal for the test that a new guide sees the old one's refusals.
+     */
+    internal val historyRefusal: com.nuvio.tv.core.iptv.GuideHistoryRefusalPolicy =
+        com.nuvio.tv.core.iptv.GuideHistoryRefusalPolicy.shared
     /** A category under focus is shown once focus rests on it, not on every row passed. */
     private val categorySettler = GuideCategorySettler(viewModelScope) { selectCategory(it) }
     /** The latest "rows follow the window" read; a newer travel step cancels the older one. */
@@ -801,6 +811,9 @@ class XtreamLiveGuideViewModel @Inject constructor(
             channelsJob = null
             epgFocusJob?.cancel()
             epgFocusJob = null
+            historyJob?.cancel()
+            historyJob = null
+            historyJobChannelId = null
             categorySettler.cancel()
         }
         account = acc
@@ -1627,26 +1640,56 @@ class XtreamLiveGuideViewModel @Inject constructor(
      * age, single-flighted, parsed straight from the socket into SQLite, and read back one visible
      * window at a time. The XMLTV out-of-memory crash is what all of that is avoiding.
      */
-    private fun ensureHistory(channel: GuideChannel) {
+    private fun ensureHistory(channel: GuideChannel, userRetry: Boolean = false) {
         val acc = account ?: return
         if (!_uiState.value.catchUpSupported || channel.streamId <= 0) return
         // The per-channel history table is the Xtream panel's (get_simple_data_table). An M3U playlist's
         // past programmes come from its XMLTV, already on disk.
         if (acc.sourceType != XtreamAccount.SOURCE_XTREAM) return
+        // At most one history fetch in flight per playlist: a burst once had three 20 s timeouts running at
+        // once. The same channel asking again joins the running fetch; a different channel cancels it. A
+        // cancelled fetch reports nothing and records nothing: BoundedLoad.run rethrows the caller's
+        // cancellation before it reports, so neither the iptv_load event nor the refusal count below is reached.
+        val running = historyJob
+        if (running != null && running.isActive) {
+            if (historyJobChannelId == channel.contentId && !userRetry) return
+            running.cancel()
+        }
+        historyJobChannelId = channel.contentId
+        val channelKey = epgChannelKey(channel.streamId)
+        if (!historyRefusal.mayRequest(acc.id, userRetry)) {
+            // The panel refused its last few asks: no request and no iptv_load report. A fresh stored copy still
+            // serves (there was nothing to ask); otherwise the past window says Failed with its Retry — never an
+            // empty past. Idle only for the disk read, so the previous channel's Loading is not shown here.
+            _uiState.update { it.copy(historyChannelId = channel.contentId, historyLoad = LoadStatus.Idle) }
+            historyJob = viewModelScope.launch {
+                val stale = historyFetcher.needsFetch(acc.id, channelKey, System.currentTimeMillis())
+                val status = if (stale) LoadStatus.Failed(timedOut = false) else LoadStatus.Loaded
+                _uiState.update { if (it.historyChannelId == channel.contentId) it.copy(historyLoad = status) else it }
+                publishWindows(listOf(channel))
+            }
+            return
+        }
         // UX275: the fetch is a bounded load, so a past window can say Loading or Failed (with Retry) instead of
         // reading as "no guide data for this time". Failure used to be swallowed by runCatching.
         _uiState.update { it.copy(historyChannelId = channel.contentId, historyLoad = BoundedLoad.begin(LoadSurface.GUIDE_HISTORY)) }
-        viewModelScope.launch {
+        historyJob = viewModelScope.launch {
             val outcome = BoundedLoad.run(
                 surface = LoadSurface.GUIDE_HISTORY,
                 report = mapOf("source_type" to acc.sourceType),
             ) {
                 historyFetcher.ensure(
                     playlistId = acc.id,
-                    channelId = epgChannelKey(channel.streamId),
+                    channelId = channelKey,
                     catchUpDays = channel.catchUpDays,
                     nowMs = System.currentTimeMillis(),
                 )
+            }
+            // Only a real request speaks for the panel: a fresh stored copy, or no request possible (false), leaves
+            // the count alone.
+            when (outcome) {
+                is LoadOutcome.Failed -> historyRefusal.onFailure(acc.id)
+                else -> if (outcome.valueOrNull() == true) historyRefusal.onSuccess(acc.id)
             }
             // A newer focus owns the status now; this answer is for a channel the viewer already left.
             _uiState.update { if (it.historyChannelId == channel.contentId) it.copy(historyLoad = outcome.status) else it }
@@ -1654,11 +1697,14 @@ class XtreamLiveGuideViewModel @Inject constructor(
         }
     }
 
-    /** UX275: Retry on a failed past-window load. Asked by the viewer only, never by a loop. */
+    /**
+     * UX275: Retry on a failed past-window load. Asked by the viewer only, never by a loop. Asks the panel even
+     * while [com.nuvio.tv.core.iptv.GuideHistoryRefusalPolicy] is cooling it down — once per press.
+     */
     fun retryHistory() {
         val channel = _uiState.value.focusedChannel ?: return
         if (_uiState.value.historyLoad !is LoadStatus.Failed) return
-        ensureHistory(channel)
+        ensureHistory(channel, userRetry = true)
     }
 
     /** UX389: this playlist's most recently watched channels, newest first (entry focus; never tunes). */
@@ -1668,12 +1714,16 @@ class XtreamLiveGuideViewModel @Inject constructor(
         return liveStore.recents.first().map { it.id }.filter { it.startsWith(prefix) }
     }
 
-    /** Streams get_simple_data_table into the EPG table, atomically per channel, pruning as it goes. */
-    private suspend fun refillHistory(playlistId: String, channelId: String, catchUpDays: Int, nowMs: Long) {
-        val acc = account ?: return
-        val streamId = channelId.removePrefix(EPG_CHANNEL_PREFIX).toIntOrNull() ?: return
+    /**
+     * Streams get_simple_data_table into the EPG table, atomically per channel, pruning as it goes. Returns false
+     * when no request could be made (no account, a bad stream id, not an Xtream panel): that is not the panel
+     * answering, so the refusal policy must not read it as a success.
+     */
+    private suspend fun refillHistory(playlistId: String, channelId: String, catchUpDays: Int, nowMs: Long): Boolean {
+        val acc = account ?: return false
+        val streamId = channelId.removePrefix(EPG_CHANNEL_PREFIX).toIntOrNull() ?: return false
         val client = clientFactory.clientFor(acc)
-        if (client !is com.nuvio.tv.core.iptv.XtreamClient) return
+        if (client !is com.nuvio.tv.core.iptv.XtreamClient) return false
         val rows = ArrayList<com.nuvio.tv.core.iptv.content.EpgProgramme>(PROGRAMME_CAP)
         val parsed = client.historicalEpgInto(acc, streamId, channelId, nowMs, catchUpDays) { row ->
             // A corrupt feed must not be able to materialize thousands of rows on a TV stick.
@@ -1685,6 +1735,7 @@ class XtreamLiveGuideViewModel @Inject constructor(
         parsed.exceptionOrNull()?.let { throw it }
         contentDb.refillChannelEpg(playlistId, channelId, rows, nowMs)
         contentDb.pruneEpg(playlistId, com.nuvio.tv.core.iptv.CatchUpEpgWindow.pruneCutoffMs(nowMs, catchUpDays))
+        return true
     }
 
     /**

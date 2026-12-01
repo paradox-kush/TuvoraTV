@@ -140,15 +140,72 @@ class XtreamSimpleDataTableTest {
         assertEquals("utf-8 survives", "Grüße", XtreamSimpleDataTable.decodeText(b64("Grüße")))
     }
 
-    /** A panel that errors mid-session answers with an object where the listings should be. */
+    private fun failure(body: String): Throwable? =
+        runCatching { parse(Buffer().writeUtf8(body)) }.exceptionOrNull()
+
+    /**
+     * Regression (guide_history failures read as an empty past): a panel refusing mid-session answers
+     * `{"user_info":…}`, a WAF answers HTML, a dead one answers nothing. Each used to parse to zero rows —
+     * "no guide data for this time" — and is now a typed failure the guide shows with Retry.
+     */
     @Test
-    fun `an unexpected body yields nothing rather than throwing`() {
-        assertEquals(
-            "user_info instead of listings",
-            0,
-            parse(Buffer().writeUtf8("""{"user_info":{"status":"Expired"}}""")).size,
-        )
-        assertEquals("a bare array", 0, parse(Buffer().writeUtf8("[]")).size)
+    fun `a body without epg_listings is a typed failure, never an empty guide`() {
+        listOf(
+            "user_info instead of listings" to """{"user_info":{"status":"Expired"}}""",
+            "an empty object" to "{}",
+            "a WAF's HTML page" to "<html><body>Access denied</body></html>",
+            "a blank body" to "",
+            "a bare string" to "\"error\"",
+            "a bare array with something in it" to """[{"title":"x"}]""",
+        ).forEach { (what, body) ->
+            val error = failure(body)
+            assertTrue("$what: expected EpgTableMissingListingsException, was $error", error is EpgTableMissingListingsException)
+        }
+    }
+
+    /** A body that breaks off inside the listings is a partial week: it must fail, not be stored as the week. */
+    @Test
+    fun `a body cut short inside the listings is a typed truncation failure`() {
+        val start = (now - 2 * hour) / 1000
+        val whole = """{"epg_listings":[${row(startSec = start, stopSec = start + 3600)},${row(startSec = start + 3600, stopSec = start + 7200)}]}"""
+        listOf(
+            "cut after the opening bracket" to """{"epg_listings":[""",
+            "cut mid-row" to whole.substring(0, whole.length / 2 + 40),
+            "cut before the closing brace" to whole.dropLast(1),
+            "garbage inside the array" to """{"epg_listings":[${row(startSec = start, stopSec = start + 3600)},<br/>]}""",
+        ).forEach { (what, body) ->
+            val error = failure(body)
+            assertTrue("$what: expected EpgTableTruncatedException, was $error", error is EpgTableTruncatedException)
+        }
+    }
+
+    /** Honest "nothing here" answers stay an empty table: they are not the panel refusing. */
+    @Test
+    fun `an empty table is empty, not a failure`() {
+        assertEquals("empty listings array", 0, parse(Buffer().writeUtf8("""{"epg_listings":[]}""")).size)
+        assertEquals("PHP's bare empty array", 0, parse(Buffer().writeUtf8("[]")).size)
+    }
+
+    /**
+     * Regression: Moshi does not skip a UTF-8 BOM, so a PHP panel that prefixes one failed every channel as missing
+     * listings and three of them opened the refusal cooldown on a healthy panel.
+     */
+    @Test
+    fun `a BOM before the body is ignored`() {
+        val bom = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())
+        val start = (now - 3 * hour) / 1000
+        val stop = (now - 2 * hour) / 1000
+        val table = Buffer().write(bom).writeUtf8("""{"epg_listings":[${row(startSec = start, stopSec = stop)}]}""")
+        assertEquals("a BOM-prefixed table yields its rows", 1, parse(table).size)
+        assertEquals("a BOM-prefixed bare empty array is still empty", 0, parse(Buffer().write(bom).writeUtf8("[]")).size)
+    }
+
+    /** Some panels send epochs as JSON numbers with a fraction or an exponent; one must not fail the table. */
+    @Test
+    fun `numeric timestamps with a fraction still parse`() {
+        val start = (now - 2 * hour) / 1000
+        val body = """{"epg_listings":[{"title":"x","start_timestamp":$start.0,"stop_timestamp":${start + 3600}.0}]}"""
+        assertEquals("one row", 1, parse(Buffer().writeUtf8(body)).size)
     }
 
     /**

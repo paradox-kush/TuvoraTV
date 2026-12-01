@@ -237,7 +237,8 @@ class TelemetryService @Inject constructor(
         surface: ReportSurface,
         failureCode: String?,
     ): ReportResult {
-        if (!sentrySettings.isEnabled()) return ReportResult.ConsentOff
+        // QA lab: nothing leaves the device, so a report is refused (as on the other apps), never faked as sent.
+        if (TelemetryLabGate.active || !sentrySettings.isEnabled()) return ReportResult.ConsentOff
         val wait = rateLimit.tryAcquire(System.currentTimeMillis())
         if (wait > 0) return ReportResult.RateLimited(((wait + 999) / 1000).toInt())
         // PostHog.flush() must not run on Main: callers launch from UI scopes.
