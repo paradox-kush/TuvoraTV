@@ -6,8 +6,10 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -179,5 +181,37 @@ class BoundedLoadTest {
     fun `failure reports are capped per surface per process`() = runTest {
         repeat(15) { BoundedLoad.run<String>(LoadSurface.HUB_ROW) { error("x") } }
         assertEquals("at most 10 row failures per process", 10, events.count { it.second["surface"] == "hub_row" })
+    }
+
+    // Stands in for an R8-renamed class: TV sent error_type=h3 / o3 / y0 for guide_history.
+    private class h3(message: String) : IllegalStateException(message)
+
+    @Test
+    fun `error_type survives R8 renaming and names an HTTP status`() = runTest {
+        BoundedLoad.run<String>(LoadSurface.GUIDE_HISTORY) { throw h3("portal said no") }
+        BoundedLoad.run<String>(LoadSurface.GUIDE_HISTORY) { throw HttpStatusException(456, "HTTP 456: blocked") }
+        BoundedLoad.run<String>(LoadSurface.GUIDE_HISTORY) { throw EpgTableMissingListingsException() }
+
+        val types = events.filter { it.first == "iptv_load" }.map { it.second["error_type"] }
+        assertEquals(
+            "readable parent, http_<status>, and the parser's own name — never the minified class",
+            listOf("IllegalStateException", "http_456", "EpgTableMissingListingsException"),
+            types,
+        )
+    }
+
+    @Test
+    fun `a load whose caller is cancelled reports nothing`() = runTest {
+        // The guide cancels a history fetch when focus moves to another channel: that must not read as a
+        // failure or a timeout in iptv_load.
+        val caller = launch {
+            BoundedLoad.run<String>(LoadSurface.GUIDE_HISTORY) { awaitCancellation() }
+        }
+        runCurrent()
+        caller.cancel()
+        runCurrent()
+
+        assertTrue("the caller ended", caller.isCancelled)
+        assertEquals("no iptv_load for a cancelled caller", emptyList<Any>(), events.filter { it.first == "iptv_load" })
     }
 }

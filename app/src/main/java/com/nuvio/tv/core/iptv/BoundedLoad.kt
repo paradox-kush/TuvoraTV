@@ -269,8 +269,11 @@ object BoundedLoad {
             put("surface", surface.key)
             put("outcome", label)
             put("duration_ms", durationMs)
-            // The exception TYPE only: messages can carry hosts or credentials.
-            (outcome as? LoadOutcome.Failed)?.error?.let { put("error_type", it::class.java.simpleName ?: "unknown") }
+            // The exception TYPE only (messages can carry hosts or credentials), named so R8 cannot rename it:
+            // `simpleName` shipped `h3`/`o3`/`y0` for guide_history. An HTTP failure reads `http_<status>`.
+            (outcome as? LoadOutcome.Failed)?.error?.let {
+                put("error_type", com.nuvio.tv.core.analytics.TelemetryErrorName.of(it))
+            }
             putAll(extra)
         }
         runCatching { sink("iptv_load", properties) }
