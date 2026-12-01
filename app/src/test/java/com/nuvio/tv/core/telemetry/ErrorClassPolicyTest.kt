@@ -18,6 +18,20 @@ class ErrorClassPolicyTest {
         assertEquals("IOException", ErrorClassPolicy.of(u7("secret")))
     }
 
+    // Stand-ins for bundled-library classes R8 renamed inside their surviving package: the old policy trusted
+    // any `kotlin.`/`kotlinx.`/`okhttp3.`/moshi/retrofit2 class and reported its own (shortened) name.
+    @Test fun `a renamed bundled-library class never leaks its minified name`() {
+        assertEquals("IOException", ErrorClassPolicy.of(okhttp3.y3("reset")))
+        assertEquals("IllegalStateException", ErrorClassPolicy.of(kotlinx.coroutines.u7("x")))
+    }
+
+    @Test fun `known library types keep a fixed readable name`() {
+        assertEquals(
+            "SerializationException",
+            ErrorClassPolicy.of(kotlinx.serialization.SerializationException("bad json")),
+        )
+    }
+
     @Test fun `never contains message text`() {
         val out = ErrorClassPolicy.of(IllegalStateException("user:pass@host"))
         assertEquals("IllegalStateException", out)

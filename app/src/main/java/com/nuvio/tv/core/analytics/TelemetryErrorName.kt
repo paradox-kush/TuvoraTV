@@ -1,5 +1,7 @@
 package com.nuvio.tv.core.analytics
 
+import androidx.media3.common.PlaybackException
+import androidx.media3.datasource.HttpDataSource
 import com.nuvio.tv.core.iptv.EpgTableMissingListingsException
 import com.nuvio.tv.core.iptv.EpgTableTruncatedException
 import com.nuvio.tv.core.iptv.FailoverAuthRejectedException
@@ -19,9 +21,11 @@ import com.nuvio.tv.core.iptv.stalker.StalkerSessionUnavailableException
 import com.squareup.moshi.JsonDataException
 import com.squareup.moshi.JsonEncodingException
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.serialization.SerializationException
 
 /**
- * Names a failure for `iptv_load.error_type` with a token that survives R8. The TV twin of NuvioMobile's
+ * Names a failure for telemetry (`iptv_load.error_type`, `epg_ingest.error_class`, `iptv_index_build.detail`,
+ * the playback failure code, `app_crash_report.exception_name`, …) with a token that survives R8. The TV twin of NuvioMobile's
  * `core/telemetry/api/TelemetryErrorName` (same intent, hand-ported: TV is its own codebase).
  *
  * Why: TV reported `it::class.java.simpleName`, and a release build renames our classes AND the bundled
@@ -58,6 +62,7 @@ object TelemetryErrorName {
             when (cur) {
                 is HttpStatusException -> return cur.status
                 is retrofit2.HttpException -> return cur.code()
+                is HttpDataSource.InvalidResponseCodeException -> return cur.responseCode
             }
             cur = cur.cause?.takeIf { it !== cur }
             depth++
@@ -86,6 +91,8 @@ object TelemetryErrorName {
         is TimeoutCancellationException -> "TimeoutCancellationException"
         is JsonEncodingException -> "JsonEncodingException"
         is JsonDataException -> "JsonDataException"
+        is SerializationException -> "SerializationException"
+        is PlaybackException -> "PlaybackException"
         else -> null
     }
 

@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import com.nuvio.tv.core.analytics.TelemetryErrorName
 import com.posthog.PostHog
 import java.io.File
 import java.util.Date
@@ -51,6 +52,8 @@ object CrashRecorder {
         appVersion = appVersion,
         thread = thread.name,
         exceptionType = error.javaClass.name,
+        // Readable without a mapping; never allowed to cost the record itself.
+        exceptionName = runCatching { TelemetryErrorName.of(error) }.getOrDefault(""),
         message = null,
         frames = CrashRecord.framesOf(error),
         // Never blocks the dying process: an empty trail beats a hang.
@@ -103,6 +106,7 @@ object CrashRecorder {
                 put("crashed_app_version", record.appVersion)
                 put("thread", record.thread)
                 put("exception_type", record.exceptionType)
+                if (record.exceptionName.isNotEmpty()) put("exception_name", record.exceptionName)
                 put("stack", record.frames.joinToString("\n"))
                 put("diag_trail", record.trail)
                 // Playback telemetry contract: the last memory sample before the crash.

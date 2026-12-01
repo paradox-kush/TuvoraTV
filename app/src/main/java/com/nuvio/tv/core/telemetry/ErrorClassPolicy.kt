@@ -1,21 +1,15 @@
 package com.nuvio.tv.core.telemetry
 
+import com.nuvio.tv.core.analytics.TelemetryErrorName
+
 /**
- * Names a failure by a class that survives R8. A release build renames our own and library classes
- * ("u7"), which made `iptv_index_build.detail` unreadable. Walk up to the nearest JDK/Kotlin ancestor,
- * whose name is stable. Never includes message text.
+ * Names a failure by a token that survives R8, for `iptv_index_build.detail`. Never includes message text.
+ *
+ * This used to trust any class under `kotlin.`, `kotlinx.`, `okhttp3.`, moshi or retrofit2 and report its
+ * own simple name. Those libraries are bundled into our dex, so R8 keeps their package but shortens the
+ * class name — the detail read `a` or `y3`. It now delegates to [TelemetryErrorName], which names known
+ * library types by `is` check and otherwise walks up to a platform (`java.`/`javax.`/`android.`) ancestor.
  */
 object ErrorClassPolicy {
-    private val stable = listOf("java.", "javax.", "kotlin.", "kotlinx.", "android.")
-    private val stableLibs = listOf("okhttp3.", "com.squareup.moshi.", "retrofit2.")
-
-    fun of(t: Throwable): String {
-        var c: Class<*>? = t.javaClass
-        while (c != null) {
-            val n = c.name
-            if (stable.any(n::startsWith) || stableLibs.any(n::startsWith)) return c.simpleName.ifEmpty { "Throwable" }
-            c = c.superclass
-        }
-        return "Throwable"
-    }
+    fun of(t: Throwable): String = TelemetryErrorName.of(t)
 }

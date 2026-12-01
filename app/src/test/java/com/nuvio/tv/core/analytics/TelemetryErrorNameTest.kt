@@ -1,12 +1,18 @@
 package com.nuvio.tv.core.analytics
 
+import android.net.Uri
+import androidx.media3.common.PlaybackException
+import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.HttpDataSource
 import com.nuvio.tv.core.iptv.EpgTableMissingListingsException
 import com.nuvio.tv.core.iptv.EpgTableTruncatedException
 import com.nuvio.tv.core.iptv.HttpStatusException
 import com.nuvio.tv.core.iptv.IptvLoadTimeoutException
 import com.nuvio.tv.core.iptv.LoadSurface
 import com.nuvio.tv.core.iptv.XtreamParseException
+import io.mockk.mockk
 import java.net.SocketTimeoutException
+import kotlinx.serialization.SerializationException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
@@ -57,6 +63,33 @@ class TelemetryErrorNameTest {
     fun `platform types keep their own names and null is none`() {
         assertEquals("SocketTimeoutException", TelemetryErrorName.of(SocketTimeoutException("timeout")))
         assertEquals("none", TelemetryErrorName.of(null))
+    }
+
+    @Test
+    fun `a renamed bundled-library class reports its platform ancestor`() {
+        // R8 keeps okhttp3./kotlinx. packages but shortens the class: `okhttp3.y3` must not read `y3`.
+        assertEquals("IOException", TelemetryErrorName.of(okhttp3.y3("reset")))
+        assertEquals("IllegalStateException", TelemetryErrorName.of(kotlinx.coroutines.u7("x")))
+    }
+
+    @Test
+    fun `a media3 HTTP rejection reports http_status even as a cause`() {
+        val dataSpec = DataSpec(mockk<Uri>(relaxed = true))
+        val rejected = HttpDataSource.InvalidResponseCodeException(404, "Not Found", null, emptyMap(), dataSpec, ByteArray(0))
+        assertEquals("http_404", TelemetryErrorName.of(rejected))
+        assertEquals(
+            "http_404",
+            TelemetryErrorName.of(PlaybackException("load", rejected, PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS)),
+        )
+    }
+
+    @Test
+    fun `serialization and playback failures keep a fixed name`() {
+        assertEquals("SerializationException", TelemetryErrorName.of(SerializationException("bad json")))
+        assertEquals(
+            "PlaybackException",
+            TelemetryErrorName.of(PlaybackException("x", null, PlaybackException.ERROR_CODE_DECODING_FAILED)),
+        )
     }
 
     @Test

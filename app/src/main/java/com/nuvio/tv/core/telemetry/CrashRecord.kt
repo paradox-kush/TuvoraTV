@@ -20,6 +20,13 @@ data class CrashRecord(
     val trail: String = "",
     /** Last memory sample of the dying process, compact (`MemorySample.toCompact`); empty when none was taken. */
     val mem: String = "",
+    /**
+     * R8-proof name of the crash ([com.nuvio.tv.core.analytics.TelemetryErrorName]) — readable without a
+     * mapping. [exceptionType] stays the raw runtime name: in a release build it is minified, and only
+     * `scripts/retrace-crash.sh` with that build's archived mapping turns it back (PostHog symbolicates its
+     * own `$exception` events, not this one). Empty for records written before this field existed.
+     */
+    val exceptionName: String = "",
 ) {
     fun toJson(): String = JSONObject()
         .put("schema_version", SCHEMA_VERSION)
@@ -28,6 +35,7 @@ data class CrashRecord(
         .put("app_version", appVersion)
         .put("thread", thread)
         .put("exception_type", exceptionType)
+        .put("exception_name", exceptionName)
         .put("message", message ?: JSONObject.NULL)
         .put("frames", JSONArray(frames))
         .put("trail", trail)
@@ -49,6 +57,7 @@ data class CrashRecord(
                 appVersion = o.getString("app_version"),
                 thread = o.getString("thread"),
                 exceptionType = o.getString("exception_type"),
+                exceptionName = o.optString("exception_name", ""),
                 message = if (o.isNull("message")) null else o.getString("message"),
                 frames = List(arr.length()) { arr.getString(it) },
                 trail = o.optString("trail", ""),

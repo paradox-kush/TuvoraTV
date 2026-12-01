@@ -5,6 +5,7 @@ import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import com.nuvio.tv.BuildConfig
+import com.nuvio.tv.core.analytics.TelemetryErrorName
 import com.nuvio.tv.data.remote.dto.AuthDiagnosticAppDto
 import com.nuvio.tv.data.remote.dto.AuthDiagnosticDeviceDto
 import com.nuvio.tv.data.remote.dto.AuthDiagnosticEnvironmentDto
@@ -420,7 +421,8 @@ fun authNetworkErrorFamily(error: Throwable?): String? {
         error.hasCause<ConnectException>() -> "connect"
         error.hasCause<NoRouteToHostException>() -> "route"
         error.hasCause<IOException>() -> "io"
-        else -> error.javaClass.simpleName.takeIf { it.isNotBlank() }?.lowercase()
+        // Not the runtime class name: a release build renames it (`h3`).
+        else -> TelemetryErrorName.of(error).lowercase()
     }
 }
 
