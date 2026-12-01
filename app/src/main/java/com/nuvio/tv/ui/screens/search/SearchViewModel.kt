@@ -312,7 +312,13 @@ class SearchViewModel @Inject constructor(
             val narrowed = rankedSuggestions(it.suggestions, trimmedInput.lowercase())
             it.copy(
                 query = query,
-                suggestions = if (narrowed.isEmpty()) it.suggestions else narrowed,
+                // An emptied field (including the recomposition artifact below, which keeps the
+                // results) must not leave the strip captioning text the field no longer contains.
+                suggestions = when {
+                    isRecompositionArtifact -> emptyList()
+                    narrowed.isEmpty() -> it.suggestions
+                    else -> narrowed
+                },
                 error = null,
                 isSearching = false,
                 // Keep whatever is on screen while a keystroke waits to run. Clearing here flashed

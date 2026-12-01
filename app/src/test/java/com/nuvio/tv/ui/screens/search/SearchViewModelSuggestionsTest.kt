@@ -158,18 +158,23 @@ class SearchViewModelSuggestionsTest {
     }
 
     @Test
-    fun `clearing the field retires the suggestions and the submitted query`() = runTest {
+    fun `clearing the field retires the suggestions but keeps the results it showed`() = runTest {
         val viewModel = newViewModel()
 
         viewModel.onEvent(SearchEvent.QueryChanged("wolf"))
         advanceUntilIdle()
         assertTrue(viewModel.uiState.value.suggestions.isNotEmpty())
+        val rowsBefore = viewModel.uiState.value.catalogRows
 
         viewModel.onEvent(SearchEvent.QueryChanged(""))
         advanceUntilIdle()
 
         assertEquals(emptyList<String>(), viewModel.uiState.value.suggestions)
-        assertEquals("", viewModel.uiState.value.submittedQuery)
+        // Upstream dd54bafb8 (restored in drift/wp1): emptying the field right after the last typed
+        // query is the Fire TV recomposition artifact, so the results and the query they answer stay.
+        assertEquals("", viewModel.uiState.value.query)
+        assertEquals("wolf", viewModel.uiState.value.submittedQuery)
+        assertEquals(rowsBefore, viewModel.uiState.value.catalogRows)
     }
 
     @Test
