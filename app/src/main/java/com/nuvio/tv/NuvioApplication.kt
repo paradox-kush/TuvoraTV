@@ -152,6 +152,16 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory, Configurat
 
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     override fun onCreate() {
+        // QA lab (`adb shell setprop debug.tuvora.qa_lab 1`), read first: under the lab the app sends NO telemetry at all.
+        // The analytics SDK is never set up (its static calls are then no-ops), consent reads as off for every sender, and
+        // recommendation usage events stop (RecEventSettings.isActive).
+        val qaLab = com.nuvio.tv.core.telemetry.TelemetryLabGate.initFromSystem()
+        if (qaLab) {
+            android.util.Log.i(
+                com.nuvio.tv.core.telemetry.playback.QaMirror.TAG,
+                com.nuvio.tv.core.telemetry.TelemetryLabGate.QA_LAB_LINE,
+            )
+        }
         // Startup reads start on their own threads first, so they overlap Hilt injection below instead of
         // running after it on the main thread (consent: StartupConsentPolicy; the main thread only waits
         // for it with a deadline). The two SharedPreferences files read on Main later load meanwhile.
@@ -208,7 +218,9 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory, Configurat
         // handler goes in before PostHog's, so ours writes the file before its best-effort capture.
         // Not answered in time: telemetry stays at its default (off, nothing written) WITHOUT the wiping
         // applyConsent(false); the consent collector below settles it.
-        if (consent.applyConsentNow) telemetry.applyConsent(!consent.optOut)
+        if (consent.applyConsentNow) {
+            telemetry.applyConsent(com.nuvio.tv.core.telemetry.TelemetryLabGate.effectiveConsent(!consent.optOut, qaLab))
+        }
         com.nuvio.tv.core.telemetry.CrashRecorder.install(this, BuildConfig.VERSION_NAME)
         // Breadcrumbs persist locally so AppExitReporter can attribute a process death on the
         // NEXT launch; their live-event side goes through PostHog and is consent-gated by the
@@ -231,70 +243,73 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory, Configurat
                     telemetry.onPlaybackStopped()
                 }
             }
-        PostHogAndroid.setup(
-            this,
-            PostHogAndroidConfig(
-                apiKey = POSTHOG_PROJECT_TOKEN,
-                host = POSTHOG_HOST
-            ).apply {
-                // Capture uncaught exceptions as $exception events (where the app breaks).
-                errorTrackingConfig.autoCapture = true
-                // Consent is authoritative. Calling optIn/optOut after setup also overrides any
-                // consent value persisted by an older PostHog SDK run.
-                optOut = consent.optOut
-                // This consent is for crash diagnostics, not general product analytics.
-                captureApplicationLifecycleEvents = false
-                captureScreenViews = false
-                sendFeatureFlagEvent = false
-                preloadFeatureFlags = false
-                surveys = false
-                // Deep-link autocapture records Intent.data verbatim, including OAuth code/state.
-                captureDeepLinks = false
-                // Explicit privacy defaults: remote config must never activate replay, screenshots,
-                // logcat collection, tracing headers, or the structured-log upload path.
-                sessionReplay = false
-                sessionReplayConfig.screenshot = false
-                sessionReplayConfig.captureLogcat = false
-                tracingHeaders = emptyList()
-                logs.addBeforeSend(PostHogBeforeSendLog { null })
-                addBeforeSend(PostHogBeforeSend { event ->
-                    if (PostHogPrivacy.shouldDropEvent(event.event)) return@PostHogBeforeSend null
-                    val sanitized = PostHogPrivacy.sanitize(event.properties.orEmpty())
-                    // Error-only sending: routine successes are logged on-device or counted, errors
-                    // go out with the trail that led up to them (see core/telemetry).
-                    when (val gated = telemetry.gate.process(event.event, sanitized)) {
-                        is com.nuvio.tv.core.telemetry.TelemetryGate.Result.Drop -> null
-                        is com.nuvio.tv.core.telemetry.TelemetryGate.Result.Pass -> {
-                            if (gated.isError) telemetry.flushNow()
-                            @Suppress("UNCHECKED_CAST")
-                            event.copy(properties = (gated.properties.filterValues { it != null } as Map<String, Any>).toMutableMap())
-                        }
-                    }
-                })
-                // Upload queued events quickly after launch: a crash queued by the previous
-                // run must ship before the user navigates back into whatever crashed
-                // (the default 30s starved uploads during crash-loops).
-                flushIntervalSeconds = 10
-                // SDK logcat diagnostics in debug builds only.
-                debug = BuildConfig.DEBUG
-            }
-        )
-        PostHog.register(PostHogPrivacy.GEOIP_DISABLE_PROPERTY, true)
         val supportCode = com.nuvio.tv.core.telemetry.SupportCodeStore.get(this)
-        PostHog.register("support_code", supportCode)
-        // Computed on the prefetch thread (a binder call); registered here so early events still carry it.
-        // Late (starved box): registered from the prefetch side as soon as it lands.
-        val deviceProfile = deviceProfilePrefetch.await(DEVICE_PROFILE_WAIT_MS)
-        if (deviceProfile != null) {
-            deviceProfile.forEach { (k, v) -> PostHog.register(k, v) }
-        } else {
-            Thread({
-                deviceProfilePrefetch.await(DEVICE_PROFILE_LATE_WAIT_MS)?.forEach { (k, v) -> PostHog.register(k, v) }
-            }, "startup-device-profile-late").apply { isDaemon = true }.start()
+        // QA lab: no SDK at all, so nothing can be queued or sent (every later PostHog call is a no-op without setup).
+        if (!qaLab) {
+            PostHogAndroid.setup(
+                this,
+                PostHogAndroidConfig(
+                    apiKey = POSTHOG_PROJECT_TOKEN,
+                    host = POSTHOG_HOST
+                ).apply {
+                    // Capture uncaught exceptions as $exception events (where the app breaks).
+                    errorTrackingConfig.autoCapture = true
+                    // Consent is authoritative. Calling optIn/optOut after setup also overrides any
+                    // consent value persisted by an older PostHog SDK run.
+                    optOut = consent.optOut
+                    // This consent is for crash diagnostics, not general product analytics.
+                    captureApplicationLifecycleEvents = false
+                    captureScreenViews = false
+                    sendFeatureFlagEvent = false
+                    preloadFeatureFlags = false
+                    surveys = false
+                    // Deep-link autocapture records Intent.data verbatim, including OAuth code/state.
+                    captureDeepLinks = false
+                    // Explicit privacy defaults: remote config must never activate replay, screenshots,
+                    // logcat collection, tracing headers, or the structured-log upload path.
+                    sessionReplay = false
+                    sessionReplayConfig.screenshot = false
+                    sessionReplayConfig.captureLogcat = false
+                    tracingHeaders = emptyList()
+                    logs.addBeforeSend(PostHogBeforeSendLog { null })
+                    addBeforeSend(PostHogBeforeSend { event ->
+                        if (PostHogPrivacy.shouldDropEvent(event.event)) return@PostHogBeforeSend null
+                        val sanitized = PostHogPrivacy.sanitize(event.properties.orEmpty())
+                        // Error-only sending: routine successes are logged on-device or counted, errors
+                        // go out with the trail that led up to them (see core/telemetry).
+                        when (val gated = telemetry.gate.process(event.event, sanitized)) {
+                            is com.nuvio.tv.core.telemetry.TelemetryGate.Result.Drop -> null
+                            is com.nuvio.tv.core.telemetry.TelemetryGate.Result.Pass -> {
+                                if (gated.isError) telemetry.flushNow()
+                                @Suppress("UNCHECKED_CAST")
+                                event.copy(properties = (gated.properties.filterValues { it != null } as Map<String, Any>).toMutableMap())
+                            }
+                        }
+                    })
+                    // Upload queued events quickly after launch: a crash queued by the previous
+                    // run must ship before the user navigates back into whatever crashed
+                    // (the default 30s starved uploads during crash-loops).
+                    flushIntervalSeconds = 10
+                    // SDK logcat diagnostics in debug builds only.
+                    debug = BuildConfig.DEBUG
+                }
+            )
+            PostHog.register(PostHogPrivacy.GEOIP_DISABLE_PROPERTY, true)
+            PostHog.register("support_code", supportCode)
+            // Computed on the prefetch thread (a binder call); registered here so early events still carry it.
+            // Late (starved box): registered from the prefetch side as soon as it lands.
+            val deviceProfile = deviceProfilePrefetch.await(DEVICE_PROFILE_WAIT_MS)
+            if (deviceProfile != null) {
+                deviceProfile.forEach { (k, v) -> PostHog.register(k, v) }
+            } else {
+                Thread({
+                    deviceProfilePrefetch.await(DEVICE_PROFILE_LATE_WAIT_MS)?.forEach { (k, v) -> PostHog.register(k, v) }
+                }, "startup-device-profile-late").apply { isDaemon = true }.start()
+            }
+            // Install-channel split for retention: flavor + bucketed installer (never the raw package).
+            PostHog.register("build_flavor", com.nuvio.tv.core.build.AppFeaturePolicy.buildFlavor)
+            PostHog.register("install_source", com.nuvio.tv.core.analytics.InstallSourcePolicy.currentBucket(this))
         }
-        // Install-channel split for retention: flavor + bucketed installer (never the raw package).
-        PostHog.register("build_flavor", com.nuvio.tv.core.build.AppFeaturePolicy.buildFlavor)
-        PostHog.register("install_source", com.nuvio.tv.core.analytics.InstallSourcePolicy.currentBucket(this))
         // Background -> one session_health summary and a durable copy of the on-device log.
         registerActivityLifecycleCallbacks(object : android.app.Application.ActivityLifecycleCallbacks {
             private var started = 0
@@ -323,7 +338,9 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory, Configurat
             override fun onStart(owner: androidx.lifecycle.LifecycleOwner) = telemetry.firstRunAppForegrounded()
             override fun onStop(owner: androidx.lifecycle.LifecycleOwner) = telemetry.firstRunAppBackgrounded()
         })
-        if (consent.runConsentedWorkNow) {
+        if (qaLab) {
+            // Lab: no exit report, no crash send, no opt-in.
+        } else if (consent.runConsentedWorkNow) {
             PostHog.optIn()
             runConsentedStartupWork(supportCode)
         } else {
@@ -335,13 +352,13 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory, Configurat
         analyticsConsentScope.launch {
             var deferredSettled = false
             sentrySettingsDataStore.enabled.distinctUntilChanged().collect { enabled ->
-                telemetry.applyConsent(enabled)
-                if (enabled) PostHog.optIn() else PostHog.optOut()
+                telemetry.applyConsent(com.nuvio.tv.core.telemetry.TelemetryLabGate.effectiveConsent(enabled, qaLab))
+                if (!qaLab) { if (enabled) PostHog.optIn() else PostHog.optOut() }
                 val late = com.nuvio.tv.core.startup.StartupConsentPolicy.onAnswer(consent, enabled, deferredSettled)
                 deferredSettled = true
                 // A late yes: the startup exit report and crash send run now, one launch late, never lost
-                // (exit timestamps only advance after a report).
-                if (late.runConsentedWork) runConsentedStartupWork(supportCode)
+                // (exit timestamps only advance after a report). Never under the QA lab.
+                if (late.runConsentedWork && !qaLab) runConsentedStartupWork(supportCode)
                 if (late.releaseFunnel) telemetry.firstRunSdkReady()
             }
         }
