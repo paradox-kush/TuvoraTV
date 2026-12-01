@@ -1,4 +1,4 @@
-package com.nuvio.tv.ui.screens.iptv
+package com.nuvio.tv.core.iptv
 
 /**
  * Remembers that a playlist's panel refuses `get_simple_data_table`, so the guide stops asking it.
@@ -15,8 +15,13 @@ package com.nuvio.tv.ui.screens.iptv
  *  - The viewer's Retry ([mayRequest] with `userRetry = true`) always asks, cooldown or not — once per
  *    press; its outcome is recorded like any other.
  *
- * Pure: no I/O, the clock is injected, one instance per guide ViewModel. Only REAL requests are recorded —
- * an ask the stored-copy gate answered from disk proves nothing about the panel.
+ * Pure: no I/O, the clock is injected. Only REAL requests are recorded — an ask the stored-copy gate answered
+ * from disk, or one that could not be made at all, proves nothing about the panel.
+ *
+ * The guide uses ONE process-wide instance, [shared] (as Mobile's `CatchUpEpgRepository.refusals`): a refusal is
+ * the panel's, so it must outlive the guide screen — a per-ViewModel copy let a refusing panel take three fresh
+ * failed requests every time the guide was opened. A playlist's state is dropped with [forget] when it is removed
+ * ([IptvAccountPurge]) or its guide offset changes.
  */
 class GuideHistoryRefusalPolicy(private val clock: () -> Long) {
 
@@ -44,7 +49,16 @@ class GuideHistoryRefusalPolicy(private val clock: () -> Long) {
         if (state.consecutiveFailures >= FAILURE_THRESHOLD) state.refusedUntilMs = clock() + COOLDOWN_MS
     }
 
+    /** Drops everything remembered for [playlistId]. */
+    @Synchronized
+    fun forget(playlistId: String) {
+        states.remove(playlistId)
+    }
+
     companion object {
+        /** The process-wide instance the guide asks: refusal memory survives the guide screen. */
+        val shared: GuideHistoryRefusalPolicy = GuideHistoryRefusalPolicy { System.currentTimeMillis() }
+
         const val FAILURE_THRESHOLD = 3
         const val COOLDOWN_MS = 10 * 60_000L
     }

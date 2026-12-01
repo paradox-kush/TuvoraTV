@@ -1,4 +1,4 @@
-package com.nuvio.tv.ui.screens.iptv
+package com.nuvio.tv.core.iptv
 
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -73,5 +73,14 @@ class GuideHistoryRefusalPolicyTest {
         assertTrue("a different playlist keeps asking", policy.mayRequest(other))
         policy.onFailure(other)
         assertTrue("and keeps its own count", policy.mayRequest(other))
+    }
+
+    @Test
+    fun `forget clears a playlist's refusals`() {
+        repeat(3) { policy.onFailure(playlist) }
+
+        policy.forget(playlist)
+
+        assertTrue("a removed or re-configured playlist starts clean", policy.mayRequest(playlist))
     }
 }

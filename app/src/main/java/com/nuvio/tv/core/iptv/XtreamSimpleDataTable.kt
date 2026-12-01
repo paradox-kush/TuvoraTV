@@ -3,6 +3,8 @@ package com.nuvio.tv.core.iptv
 import com.nuvio.tv.core.iptv.content.EpgProgramme
 import com.squareup.moshi.JsonReader
 import okio.BufferedSource
+import okio.ByteString
+import okio.ByteString.Companion.decodeHex
 import java.util.Base64
 
 /**
@@ -64,6 +66,10 @@ internal object XtreamSimpleDataTable {
     ): Int {
         var listingsSeen = false
         try {
+            // A UTF-8 BOM before the body (PHP files saved "with BOM") is not content, but Moshi reads it as an
+            // unexpected character: the table would fail as missing listings and three channels would start the
+            // refusal cooldown on a healthy panel.
+            if (source.rangeEquals(0, UTF8_BOM)) source.skip(UTF8_BOM.size.toLong())
             return JsonReader.of(source).use { reader ->
                 when (reader.peek()) {
                     JsonReader.Token.BEGIN_OBJECT -> Unit
@@ -296,6 +302,8 @@ internal object XtreamSimpleDataTable {
         JsonReader.Token.NULL -> nextNull()
         else -> { skipValue(); null }
     }
+
+    private val UTF8_BOM: ByteString = "efbbbf".decodeHex()
 
     /** Above this a "seconds" value is not a date any panel means — it is milliseconds. */
     private const val MILLIS_THRESHOLD = 100_000_000_000L
