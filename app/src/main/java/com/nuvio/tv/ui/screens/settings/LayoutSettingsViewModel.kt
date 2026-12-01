@@ -1170,6 +1170,12 @@ data class StreamBadgeSettingsUiState(
     val showAddonLogo: Boolean
         get() = settings.showAddonLogo
 
+    val showInPlayer: Boolean
+        get() = settings.showInPlayer
+
+    val playerBadgeSource: String
+        get() = settings.playerBadgeSource
+
     val badgePlacement: StreamBadgePlacement
         get() = settings.badgePlacement
 }
