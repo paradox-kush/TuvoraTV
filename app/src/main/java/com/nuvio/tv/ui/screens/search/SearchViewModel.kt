@@ -111,6 +111,7 @@ class SearchViewModel @Inject constructor(
     private var iptvLaneJob: Job? = null
     private var hasRenderedFirstCatalog = false
     private var pendingCatalogResponses = 0
+    private var lastNonEmptyQuery: String = ""
     private var revealBatchAfterNextDiscoverFetch = false
     private var hideUnreleasedContent = false
 
@@ -291,6 +292,17 @@ class SearchViewModel @Inject constructor(
     }
 
     private fun onQueryChanged(query: String) {
+        // Upstream dd54bafb8: skip an identical query; treat an emptied field right after the last
+        // typed query as a recomposition artifact (update the field, keep results, fetch nothing).
+        val change = SearchQueryChangePolicy.classify(query, _uiState.value.query, lastNonEmptyQuery)
+        if (change == SearchQueryChangePolicy.Change.UNCHANGED) return
+        val isRecompositionArtifact = change == SearchQueryChangePolicy.Change.RECOMPOSITION_ARTIFACT
+
+        // Track non-empty queries for recomposition detection
+        if (query.isNotEmpty()) {
+            lastNonEmptyQuery = query
+        }
+
         _uiState.update {
             val trimmedInput = query.trim()
             // Narrow the strip to what still matches before anything is fetched, so a letter
@@ -306,8 +318,18 @@ class SearchViewModel @Inject constructor(
                 // Keep whatever is on screen while a keystroke waits to run. Clearing here flashed
                 // the no-results state on every letter, because on a remote each letter outlasts the
                 // debounce. The screen renders skeleton rows for this window instead.
-                catalogRows = if (trimmedInput.length < MIN_SEARCH_QUERY_LENGTH) emptyList() else it.catalogRows
+                // For recomposition artifacts (empty query during focus change), preserve catalogRows.
+                catalogRows = when {
+                    isRecompositionArtifact -> it.catalogRows
+                    trimmedInput.length < MIN_SEARCH_QUERY_LENGTH -> emptyList()
+                    else -> it.catalogRows
+                }
             )
+        }
+
+        // Skip fetches for recomposition artifacts to avoid unnecessary network calls
+        if (isRecompositionArtifact) {
+            return
         }
 
         // Drop in-flight requests for the previous keystroke before scheduling the next run.
