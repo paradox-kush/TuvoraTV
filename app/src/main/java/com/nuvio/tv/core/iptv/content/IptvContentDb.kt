@@ -126,6 +126,7 @@ class IptvContentDb internal constructor(context: Context, dbName: String) {
         private fun createEpgTable(db: SQLiteDatabase) {
             db.execSQL("CREATE TABLE epg_programmes(playlist_id TEXT NOT NULL, channel_id TEXT NOT NULL, start_ms INTEGER NOT NULL, end_ms INTEGER NOT NULL, title TEXT NOT NULL, desc TEXT, has_archive INTEGER NOT NULL DEFAULT 0, programme_id TEXT)")
             db.execSQL("CREATE INDEX epg_lookup ON epg_programmes(playlist_id, channel_id, start_ms)")
+            db.execSQL(EPG_PRUNE_INDEX_DDL)
             // Per-(playlist, channel) EPG fetch stamp — the guide's lazy-fetch gate.
             db.execSQL("CREATE TABLE epg_channel_fetch(playlist_id TEXT NOT NULL, channel_id TEXT NOT NULL, fetched_at INTEGER NOT NULL, PRIMARY KEY(playlist_id, channel_id)) WITHOUT ROWID")
         }
@@ -143,8 +144,12 @@ class IptvContentDb internal constructor(context: Context, dbName: String) {
             // the old catalog is exactly what the legacy-id capture must read.
             d.execSQL(ID_SCHEME_DDL)
             // pruneEpg deletes by (playlist_id, end_ms); epg_lookup is (playlist_id, channel_id, start_ms) so
-            // that scan walked the whole playlist's partition. IF NOT EXISTS on open (no version bump).
-            d.execSQL(EPG_PRUNE_INDEX_DDL)
+            // that scan walked the whole playlist's partition. IF NOT EXISTS on open (no version bump), and
+            // only once the table exists: a database written before the EPG tables opens without them.
+            val hasEpgTable = d.rawQuery(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'epg_programmes'", null,
+            ).use { it.moveToFirst() }
+            if (hasEpgTable) d.execSQL(EPG_PRUNE_INDEX_DDL)
             d.execSQL(LEGACY_IDS_DDL)
             // B64 follow-up: ids are hashes now, so the source order needs its own column (rows read
             // back in key order). Added in place, like the tables above; NULL on older rows = sid order.

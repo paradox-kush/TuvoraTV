@@ -47,7 +47,7 @@ class IptvOverlayRepositoryThreadingTest {
         runBlocking { runCatching { repo.pullForProfile(1) } }
 
         assertEquals("the cursor read happened exactly once", 1, seen.size)
-        assertFalse("the db read must not run on the calling (Main-like) thread", seen.single() == callerThread)
-        assertTrue("the db read must run on the injected io dispatcher, ran on ${seen.single()}", seen.single() == ioThreadName)
+        assertFalse("the db read must not run on the calling (Main-like) thread", seen.single().substringBefore(" @coroutine") == callerThread.substringBefore(" @coroutine"))
+        assertTrue("the db read must run on the injected io dispatcher, ran on ${seen.single()}", seen.single().substringBefore(" @coroutine") == ioThreadName)
     }
 }
