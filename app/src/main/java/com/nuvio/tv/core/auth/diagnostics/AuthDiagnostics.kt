@@ -6,6 +6,7 @@ import android.os.SystemClock
 import android.util.Log
 import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.core.analytics.TelemetryErrorName
+import com.nuvio.tv.core.network.BackendFailurePolicy
 import com.nuvio.tv.data.remote.dto.AuthDiagnosticAppDto
 import com.nuvio.tv.data.remote.dto.AuthDiagnosticDeviceDto
 import com.nuvio.tv.data.remote.dto.AuthDiagnosticEnvironmentDto
@@ -411,9 +412,17 @@ fun authDiagnosticFilteredBody(body: String?): String? {
     return credentialJsonValueRegex.replace(body) { match -> "${match.groupValues[1]}\"$EXCLUDED_CREDENTIAL\"" }
 }
 
+/**
+ * The network family of an auth failure, or null when there is none. A failure where the backend ANSWERED
+ * with an HTTP status (supabase-kt's RestException, Ktor's ResponseException, anywhere in the cause chain)
+ * is not a network failure, so it has no family. This used to compare the class NAME against
+ * `com.nuvio.tv.core.auth.AuthHttpException`, a type upstream's diagnostics flow threw that does not exist
+ * in this codebase (and whose name R8 would rename anyway), so the check never matched. It is now an `is`
+ * check against the types TV's auth stack really throws, through [BackendFailurePolicy.status].
+ */
 fun authNetworkErrorFamily(error: Throwable?): String? {
     if (error == null) return null
-    if (error.causeChain().any { it.startsWith("com.nuvio.tv.core.auth.AuthHttpException:") }) return null
+    if (BackendFailurePolicy.status(error) != null) return null
     return when {
         error.hasCause<UnknownHostException>() -> "dns"
         error.hasCause<SocketTimeoutException>() -> "timeout"
