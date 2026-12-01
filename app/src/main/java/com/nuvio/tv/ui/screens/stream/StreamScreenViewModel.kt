@@ -289,15 +289,10 @@ class StreamScreenViewModel @Inject constructor(
                         }
                         val updatedAllStreams = updatedAddonStreams.flatMap { it.streams }
                         val currentFilter = state.selectedAddonFilter
-                        val filteredStreams = groupStreamsByProvider(if (currentFilter == null) {
-                            updatedAllStreams
-                        } else {
-                            updatedAllStreams.filter { it.addonName == currentFilter }
-                        })
                         state.copy(
                             addonStreams = updatedAddonStreams,
                             allStreams = updatedAllStreams,
-                            filteredStreams = filteredStreams
+                            filteredStreams = pageOfFilteredStreams(updatedAllStreams, currentFilter, state.filteredStreams.size)
                         )
                     }
                 }
@@ -756,11 +751,9 @@ class StreamScreenViewModel @Inject constructor(
                 }
 
                 val currentFilter = _uiState.value.selectedAddonFilter
-                val filteredStreams = groupStreamsByProvider(if (currentFilter == null) {
-                    allStreams
-                } else {
-                    allStreams.filter { it.addonName == currentFilter }
-                })
+                val filteredStreams = pageOfFilteredStreams(
+                    allStreams, currentFilter, _uiState.value.filteredStreams.size
+                )
 
                 publishSourceState {
                     it.copy(
@@ -862,15 +855,10 @@ class StreamScreenViewModel @Inject constructor(
                                     addonStreams.streams
                                 }
                                 val currentFilter = state.selectedAddonFilter
-                                val filteredStreams = groupStreamsByProvider(if (currentFilter == null) {
-                                    updatedAllStreams
-                                } else {
-                                    updatedAllStreams.filter { it.addonName == currentFilter }
-                                })
                                 state.copy(
                                     addonStreams = updatedGroups,
                                     allStreams = updatedAllStreams,
-                                    filteredStreams = filteredStreams
+                                    filteredStreams = pageOfFilteredStreams(updatedAllStreams, currentFilter, state.filteredStreams.size)
                                 )
                             }
                         }
@@ -1366,11 +1354,11 @@ class StreamScreenViewModel @Inject constructor(
                 unplayable::played, availableFirst, unplayable::sibling)
             if (groups == state.addonStreams) return@updateUiStateIfChanged state
             val allStreams = groups.flatMap { it.streams }
-            // Tuvora: the stream list is not paginated (fork filterByAddon); keep its grouping.
-            val fullFiltered = groupStreamsByProvider(
-                state.selectedAddonFilter?.let { filter -> allStreams.filter { it.addonName == filter } } ?: allStreams
+            state.copy(
+                addonStreams = groups,
+                allStreams = allStreams,
+                filteredStreams = pageOfFilteredStreams(allStreams, state.selectedAddonFilter, state.filteredStreams.size)
             )
-            state.copy(addonStreams = groups, allStreams = allStreams, filteredStreams = fullFiltered)
         }
     }
 
@@ -1379,17 +1367,42 @@ class StreamScreenViewModel @Inject constructor(
             if (state.selectedAddonFilter == addonName) {
                 state
             } else {
-                val filteredStreams = groupStreamsByProvider(if (addonName == null) {
-                    state.allStreams
-                } else {
-                    state.allStreams.filter { it.addonName == addonName }
-                })
                 state.copy(
                     selectedAddonFilter = addonName,
-                    filteredStreams = filteredStreams
+                    // A new filter starts at the first page.
+                    filteredStreams = pageOfFilteredStreams(state.allStreams, addonName, visibleCount = 0)
                 )
             }
         }
+    }
+
+    /** Next page of the filtered list; called by the list when focus nears the end. */
+    fun expandFilteredStreamsIfNeeded() {
+        updateUiStateIfChanged { state ->
+            val full = fullFilteredStreams(state.allStreams, state.selectedAddonFilter)
+            val nextEnd = StreamPagePolicy.nextEnd(state.filteredStreams.size, full.size)
+            if (nextEnd == state.filteredStreams.size) state
+            else state.copy(filteredStreams = full.subList(0, nextEnd))
+        }
+    }
+
+    private fun fullFilteredStreams(allStreams: List<Stream>, addonFilter: String?): List<Stream> =
+        groupStreamsByProvider(
+            if (addonFilter == null) allStreams else allStreams.filter { it.addonName == addonFilter }
+        )
+
+    /**
+     * The visible page of the filtered list. Every lane (add-ons, IPTV match lane, slow add-on
+     * wait) funnels through here, so a late lane grows the full list while the page the user has
+     * scrolled to is never shrunk.
+     */
+    private fun pageOfFilteredStreams(
+        allStreams: List<Stream>,
+        addonFilter: String?,
+        visibleCount: Int
+    ): List<Stream> {
+        val full = fullFilteredStreams(allStreams, addonFilter)
+        return full.subList(0, StreamPagePolicy.visibleEnd(visibleCount, full.size))
     }
 
     private var streamResolutionJob: Job? = null

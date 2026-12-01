@@ -592,6 +592,7 @@ fun StreamScreen(
                         }
                     },
                     onRetry = { viewModel.onEvent(StreamScreenEvent.OnRetry) },
+                    onExpandStreams = { viewModel.expandFilteredStreamsIfNeeded() },
                     hazeState = streamHazeState,
                     modifier = Modifier
                         .weight(0.6f)
@@ -865,6 +866,7 @@ internal fun RightStreamSection(
     shouldRestoreFocusedStream: Boolean,
     onRestoreFocusedStreamHandled: () -> Unit,
     onRetry: () -> Unit,
+    onExpandStreams: () -> Unit = {},
     hazeState: HazeState? = null,
     modifier: Modifier = Modifier
 ) {
@@ -1083,7 +1085,7 @@ internal fun RightStreamSection(
                                 },
                                 onFocusedStreamKeyChanged = { focusedStreamKeyInList = it },
                                 onFocusChanged = { listHasFocus = it },
-                                onExpandStreams = { /* Fork keeps the source list expanded. */ }
+                                onExpandStreams = onExpandStreams
                             )
                         }
                     }
@@ -1234,8 +1236,11 @@ private fun StreamsList(
     }
     val firstStreamKey = streamKeys.firstOrNull()
     val streamFocusRequesters = remember { mutableMapOf<String, FocusRequester>() }
-    streamKeys.forEach { key ->
-        streamFocusRequesters.getOrPut(key) { FocusRequester() }
+    // Upstream prunes requesters of streams that left the list. The fork also keeps one for every
+    // current key (getValue below, and requestFocus on a key whose card is not composed yet).
+    remember(streamKeys) {
+        streamFocusRequesters.keys.retainAll(streamKeys.toHashSet())
+        streamKeys.forEach { key -> streamFocusRequesters.getOrPut(key) { FocusRequester() } }
     }
     var firstCardHasFocus by remember(firstStreamKey) { mutableStateOf(false) }
     val sharedFocusRequester = remember { FocusRequester() }
@@ -1312,6 +1317,18 @@ private fun StreamsList(
         onRestoreFocusedStreamHandled()
     }
 
+    // Load more streams when scrolling near the bottom of the current page.
+    val lastVisibleIndex = remember(streamListState) {
+        androidx.compose.runtime.derivedStateOf {
+            streamListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+        }
+    }
+    LaunchedEffect(lastVisibleIndex.value, streams.size) {
+        if (lastVisibleIndex.value >= streams.size - 20) {
+            onExpandStreams()
+        }
+    }
+
     LazyColumn(
         state = streamListState,
         modifier = Modifier
@@ -1381,7 +1398,7 @@ private fun StreamsList(
                                       else orderedAddonNames.indexOf(selectedAddonFilter) + 2
                             onRequestChipFocus(idx)
                         },
-                        marked = true
+                        outlined = true
                     )
                 }
             }
@@ -1401,8 +1418,7 @@ private fun StreamsList(
                     showAddonLogo = showAddonLogo,
                     badgePlacement = badgePlacement,
                     reserveBadgeSpace = hasBadgeRules && stream.badges.isEmpty(),
-                    marked = isPartySource,
-                    markedLabel = partySourceLabel.takeIf { isPartySource },
+                    label = partySourceLabel.takeIf { isPartySource },
                     onClick = { onStreamSelected(stream) },
                     focusRequester = when {
                         shouldRestoreFocusedStream && index == focusedStreamIndex.coerceIn(0, (streams.lastIndex).coerceAtLeast(0)) -> restoreFocusRequester
@@ -1454,8 +1470,8 @@ private fun StreamCard(
     focusRequester: FocusRequester? = null,
     onFocusChanged: ((Boolean) -> Unit)? = null,
     onUpKey: (() -> Unit)? = null,
-    marked: Boolean = false,
-    markedLabel: String? = null
+    outlined: Boolean = false,
+    label: String? = null
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -1510,14 +1526,14 @@ private fun StreamCard(
         shape = CardDefaults.shape(shape = cardShape),
         border = if (hasGradientFocusRing) {
             CardDefaults.border(
-                border = markedBorder(marked, cardShape),
+                border = outlineBorder(outlined, cardShape),
                 focusedBorder = Border(
                     border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
                     shape = cardShape
                 )
             )
         } else {
-            CardDefaults.border(border = markedBorder(marked, cardShape))
+            CardDefaults.border(border = outlineBorder(outlined, cardShape))
         },
         scale = CardDefaults.scale(focusedScale = 1f)
     ) {
@@ -1560,19 +1576,13 @@ private fun StreamCard(
                         ),
                         color = NuvioTheme.colors.TextPrimary
                     )
-                    if (markedLabel != null) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(NuvioTheme.colors.Primary.copy(alpha = 0.2f))
-                                .padding(horizontal = NuvioTheme.spacing.sm, vertical = NuvioTheme.spacing.xs)
-                        ) {
-                            Text(
-                                text = markedLabel,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = NuvioTheme.colors.Primary
-                            )
-                        }
+                    if (label != null) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = NuvioTheme.colors.Secondary,
+                            maxLines = 1
+                        )
                     }
                 }
 
@@ -1580,7 +1590,10 @@ private fun StreamCard(
                     if (description.isNotBlank() && description != streamName) {
                         Text(
                             text = description,
-                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.align(description.contentTextDirection().toAbsoluteAlignment()),
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                textDirection = description.contentTextDirection()
+                            ),
                             color = NuvioTheme.extendedColors.textSecondary
                         )
                     }
@@ -1623,7 +1636,9 @@ private fun StreamCard(
 
                     Text(
                         text = stream.addonName,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            textDirection = stream.addonName.contentTextDirection()
+                        ),
                         color = NuvioTheme.extendedColors.textTertiary,
                         maxLines = 1
                     )
@@ -1634,8 +1649,8 @@ private fun StreamCard(
 }
 
 @Composable
-private fun markedBorder(marked: Boolean, shape: RoundedCornerShape): Border =
-    if (marked) {
+private fun outlineBorder(outlined: Boolean, shape: RoundedCornerShape): Border =
+    if (outlined) {
         Border(
             border = BorderStroke(NuvioTheme.spacing.hairline, NuvioTheme.colors.Primary.copy(alpha = 0.65f)),
             shape = shape
