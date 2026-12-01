@@ -555,13 +555,19 @@ configurations.configureEach {
     }
 }
 
+// Tuvora media3 engine AAR set (paradox-kush/media, tuvora/build-aars.sh); libs/MANIFEST.txt names the engine
+// commit and is checked by Media3EngineManifestTest. NuvioMobile ships the same set (no IAMF decoder).
 val forkedMedia3Hashes = mapOf(
-    "lib-common-release.aar" to "210854ff01a54a9913784d46f4e88f43acd8abd0901d3c9f35c1edf9bd469f08",
-    "lib-datasource-release.aar" to "45584164bbafdb96810fdd5cde5f35e3a2c50c0a7ac621b4dac3c86f80ac7e29",
-    "lib-datasource-okhttp-release.aar" to "0c99d6850bb3c4d829c0586084d9056a68514b7fee6b1a2a7bfcf42a6a9b2d06",
-    "lib-exoplayer-release.aar" to "846df9ff9906e656a02fa1b621deb0388f7bd2a0c1559791eecda716079cab7e",
-    "lib-exoplayer-hls-release.aar" to "c8683e22cbc44355a0c6c0400c02516d5f906732f370d0a64e362f0af10c5a04",
-    "lib-extractor-release.aar" to "a4f9513a30e6e54c1bda6a1e31bb5b9fcfab5285885baa971a7958193d35f30a",
+    "lib-common-release.aar" to "d80d85b537badc4dd39ba60df97454f26bfe4273105fae73cf7b773c04328e75",
+    "lib-datasource-release.aar" to "e5ad14cff7c59dcede222dd7a449b8f99fa702fdf0dacf288e827116548e0939",
+    "lib-datasource-okhttp-release.aar" to "672c4b1229181c248f4fcf95b4aaf9862770057e4e98ac8e8e64aa382caeb6cd",
+    "lib-exoplayer-release.aar" to "39ab5f908f596a82872df26c9de52047428a4885555420ce2fb0d3857b48d203",
+    "lib-exoplayer-hls-release.aar" to "3be0f0eb1d7db4e2fb8d0b6b8511a2ea3036d401b5edab47344d5285bd94948e",
+    "lib-extractor-release.aar" to "da1903382162cf9798ebb8288467725603ed1a2fb3f9f0f4dc1ca05e3f91daa8",
+    "lib-decoder-av1-release.aar" to "9595be1114813e31032e300af513e7171c617869a9aea86cad186c6c4c8dcf78",
+    "lib-decoder-mpegh-release.aar" to "fbb057f84d2e065b008416e44388bd1249cd64a649a50f61676186f2b177aaaa",
+    "lib-decoder-iamf-release.aar" to "4ee0e15bcfdf5c0186ac5b00f1e13f4a0fbf85cc71bba2d7e57dcb39093be65c",
+    "lib-decoder-ffmpeg-release.aar" to "8fde3ac3d0269571e6df14bd5ea9606fbd8c87bd8f39a2a386031d3b3785fcef",
 )
 
 // Sync 16 (2026-11-19): libmpv is the stock Maven artifact (io.github.abdallahmehiz:mpv-android-lib, resolved and
