@@ -1563,6 +1563,8 @@ internal fun PlayerRuntimeController.initializePlayer(
                     }
 
                     override fun onPlayerError(error: PlaybackException) {
+                        // Fork (B296): the torrent observer owns a failed engine; the 503s that follow are its symptom.
+                        if (torrentRecoveryOwnsPlayerError()) return
                         if (streamFallbackSession != null &&
                             (_exoPlayer !== this@apply || streamFallbackJob?.isActive == true)) return
                         if (isReleasingPlayer && error.errorCode == PlaybackException.ERROR_CODE_TIMEOUT) return

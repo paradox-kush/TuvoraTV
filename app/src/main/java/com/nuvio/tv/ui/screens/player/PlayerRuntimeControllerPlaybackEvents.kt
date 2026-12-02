@@ -2013,6 +2013,7 @@ fun PlayerRuntimeController.onEvent(
             hasRetriedCurrentStreamAfter416 = false
             playbackReportSubmitter.reset()
             resetErrorRetryState()
+            torrentErrorRecovery.onUserRetry() // Fork (B296)
             lastPlaybackFailureCode = null
             clearPendingEngineSwitchTrackPreference()
             resetPostPlayOverlayState(clearEpisode = false)

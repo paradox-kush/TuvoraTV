@@ -344,6 +344,7 @@ internal fun PlayerRuntimeController.scheduleStableProgressReset() {
             // Seconds of steady playback confirm a tunneled stream really decodes.
             tunneledFirstFrameAssumed = false
             resetErrorRetryState()
+            torrentErrorRecovery.onStableProgress() // Fork (B296)
         }
     }
 }

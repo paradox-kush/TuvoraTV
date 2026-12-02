@@ -4,6 +4,7 @@ import com.nuvio.tv.core.diagnostics.LogRedaction
 
 import android.util.Log
 import com.nuvio.tv.R
+import com.nuvio.tv.core.torrent.TorrentErrorAction
 import com.nuvio.tv.core.torrent.TorrentState
 import com.nuvio.tv.core.torrent.torrentInitialLoadingProgress
 import com.nuvio.tv.domain.model.Stream
@@ -67,18 +68,91 @@ internal fun PlayerRuntimeController.observeTorrentState() {
                 is TorrentState.Streaming -> onTorrentStreaming(torrentState)
                 is TorrentState.Error -> {
                     Log.e(TAG, "Torrent error: ${LogRedaction.text(torrentState.message)}")
-                    _uiState.update {
-                        it.copy(
-                            error = context.getString(R.string.player_error_torrent, torrentState.message),
-                            showLoadingOverlay = false,
-                            torrentBufferingMessage = null
-                        )
+                    // Fork (B296): once playing, restart once instead of an error over video that keeps playing.
+                    val midStream = hasRenderedFirstFrame
+                    when (torrentErrorRecovery.onError(hasRenderedFirstFrame)) {
+                        TorrentErrorAction.RETRY -> restartTorrentAtCurrentPosition()
+                        TorrentErrorAction.FAIL -> failTorrentPlayback(torrentState.message, stopPlayback = midStream)
                     }
                 }
             }
         }
     }
 }
+
+/** Fork (B296): the viewer's error card. Mid-stream, playback and the torrent are stopped first. */
+private fun PlayerRuntimeController.failTorrentPlayback(message: String, stopPlayback: Boolean) {
+    if (stopPlayback) {
+        scope.launch {
+            // Keep isTorrentStream/currentInfoHash: the Retry button re-opens the torrent from them (B285).
+            releasePlayer(flushPlaybackState = true, keepTorrentStream = true)
+            torrentStateObserverJob?.cancel()
+            torrentStateObserverJob = null
+            torrentService.stopStream()
+            showTorrentError(message)
+        }
+    } else {
+        showTorrentError(message)
+    }
+}
+
+private fun PlayerRuntimeController.showTorrentError(message: String) {
+    _uiState.update {
+        it.copy(
+            error = context.getString(R.string.player_error_torrent, message),
+            showLoadingOverlay = false,
+            torrentBufferingMessage = null
+        )
+    }
+}
+
+/**
+ * Fork (B296): restarts the torrent route for the same hash/file at the playback position. The budget is
+ * not touched here; only stable progress or the viewer's Retry resets it. Own coroutine: the teardown
+ * cancels the state observer this is called from.
+ */
+internal fun PlayerRuntimeController.restartTorrentAtCurrentPosition() {
+    val target = if (isTorrentStream) currentInfoHash?.let { TorrentRetryTarget(it, currentFileIdx) } else null
+    if (target == null) {
+        failTorrentPlayback(context.getString(R.string.error_unknown), stopPlayback = true)
+        return
+    }
+    val position = (currentPlaybackPositionMs() ?: 0L).coerceAtLeast(0L)
+    val sources = currentTorrentSources
+        ?: navigationArgs.torrentTrackers.map { "tracker:$it" }.takeIf { it.isNotEmpty() }
+    Log.w(TAG, "Torrent error mid-stream: restarting at ${position}ms")
+    showRecoveryOverlay()
+    scope.launch {
+        releasePlayer()
+        stopTorrentStream()
+        hasRenderedFirstFrame = false
+        endDetectionArmed = false
+        restartLoadDeadline()
+        if (position > 0L) _uiState.update { it.copy(pendingSeekPosition = position) }
+        launchTorrentSourceStream(
+            stream = Stream(
+                name = _uiState.value.currentStreamName,
+                title = null,
+                description = null,
+                url = null,
+                ytId = null,
+                infoHash = target.infoHash,
+                fileIdx = target.fileIdx,
+                externalUrl = null,
+                sources = sources,
+                behaviorHints = null,
+                addonName = currentAddonName ?: "",
+                addonLogo = currentAddonLogo
+            ),
+            infoHash = target.infoHash,
+            loadSavedProgress = position <= 0L
+        )
+    }
+}
+
+/** Fork (B296): a failed torrent engine after the first frame; the player's own 503s must not show or retry. */
+internal fun PlayerRuntimeController.torrentRecoveryOwnsPlayerError(): Boolean =
+    isTorrentStream && hasRenderedFirstFrame && torrentService.state.value is TorrentState.Error
 
 private fun PlayerRuntimeController.onTorrentConnecting(torrentState: TorrentState.Connecting) {
     if (hasRenderedFirstFrame) return

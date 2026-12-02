@@ -868,6 +868,8 @@ class PlayerRuntimeController(
     internal var libassPipelineSwitchInFlight: Boolean = false
     internal var hasDetectedAssSsaTrackForCurrentStream: Boolean = false
     internal var libassPipelineDecisionStreamUrl: String? = null
+    // Fork (B296): one silent restart per stretch of stable playback after a mid-stream torrent error.
+    internal val torrentErrorRecovery = com.nuvio.tv.core.torrent.TorrentErrorRecoveryPolicy()
     internal var torrentStreamJob: Job? = null
     internal var torrentStateObserverJob: Job? = null
     internal var isTorrentStream: Boolean = navigationArgs.infoHash != null && !initialStreamUrl.startsWith("http")
