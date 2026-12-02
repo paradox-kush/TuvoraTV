@@ -46,7 +46,7 @@ object RecordingsAndroid {
         context: Context,
         baseClient: OkHttpClient,
         /** Derives the client for a recording's playlist from its DNS choice ([RecordingClientPolicy]); default keeps [baseClient]. */
-        dnsClientFor: (sourceId: String?, base: OkHttpClient) -> OkHttpClient = { _, base -> base },
+        dnsClientFor: suspend (sourceId: String?, base: OkHttpClient) -> OkHttpClient = { _, base -> base },
     ): RecordingsPort {
         val app = context.applicationContext
         val files = AndroidRecordingFiles(

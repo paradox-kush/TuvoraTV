@@ -32,7 +32,7 @@ internal class AndroidRecordingSaver(
     private val isOnline: () -> Boolean,
     private val baseClient: OkHttpClient,
     /** The client for the playlist a recording came from (its DNS choice); the base client when it has none. */
-    private val clientFor: (sourceId: String?, base: OkHttpClient) -> OkHttpClient = { _, base -> base },
+    private val clientFor: suspend (sourceId: String?, base: OkHttpClient) -> OkHttpClient = { _, base -> base },
 ) : RecordingSaver {
 
     // The app's IPTV client (IPv4-first DNS, panel-tolerant TLS, redirects followed, NO unconditional
@@ -40,7 +40,7 @@ internal class AndroidRecordingSaver(
     // a 30 s silence is a stall, and there is deliberately no whole-call limit (a recording streams for hours).
     // The playlist's DNS choice is applied to the client BEFORE the timeouts, once per save, so every request
     // of the recording (each candidate link, each Range resume, each followed redirect) resolves the same way.
-    private fun clientOf(req: SaveRequest): OkHttpClient = clientFor(req.sourceId, baseClient).newBuilder()
+    private suspend fun clientOf(req: SaveRequest): OkHttpClient = clientFor(req.sourceId, baseClient).newBuilder()
         .readTimeout(RecordingStallPolicy.STALL_MS, TimeUnit.MILLISECONDS)
         .callTimeout(0, TimeUnit.MILLISECONDS)
         .build()

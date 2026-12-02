@@ -26,6 +26,8 @@ object RecordingsModule {
         dnsResolver: PlaylistDnsResolver,
     ): RecordingsPort = RecordingsAndroid.create(context, client) { sourceId, base ->
         // The same account -> DNS lookup playback uses, applied through PlaylistDns.clientFor.
-        RecordingClientPolicy.pick(sourceId, base, dnsResolver::providerForAccountId, dnsResolver::clientFor)
+        RecordingClientPolicy.pick(
+            sourceId, base, dnsResolver::providerForAccountId, dnsResolver::loadProviderForAccountId, dnsResolver::clientFor,
+        )
     }
 }
