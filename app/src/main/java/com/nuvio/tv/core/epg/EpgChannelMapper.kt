@@ -163,6 +163,32 @@ object EpgNorm {
         return CATEGORY_PREFIX.replace(out, "")
     }
 
+    /** One spelling per country, so "USA" and "us", "GER" and "de", ".gb" and "uk" compare equal. */
+    private val COUNTRY_ALIAS = mapOf(
+        "usa" to "us", "ger" to "de", "fra" to "fr", "ire" to "ie", "alb" to "al",
+        "exyu" to "ex-yu", "latino" to "lat", "gb" to "uk",
+    )
+
+    private fun canonicalCountry(token: String): String? {
+        val t = COUNTRY_ALIAS[token] ?: token
+        return t.takeIf { it in COUNTRY_PREF || it == "uk" }
+    }
+
+    /** The country label a provider put in front of a channel name ("BG: TV1", "UKSD MTV"), or null. */
+    fun leadCountry(s: String): String? {
+        val first = baseNorm(s).substringBefore(' ')
+        if (first.isEmpty()) return null
+        if (first in COUNTRY_PREF) return canonicalCountry(first)
+        val glued = GLUED_PREFIX.matchEntire(first) ?: return null
+        return glued.groupValues[1].takeIf { it in COUNTRY_PREF }?.let(::canonicalCountry)
+    }
+
+    /** The country an XMLTV id ends in ("TV1.bg" -> "bg"), or null for ".com" and ids without one. */
+    fun idCountry(cid: String): String? {
+        val suffix = ID_COUNTRY_SUFFIX.find(cid)?.value?.drop(1)?.lowercase() ?: return null
+        return canonicalCountry(suffix)
+    }
+
     /** 'BBC.One.HD.uk' -> 'bbc 1 hd' — an XMLTV id read as a name. */
     fun idStem(cid: String): String = coreNorm(cid.replace(ID_COUNTRY_SUFFIX, "").replace(".", " "))
 
@@ -228,6 +254,9 @@ class EpgChannelIndex private constructor(
     private val byDepl: Map<String, String>,
     private val coresById: Map<String, Set<String>>,
     private val fuzzyBucket: Map<String, List<String>>,
+    /** Guide channels that lost a name key to an earlier one ("TV1.uk" behind "TV1.bg"), per tier+key. */
+    private val alternates: Map<String, List<String>>,
+    private val countriesById: Map<String, Set<String>>,
 ) {
 
     data class Hit(val epgId: String, val tier: String)
@@ -247,6 +276,15 @@ class EpgChannelIndex private constructor(
         // [rules] = the F10 clean-up ([ChannelNameCleaner]) after the panel-noise strip — bracketed
         // resolutions, styled badges, wrapped prefixes and the user's own tags; null skips it (the
         // pre-F10 behaviour). [allowFuzzy] gates the review-tier similarity walk.
+        val country = EpgNorm.leadCountry(name)
+        // A multi-country guide lists one name several times ("TV1" in BG and UK). The first listed
+        // won every key; now a channel labelled with a country takes that country's copy when the
+        // guide has one, and keeps the first-listed one otherwise (Irish panels list UK channels).
+        fun pick(tier: String, key: String, first: String?): String? {
+            if (first == null || country == null) return first
+            if (countriesById[first]?.contains(country) == true) return first
+            return alternates[tier + KEY_SEP + key]?.firstOrNull { countriesById[it]?.contains(country) == true } ?: first
+        }
         val panel = EpgNorm.stripPanelNoise(name)
         val core = EpgNorm.coreNorm(if (rules == null) panel else ChannelNameCleaner.clean(panel, rules))
         val tvg = tvgId?.trim()?.lowercase().orEmpty()
@@ -258,11 +296,11 @@ class EpgChannelIndex private constructor(
         // Every tier below funnels through `accept`, which drops a timeshift-vs-base mismatch
         // no matter which tier produced it.
         for (v in EpgNorm.variants(core)) {
-            byCore[v]?.let { cid -> accept(core, cid, TIER_EXACT)?.let { return it } }
+            pick(TIER_EXACT, v, byCore[v])?.let { cid -> accept(core, cid, TIER_EXACT)?.let { return it } }
         }
-        byTokens[EpgNorm.tokenKey(core)]?.let { cid -> accept(core, cid, TIER_TOKENS)?.let { return it } }
-        bySquash[EpgNorm.squash(core)]?.let { cid -> accept(core, cid, TIER_SQUASH)?.let { return it } }
-        byDepl[EpgNorm.deplKey(core)]?.let { cid -> accept(core, cid, TIER_PLURAL)?.let { return it } }
+        EpgNorm.tokenKey(core).let { k -> pick(TIER_TOKENS, k, byTokens[k]) }?.let { cid -> accept(core, cid, TIER_TOKENS)?.let { return it } }
+        EpgNorm.squash(core).let { k -> pick(TIER_SQUASH, k, bySquash[k]) }?.let { cid -> accept(core, cid, TIER_SQUASH)?.let { return it } }
+        EpgNorm.deplKey(core).let { k -> pick(TIER_PLURAL, k, byDepl[k]) }?.let { cid -> accept(core, cid, TIER_PLURAL)?.let { return it } }
 
         if (!allowFuzzy) return null
         val first = core.substringBefore(' ')
@@ -281,7 +319,7 @@ class EpgChannelIndex private constructor(
             if (r > bestScore) { best = cand; bestScore = r }
         }
         if (best != null && bestScore >= FUZZY_GATE) {
-            byCore[best]?.let { cid -> accept(core, cid, TIER_FUZZY)?.let { return it } }
+            pick(TIER_EXACT, best, byCore[best])?.let { cid -> accept(core, cid, TIER_FUZZY)?.let { return it } }
         }
         return null
     }
@@ -321,6 +359,7 @@ class EpgChannelIndex private constructor(
         const val TIER_PLURAL = "plural"
         const val TIER_FUZZY = "fuzzy"
         private const val FUZZY_GATE = 0.87
+        private const val KEY_SEP = '\u0001'
 
         /**
          * [rows] = (epgId, displayNames) per EPG channel; first source indexed wins a key
@@ -334,20 +373,33 @@ class EpgChannelIndex private constructor(
             val bySquash = HashMap<String, String>()
             val byDepl = HashMap<String, String>()
             val coresById = HashMap<String, MutableSet<String>>()
+            val alternates = HashMap<String, MutableList<String>>()
+            val countriesById = HashMap<String, MutableSet<String>>()
+            // First indexed wins the key; a different channel that wanted it is kept as an alternate.
+            fun HashMap<String, String>.index(tier: String, key: String, cid: String) {
+                val held = this[key]
+                if (held == null) put(key, cid)
+                else if (held != cid) {
+                    val alts = alternates.getOrPut(tier + KEY_SEP + key) { mutableListOf() }
+                    if (cid !in alts) alts.add(cid)
+                }
+            }
             for ((rawId, names) in rows) {
                 val cid = rawId.trim().lowercase()
                 if (cid.isEmpty()) continue
                 byTvg.putIfAbsent(cid, cid)
+                EpgNorm.idCountry(cid)?.let { countriesById.getOrPut(cid) { mutableSetOf() }.add(it) }
+                names.forEach { n -> EpgNorm.leadCountry(n)?.let { countriesById.getOrPut(cid) { mutableSetOf() }.add(it) } }
                 val cands = buildList {
                     add(EpgNorm.idStem(cid))
                     names.forEach { if (it.isNotBlank()) add(EpgNorm.coreNorm(it)) }
                 }
                 for (cand0 in cands) {
                     for (cand in EpgNorm.variants(cand0)) {
-                        byCore.putIfAbsent(cand, cid)
-                        byTokens.putIfAbsent(EpgNorm.tokenKey(cand), cid)
-                        bySquash.putIfAbsent(EpgNorm.squash(cand), cid)
-                        byDepl.putIfAbsent(EpgNorm.deplKey(cand), cid)
+                        byCore.index(TIER_EXACT, cand, cid)
+                        byTokens.index(TIER_TOKENS, EpgNorm.tokenKey(cand), cid)
+                        bySquash.index(TIER_SQUASH, EpgNorm.squash(cand), cid)
+                        byDepl.index(TIER_PLURAL, EpgNorm.deplKey(cand), cid)
                         coresById.getOrPut(cid) { mutableSetOf() }.add(cand)
                     }
                 }
@@ -356,7 +408,7 @@ class EpgChannelIndex private constructor(
             for (c in byCore.keys) {
                 if (c.isNotEmpty()) bucket.getOrPut(c.substringBefore(' ')) { mutableListOf() }.add(c)
             }
-            return EpgChannelIndex(byTvg, byCore, byTokens, bySquash, byDepl, coresById, bucket)
+            return EpgChannelIndex(byTvg, byCore, byTokens, bySquash, byDepl, coresById, bucket, alternates, countriesById)
         }
     }
 }

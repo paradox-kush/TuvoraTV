@@ -205,4 +205,40 @@ class EpgChannelMapperTest {
         assertEquals(listOf("us", "sky"), EpgNorm.coreLeadCandidates("US: Sky Sports Main Event"))
         assertEquals(listOf("espn"), EpgNorm.coreLeadCandidates("ESPN 2"))
     }
+
+    // --- country (B5a, competitor parity): a multi-country guide lists the same name twice ---
+
+    private val twoCountries = EpgChannelIndex.build(
+        listOf(
+            "TV1.bg" to listOf("TV1"),
+            "TV1.uk" to listOf("TV1"),
+            "Nova.bg" to listOf("BG: Nova"),
+            "Nova.cz" to listOf("CZ: Nova"),
+        )
+    )
+
+    @Test
+    fun `a channel gets its own country's guide when the guide lists the name twice`() {
+        assertEquals("UK channel took the first-listed (BG) guide", "tv1.uk", twoCountries.match("UK: TV1", null)?.epgId)
+        assertEquals("tv1.bg", twoCountries.match("BG: TV1", null)?.epgId)
+        assertEquals("nova.cz", twoCountries.match("CZ | Nova HD", null)?.epgId)
+        assertEquals("nova.bg", twoCountries.match("BG: Nova", null)?.epgId)
+    }
+
+    @Test
+    fun `without a country or a same-country copy the first-listed guide still wins`() {
+        assertEquals("tv1.bg", twoCountries.match("TV1", null)?.epgId)
+        // Irish panels list UK channels as "IRE: BBC One": no Irish copy, so the UK guide is kept.
+        assertEquals("bbc.one.hd.uk", index.match("IRE: BBC One", null)?.epgId)
+    }
+
+    @Test
+    fun `country aliases and glued prefixes read as the same country`() {
+        assertEquals("us", EpgNorm.leadCountry("USA | FOX"))
+        assertEquals("de", EpgNorm.leadCountry("GER: Sport1"))
+        assertEquals("uk", EpgNorm.leadCountry("UKSD MTV HITS"))
+        assertNull(EpgNorm.leadCountry("Sky Sports"))
+        assertEquals("uk", EpgNorm.idCountry("BBC.One.HD.gb"))
+        assertNull(EpgNorm.idCountry("espn.com"))
+    }
 }
