@@ -45,6 +45,8 @@ data class SaveRequest(
      * that is only a few KiB is not a recording (an HLS playlist saved as a file): the saver refuses it.
      */
     val programmeMs: Long = 0L,
+    /** The playlist (account) the channel belongs to: picks the playlist's DNS for every request of this save. Null = base client. */
+    val sourceId: String? = null,
 )
 
 /** The repository's answer to [SaveRequest.onKnownTotal]. */

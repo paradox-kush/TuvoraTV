@@ -1,7 +1,9 @@
 package com.nuvio.tv.core.di
 
 import android.content.Context
+import com.nuvio.tv.core.iptv.dns.PlaylistDnsResolver
 import com.nuvio.tv.core.recordings.api.RecordingsAndroid
+import com.nuvio.tv.core.recordings.internal.RecordingClientPolicy
 import com.nuvio.tv.core.recordings.api.RecordingsPort
 import dagger.Module
 import dagger.Provides
@@ -21,5 +23,11 @@ object RecordingsModule {
     fun provideRecordingsPort(
         @ApplicationContext context: Context,
         @Named("m3uIngest") client: OkHttpClient,
-    ): RecordingsPort = RecordingsAndroid.create(context, client)
+        dnsResolver: PlaylistDnsResolver,
+    ): RecordingsPort = RecordingsAndroid.create(context, client) { sourceId, base ->
+        // The same account -> DNS lookup playback uses, applied through PlaylistDns.clientFor.
+        RecordingClientPolicy.pick(
+            sourceId, base, dnsResolver::providerForAccountId, dnsResolver::loadProviderForAccountId, dnsResolver::clientFor,
+        )
+    }
 }

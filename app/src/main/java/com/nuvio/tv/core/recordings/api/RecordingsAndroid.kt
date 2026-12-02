@@ -42,7 +42,12 @@ object RecordingsAndroid {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     /** Cheap (no I/O). [baseClient] is the app's IPTV client; the channel's own headers carry the provider UA. */
-    fun create(context: Context, baseClient: OkHttpClient): RecordingsPort {
+    fun create(
+        context: Context,
+        baseClient: OkHttpClient,
+        /** Derives the client for a recording's playlist from its DNS choice ([RecordingClientPolicy]); default keeps [baseClient]. */
+        dnsClientFor: suspend (sourceId: String?, base: OkHttpClient) -> OkHttpClient = { _, base -> base },
+    ): RecordingsPort {
         val app = context.applicationContext
         val files = AndroidRecordingFiles(
             stateDir = File(app.filesDir, "recordings-state"),
@@ -51,7 +56,7 @@ object RecordingsAndroid {
         return RecordingsRepository(
             files = files,
             alarms = AndroidRecordingAlarms(app),
-            saver = AndroidRecordingSaver(isOnline = { isOnline(app) }, baseClient = baseClient),
+            saver = AndroidRecordingSaver(isOnline = { isOnline(app) }, baseClient = baseClient, clientFor = dnsClientFor),
             capabilities = TvRecordingCapabilities.value,
             lowSpacePolicy = { LowSpacePolicy.STOP }, // TODO(UI wave): read the user's setting
         )

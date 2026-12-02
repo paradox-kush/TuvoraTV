@@ -6,6 +6,7 @@ import com.nuvio.tv.data.local.XtreamAccountStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import okhttp3.Dns
@@ -27,7 +28,7 @@ import javax.inject.Singleton
 class PlaylistDnsResolver @Inject constructor(
     private val playlistDns: PlaylistDns,
     private val livePlayback: PlaylistLivePlayback,
-    accountStore: XtreamAccountStore,
+    private val accountStore: XtreamAccountStore,
 ) {
     private val providerByAccountId = ConcurrentHashMap<String, String>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -48,6 +49,20 @@ class PlaylistDnsResolver @Inject constructor(
         return providerByAccountId[accountId]
     }
 
+    /** The DoH provider of playlist [accountId], or null when the account is unknown (not loaded, deleted). */
+    fun providerForAccountId(accountId: String?): String? = accountId?.let { providerByAccountId[it] }
+
+    /**
+     * The same answer read from storage, for a caller that may run before the mirror above is warm (a recording
+     * alarm that cold-starts the app). Bounded: a store that never answers gives null, i.e. the base client.
+     */
+    suspend fun loadProviderForAccountId(accountId: String): String? =
+        kotlinx.coroutines.withTimeoutOrNull(STORE_READ_LIMIT_MS) { accountStore.accounts.first() }
+            ?.firstOrNull { it.id == accountId }?.dnsProvider
+
+    /** [base] with the playlist DNS [provider] applied; [base] itself for System. */
+    fun clientFor(base: okhttp3.OkHttpClient, provider: String?): okhttp3.OkHttpClient = playlistDns.clientFor(base, provider)
+
     /** The [Dns] the Media3 playback client should use for [videoId], or null to keep the default client. */
     fun dnsForVideoId(videoId: String?): Dns? {
         val provider = providerForVideoId(videoId) ?: return null
@@ -63,4 +78,8 @@ class PlaylistDnsResolver @Inject constructor(
      */
     fun prepareLive(contentId: String?, rawUrl: String): PreparedLiveStream =
         livePlayback.prepare(providerForVideoId(contentId), rawUrl)
+
+    private companion object {
+        const val STORE_READ_LIMIT_MS = 5_000L
+    }
 }

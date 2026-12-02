@@ -315,4 +315,49 @@ class AndroidRecordingSaverTest {
         server.enqueue(body("0123456789"))
         assertEquals(SaveOutcome.Done(10), saver().save(req("/a.ts", programmeMs = 30_000L), { }))
     }
+
+    // --- playlist DNS (RED on the old saver: it had no clientFor, so every recording used the base client) ---
+
+    /** A client whose DNS knows only [known] names (all -> loopback); anything else is "blocked by the ISP". */
+    private fun clientResolving(vararg known: String) = OkHttpClient.Builder().dns(object : okhttp3.Dns {
+        override fun lookup(hostname: String): List<java.net.InetAddress> =
+            if (hostname in known) listOf(java.net.InetAddress.getByName("127.0.0.1")) else throw java.net.UnknownHostException(hostname)
+    }).build()
+
+    private fun dnsReq(host: String, source: String?) = SaveRequest(
+        candidates = listOf("http://$host:${server.port}/a.ts"), headers = emptyMap(),
+        targetPath = File(dir, "show.ts").path, resumeFromBytes = 0, estimatedBytes = 0, sourceId = source,
+    )
+
+    private fun dnsSaver(base: OkHttpClient, doh: OkHttpClient) = AndroidRecordingSaver(
+        isOnline = { online }, baseClient = base,
+        clientFor = { source, b -> if (source == "cloudflare-playlist") doh else b },
+    )
+
+    @Test
+    fun `a recording for a DoH-only playlist is saved through the playlist DNS client`() = runBlocking {
+        server.enqueue(body("0123456789"))
+        val saver = dnsSaver(base = clientResolving(), doh = clientResolving("panel.test"))
+        val got = saver.save(dnsReq("panel.test", "cloudflare-playlist")) { }
+        assertEquals("the DoH client resolves the panel host", SaveOutcome.Done(10), got)
+    }
+
+    @Test
+    fun `a recording for a System DNS playlist keeps the base client`() = runBlocking {
+        val saver = dnsSaver(base = clientResolving(), doh = clientResolving("panel.test"))
+        val got = saver.save(dnsReq("panel.test", "system-playlist")) { }
+        val failed = got as SaveOutcome.Failed
+        assertEquals("system DNS cannot resolve it, as before", true, failed.offline || failed.problem == RecordingProblem.NETWORK)
+        assertEquals("nothing reached the server", 0, server.requestCount)
+    }
+
+    @Test
+    fun `a redirect during a DoH recording resolves through the same DoH client`() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(302).setHeader("Location", "http://cdn.test:${server.port}/b.ts"))
+        server.enqueue(body("0123456789"))
+        val saver = dnsSaver(base = clientResolving(), doh = clientResolving("panel.test", "cdn.test"))
+        val got = saver.save(dnsReq("panel.test", "cloudflare-playlist")) { }
+        assertEquals("both hops use the DoH client", SaveOutcome.Done(10), got)
+        assertEquals(2, server.requestCount)
+    }
 }
