@@ -30,17 +30,20 @@ import okhttp3.Request
  */
 internal class AndroidRecordingSaver(
     private val isOnline: () -> Boolean,
-    baseClient: OkHttpClient,
+    private val baseClient: OkHttpClient,
+    /** The client for the playlist a recording came from (its DNS choice); the base client when it has none. */
+    private val clientFor: (sourceId: String?, base: OkHttpClient) -> OkHttpClient = { _, base -> base },
 ) : RecordingSaver {
 
     // The app's IPTV client (IPv4-first DNS, panel-tolerant TLS, redirects followed, NO unconditional
     // User-Agent), so the channel's own headers decide the UA. Same pool; only the read timeout differs:
     // a 30 s silence is a stall, and there is deliberately no whole-call limit (a recording streams for hours).
-    private val client: OkHttpClient = baseClient.newBuilder()
+    // The playlist's DNS choice is applied to the client BEFORE the timeouts, once per save, so every request
+    // of the recording (each candidate link, each Range resume, each followed redirect) resolves the same way.
+    private fun clientOf(req: SaveRequest): OkHttpClient = clientFor(req.sourceId, baseClient).newBuilder()
         .readTimeout(RecordingStallPolicy.STALL_MS, TimeUnit.MILLISECONDS)
         .callTimeout(0, TimeUnit.MILLISECONDS)
         .build()
-
 
     override suspend fun save(req: SaveRequest, progress: (Long) -> Unit): SaveOutcome = withContext(Dispatchers.IO) {
         val target = File(req.targetPath)
@@ -48,9 +51,10 @@ internal class AndroidRecordingSaver(
         part.parentFile?.mkdirs()
         var best: SaveOutcome.Failed? = null
         var sawPlaylist = false
+        val client = clientOf(req)
         for (url in req.candidates) {
             ensureActive()
-            when (val r = attempt(url, req, part, progress)) {
+            when (val r = attempt(client, url, req, part, progress)) {
                 is Attempt.Finished -> {
                     if (target.exists()) target.delete()
                     if (!part.renameTo(target)) {
@@ -98,7 +102,7 @@ internal class AndroidRecordingSaver(
         data class Stopped(val failure: SaveOutcome.Failed) : Attempt
     }
 
-    private suspend fun attempt(url: String, req: SaveRequest, part: File, progress: (Long) -> Unit): Attempt {
+    private suspend fun attempt(client: OkHttpClient, url: String, req: SaveRequest, part: File, progress: (Long) -> Unit): Attempt {
         // Resume only a partial that is known to come from THIS link; anything else would splice
         // bytes of a different file (another candidate, a re-minted link) into this one.
         val meta = ResumeMeta.read(part)

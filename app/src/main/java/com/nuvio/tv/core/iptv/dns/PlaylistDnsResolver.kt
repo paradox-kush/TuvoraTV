@@ -48,6 +48,12 @@ class PlaylistDnsResolver @Inject constructor(
         return providerByAccountId[accountId]
     }
 
+    /** The DoH provider of playlist [accountId], or null when the account is unknown (not loaded, deleted). */
+    fun providerForAccountId(accountId: String?): String? = accountId?.let { providerByAccountId[it] }
+
+    /** [base] with the playlist DNS [provider] applied; [base] itself for System. */
+    fun clientFor(base: okhttp3.OkHttpClient, provider: String?): okhttp3.OkHttpClient = playlistDns.clientFor(base, provider)
+
     /** The [Dns] the Media3 playback client should use for [videoId], or null to keep the default client. */
     fun dnsForVideoId(videoId: String?): Dns? {
         val provider = providerForVideoId(videoId) ?: return null
