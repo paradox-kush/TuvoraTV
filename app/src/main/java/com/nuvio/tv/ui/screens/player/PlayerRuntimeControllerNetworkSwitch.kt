@@ -23,13 +23,20 @@ internal fun PlayerRuntimeController.registerNetworkSwitch(singleUseLink: Boolea
 private fun PlayerRuntimeController.reconnectMpvOnCurrentNetwork() {
     if (isReleasingPlayer || !isUsingMpvEngine()) return
     val view = mpvView ?: return
-    val (url, headers) = mpvLoadedSource ?: return
-    val positionMs = currentPlaybackPositionMs()?.coerceAtLeast(0L) ?: 0L
-    val keepPlaying = hasActivePlayIntent()
-    Log.i(PlayerRuntimeController.TAG, "default network changed: reloading libmpv at ${positionMs}ms on it")
-    runCatching {
-        view.setMedia(url, headers, positionMs)
-        // mpv keeps its pause flag across a loadfile: say the intent explicitly either way.
-        view.setPaused(!keepPlaying)
-    }.onFailure { Log.w(PlayerRuntimeController.TAG, "network-switch reload failed: ${LogRedaction.text(it.message)}") }
+    val source = mpvLoadedSource ?: return
+    val (url, headers) = source
+    // The playhead read takes mpv's core lock, busy in a stalled read right now: never on Main ([MpvNetworkReload]).
+    MpvNetworkReload.launch(
+        scope = scope,
+        readPositionMs = { view.currentPositionMs() },
+        isCurrent = { !isReleasingPlayer && mpvView === view && mpvLoadedSource === source },
+    ) { positionMs ->
+        val keepPlaying = hasActivePlayIntent()
+        Log.i(PlayerRuntimeController.TAG, "default network changed: reloading libmpv at ${positionMs}ms on it")
+        runCatching {
+            view.setMedia(url, headers, positionMs)
+            // mpv keeps its pause flag across a loadfile: say the intent explicitly either way.
+            view.setPaused(!keepPlaying)
+        }.onFailure { Log.w(PlayerRuntimeController.TAG, "network-switch reload failed: ${LogRedaction.text(it.message)}") }
+    }
 }
