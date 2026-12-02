@@ -259,16 +259,44 @@ class StalkerClient @Inject constructor(
      * favorited channel unplayable from Library until the hub happened to be browsed. Now every
      * browse is an indexed read, and the refresh only ever runs from a FOREGROUND browse — never a
      * background worker, because a Stalker handshake evicts the other device on a shared MAC.
+     *
+     * A stored lineup that is merely due is SERVED and refreshed in the background ([StalkerLineupPolicy];
+     * port of the phone fix, 2026-12-02): the refresh is started by this foreground browse but not awaited, so a
+     * slow line never turns a complete stored lineup into an error, and leaving the screen no longer cancels it.
      */
     private suspend fun ensureLineup(acc: XtreamAccount, force: Boolean = false): Boolean {
-        val now = System.currentTimeMillis()
-        if (!force) {
-            contentDb.builtAt(acc.id)?.takeIf { !IptvCatalogFreshness.stale(it, acc.autoRefreshHours, now, fallbackHours = 12) }?.let {
-                return contentDb.liveCount(acc.id) > 0
-            }
+        val builtAt = contentDb.builtAt(acc.id)
+        val liveCount = if (builtAt != null) contentDb.liveCount(acc.id) else 0
+        return when (StalkerLineupPolicy.decide(builtAt, liveCount, acc.autoRefreshHours, clock(), force)) {
+            StalkerLineupPolicy.Action.SERVE_STORED -> liveCount > 0
+            StalkerLineupPolicy.Action.SERVE_STORED_AND_REFRESH -> { refreshLineupInBackground(acc); true }
+            StalkerLineupPolicy.Action.FETCH -> refreshLineup(acc, force)
         }
+    }
+
+    /** Test seam: the clock lineup freshness is judged by. Production: the wall clock. */
+    @Volatile internal var clock: () -> Long = { System.currentTimeMillis() }
+
+    /** At most one background lineup refresh per account. */
+    private val backgroundRefreshes = ConcurrentHashMap<String, kotlinx.coroutines.Job>()
+
+    /** Test seam: the background refresh in flight for [accountId], if any. */
+    internal fun backgroundRefreshFor(accountId: String): kotlinx.coroutines.Job? = backgroundRefreshes[accountId]
+
+    private fun refreshLineupInBackground(acc: XtreamAccount) = synchronized(backgroundRefreshes) {
+        if (backgroundRefreshes[acc.id]?.isActive == true) return@synchronized
+        // warmScope outlives the screen: leaving Live TV no longer throws away a half-done download.
+        backgroundRefreshes[acc.id] = warmScope.launch {
+            try { refreshLineup(acc, force = false) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Throwable) {}
+        }
+    }
+
+    /** Fetches and stores the lineup (one refresh at a time; callers that queued re-check freshness first). */
+    private suspend fun refreshLineup(acc: XtreamAccount, force: Boolean): Boolean {
         return liveMutex.withLock {
-            contentDb.builtAt(acc.id)?.takeIf { !force && !IptvCatalogFreshness.stale(it, acc.autoRefreshHours, now, fallbackHours = 12) }?.let {
+            // The clock is read AFTER the wait: a caller queued behind a refresh used to judge that refresh's fresh
+            // stamp against the time it STARTED waiting ("from the future" = stale) and download the lineup again.
+            contentDb.builtAt(acc.id)?.takeIf { !force && !IptvCatalogFreshness.stale(it, acc.autoRefreshHours, clock(), fallbackHours = StalkerLineupPolicy.FALLBACK_REFRESH_HOURS) }?.let {
                 return@withLock contentDb.liveCount(acc.id) > 0
             }
             val cats = runCatching { categories(acc, "itv", "get_genres").getOrThrow() }.getOrNull()
