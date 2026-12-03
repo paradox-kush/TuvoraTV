@@ -134,7 +134,29 @@ internal object CollectionsJsonMerge {
                 value is JsonNull -> out.remove(key)
                 value.isJsonObject && out.get(key)?.isJsonObject == true ->
                     out.add(key, overlay(out.get(key).asJsonObject, value.asJsonObject))
+                key == "items" && value.isJsonArray && out.get(key)?.isJsonArray == true ->
+                    out.add(key, overlayItems(out.get(key).asJsonArray, value.asJsonArray))
                 else -> out.add(key, stripNulls(value))
+            }
+        }
+        return out
+    }
+
+    /** Picked-title items: same position and same id+type keeps the base item's unknown keys. */
+    private fun overlayItems(base: JsonArray, fresh: JsonArray): JsonArray {
+        fun id(e: JsonElement): String? {
+            val o = e.takeIf { it.isJsonObject }?.asJsonObject ?: return null
+            val t = o.get("tmdbId")?.takeIf { it.isJsonPrimitive }?.asString
+            val m = o.get("mediaType")?.takeIf { it.isJsonPrimitive }?.asString?.uppercase()
+            return "$m:$t"
+        }
+        val out = JsonArray()
+        fresh.forEachIndexed { i, f ->
+            val b = base.takeIf { i < it.size() }?.get(i)
+            if (b != null && b.isJsonObject && f.isJsonObject && id(b) == id(f)) {
+                out.add(overlay(b.asJsonObject, f.asJsonObject))
+            } else {
+                out.add(stripNulls(f))
             }
         }
         return out
@@ -147,6 +169,10 @@ internal object CollectionsJsonMerge {
         return when (provider) {
             "tmdb" -> "tmdb|${s("tmdbSourceType")?.uppercase()}|${s("tmdbId")}|${(s("mediaType") ?: "MOVIE").uppercase()}"
             "trakt" -> "trakt|${s("traktListId")}|${(s("mediaType") ?: "MOVIE").uppercase()}"
+            "titles" -> "titles|" + (o.get("items")?.takeIf { it.isJsonArray }?.asJsonArray?.joinToString(",") { e ->
+                val io = e.takeIf { it.isJsonObject }?.asJsonObject
+                "${(io?.get("mediaType")?.takeIf { it.isJsonPrimitive }?.asString ?: "").uppercase()}:${io?.get("tmdbId")?.takeIf { it.isJsonPrimitive }?.asString}"
+            } ?: "")
             else -> "$provider|${s("addonId")}|${s("type")}|${s("catalogId")}|${s("genre")}"
         }
     }

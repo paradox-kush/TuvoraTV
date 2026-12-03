@@ -872,6 +872,7 @@ fun FolderEditorContent(
         val addonSource = source as? AddonCatalogCollectionSource
         val tmdbSource = source as? TmdbCollectionSource
         val traktSource = source as? TraktCollectionSource
+        val titlesSource = source as? com.nuvio.tv.domain.model.PickedTitlesCollectionSource
         val catalog = addonSource?.let { addon ->
             uiState.availableCatalogs.find {
                 it.addonId == addon.addonId && catalogTypesMatch(it.type, addon.type) && it.catalogId == addon.catalogId
@@ -933,6 +934,7 @@ fun FolderEditorContent(
                         text = catalog?.catalogName?.replaceFirstChar { it.uppercase() }
                             ?: tmdbSource?.title
                             ?: traktSource?.title
+                            ?: titlesSource?.title
                             ?: addonCatalogInfo?.catalogName?.replaceFirstChar { it.uppercase() }
                             ?: addonSource?.catalogId
                             ?: stringResource(R.string.collections_editor_source),
@@ -947,6 +949,7 @@ fun FolderEditorContent(
                             addonSource != null && addonCatalogInfo != null -> "$addonTypeLabel - ${addonCatalogInfo.addonName}"
                             tmdbSource != null -> tmdbSourceSubtitle(tmdbSource)
                             traktSource != null -> traktSourceSubtitle(traktSource)
+                            titlesSource != null -> pickedTitlesSourceSubtitle(titlesSource)
                             else -> stringResource(R.string.collections_editor_source)
                         },
                         style = MaterialTheme.typography.bodySmall,

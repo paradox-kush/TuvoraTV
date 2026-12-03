@@ -24,6 +24,8 @@ import com.nuvio.tv.domain.model.HomeImdbRatingsVisibility
 import com.nuvio.tv.domain.model.HomeLayout
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.TmdbCollectionSource
+import com.nuvio.tv.domain.model.PickedTitlesCollectionSource
+import com.nuvio.tv.domain.model.TmdbCollectionMediaType
 import com.nuvio.tv.domain.model.TraktCollectionSource
 import com.nuvio.tv.domain.model.enabledAddons
 import com.nuvio.tv.domain.model.findCollectionCatalog
@@ -303,6 +305,11 @@ class FolderDetailViewModel @Inject constructor(
                     }
                     is TmdbCollectionSource -> Triple(source.title, buildTmdbTypeLabel(source), source.mediaType.value.toCollectionRawType())
                     is TraktCollectionSource -> Triple(source.title, buildTraktTypeLabel(source), source.mediaType.value.toCollectionRawType())
+                    is PickedTitlesCollectionSource -> Triple(
+                        source.title,
+                        appContext.resources.getQuantityString(R.plurals.collections_editor_titles_count, source.items.size, source.items.size),
+                        if (source.items.all { it.mediaType == TmdbCollectionMediaType.TV }) "series" else "movie"
+                    )
                 }
                 // Generate placeholder CatalogRow with shimmer items for Modern/Classic follow-layout
                 val placeholderRow = if (useShimmerPlaceholders) {
@@ -313,6 +320,7 @@ class FolderDetailViewModel @Inject constructor(
                         }
                         is TmdbCollectionSource -> Triple("tmdb", buildTmdbSourceKey(source), "")
                         is TraktCollectionSource -> Triple("trakt", buildTraktSourceKey(source), "")
+                        is PickedTitlesCollectionSource -> Triple("tmdb", buildTitlesSourceKey(source), "")
                     }
                     val apiType = rawType.ifBlank { "movie" }
                     val fakeItems = (0 until 8).map { i ->
@@ -477,6 +485,7 @@ class FolderDetailViewModel @Inject constructor(
                         is AddonCatalogCollectionSource -> Triple(src.addonId, src.catalogId, "")
                         is TmdbCollectionSource -> Triple("tmdb", buildTmdbSourceKey(src), "")
                         is TraktCollectionSource -> Triple("trakt", buildTraktSourceKey(src), "")
+                        is PickedTitlesCollectionSource -> Triple("tmdb", buildTitlesSourceKey(src), "")
                         else -> Triple("placeholder", tab.label, "")
                     }
                     val apiType = tab.rawType.ifBlank { "movie" }
@@ -766,6 +775,7 @@ class FolderDetailViewModel @Inject constructor(
             is AddonCatalogCollectionSource -> loadAddonCatalogForTab(tabIndex, source)
             is TmdbCollectionSource -> loadTmdbSourceForTab(tabIndex, source, page = 1, append = false)
             is TraktCollectionSource -> loadTraktSourceForTab(tabIndex, source, page = 1, append = false)
+            is PickedTitlesCollectionSource -> loadPickedTitlesForTab(tabIndex, source, page = 1, append = false)
         }
     }
 
@@ -883,6 +893,11 @@ class FolderDetailViewModel @Inject constructor(
 
         if (tab.source is TmdbCollectionSource) {
             loadTmdbSourceForTab(tabIndex, tab.source, page = row.currentPage + 1, append = true)
+            return
+        }
+
+        if (tab.source is PickedTitlesCollectionSource) {
+            loadPickedTitlesForTab(tabIndex, tab.source, page = row.currentPage + 1, append = true)
             return
         }
 
@@ -1057,6 +1072,21 @@ class FolderDetailViewModel @Inject constructor(
     }
 
     private fun loadTmdbSourceForTab(tabIndex: Int, source: TmdbCollectionSource, page: Int, append: Boolean) {
+        loadTmdbRowForTab(tabIndex, append) { tmdbCollectionSourceResolver.resolve(source, page) }
+    }
+
+    private fun loadPickedTitlesForTab(tabIndex: Int, source: PickedTitlesCollectionSource, page: Int, append: Boolean) {
+        loadTmdbRowForTab(tabIndex, append) { tmdbCollectionSourceResolver.resolvePickedTitles(source, page) }
+    }
+
+    private fun buildTitlesSourceKey(source: PickedTitlesCollectionSource): String =
+        "titles_" + source.items.joinToString("_") { "${it.mediaType.value}${it.tmdbId}" }.hashCode().toUInt().toString(16)
+
+    private fun loadTmdbRowForTab(
+        tabIndex: Int,
+        append: Boolean,
+        resolve: () -> kotlinx.coroutines.flow.Flow<NetworkResult<CatalogRow>>
+    ) {
         if (append) {
             _uiState.update { s ->
                 val tabs = s.tabs.toMutableList()
@@ -1068,7 +1098,7 @@ class FolderDetailViewModel @Inject constructor(
             rebuildFollowLayoutState()
         }
         viewModelScope.launch {
-            tmdbCollectionSourceResolver.resolve(source, page).collect { result ->
+            resolve().collect { result ->
                 when (result) {
                     is NetworkResult.Success -> {
                         val posterPattern = layoutPreferenceDataStore.customPosterUrlPattern.first()

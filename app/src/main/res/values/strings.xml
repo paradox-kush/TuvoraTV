@@ -282,6 +282,7 @@
     <string name="collections_editor_tmdb_without_watch_providers_placeholder">8|337|350</string>
     <string name="collections_editor_tmdb_quick_watch_providers">Quick watch providers</string>
     <string name="tmdb_error_load_source">Could not load TMDB source</string>
+    <string name="tmdb_error_titles_not_found">None of the picked titles were found on TMDB</string>
     <string name="tmdb_error_list_not_found">TMDB list not found</string>
     <string name="tmdb_error_collection_not_found">TMDB collection not found</string>
     <string name="tmdb_error_company_not_found">TMDB company not found</string>
@@ -2931,6 +2932,10 @@
     <string name="collections_editor_direction_asc_short">Asc</string>
     <string name="collections_editor_direction_desc_short">Desc</string>
     <string name="collections_editor_trakt_movie_list">Trakt Movie List</string>
+    <plurals name="collections_editor_titles_count">
+        <item quantity="one">%d title</item>
+        <item quantity="other">%d titles</item>
+    </plurals>
     <string name="collections_editor_trakt_series_list">Trakt Series List</string>
     <string name="collections_editor_trakt_list_with_id">Trakt List %1$d</string>
     <string name="collections_editor_trakt_public_list">Trakt public list</string>

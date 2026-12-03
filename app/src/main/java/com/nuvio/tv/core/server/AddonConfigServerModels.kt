@@ -86,7 +86,14 @@ data class CollectionSourceInfo(
     val mediaType: String? = null,
     val sortBy: String? = null,
     val sortHow: String? = null,
-    val filters: TmdbFiltersInfo? = null
+    val filters: TmdbFiltersInfo? = null,
+    val items: List<PickedTitleInfo>? = null
+)
+
+data class PickedTitleInfo(
+    val tmdbId: Int,
+    val mediaType: String,
+    val name: String? = null
 )
 
 data class TmdbFiltersInfo(

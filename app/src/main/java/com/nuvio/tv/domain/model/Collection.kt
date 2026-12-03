@@ -40,6 +40,20 @@ data class TraktCollectionSource(
     val sortHow: String = TraktSortHow.ASC.value
 ) : CollectionSource
 
+@Immutable
+data class PickedTitle(
+    val tmdbId: Int,
+    val mediaType: TmdbCollectionMediaType,
+    val name: String? = null
+)
+
+/** A hand-picked, ordered list of TMDB titles (provider "titles"). Resolved on the device. */
+@Immutable
+data class PickedTitlesCollectionSource(
+    val title: String,
+    val items: List<PickedTitle>
+) : CollectionSource
+
 enum class TmdbCollectionSourceType {
     LIST,
     COLLECTION,
