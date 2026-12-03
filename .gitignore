@@ -42,6 +42,7 @@ db/
 backups/
 .supabase_db.env
 scripts/*
+!scripts/design-ratchet/
 !scripts/generate-release-notes.sh
 !scripts/generate_release_notes.py
 !scripts/playback_device_smoke.py
