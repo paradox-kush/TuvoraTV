@@ -585,16 +585,47 @@ class PlaybackRequirementsResolverTest {
     }
 
     @Test
-    fun `live fullscreen matches the display frame rate automatically even when stored OFF`() = runTest {
-        // Owner decision 2026-10-02: live frame-rate matching is automatic. Upgraded installs
-        // carry OFF from the one-shot legacy import, and no screen can change it, so OFF must not
-        // leave 25p channels juddering on a 59.94 Hz output.
+    fun `live fullscreen follows the device by default and still allows a mode switch`() = runTest {
+        // B316: the default asks for ON_START; the device gate (box "Match content frame rate") runs in
+        // the output controller. A stored legacy OFF no longer forces anything for live.
         val storedOff = PlaybackPreferences(display = DisplayPreference(frameRate = FrameRatePreference.OFF))
         val resolved = resolve(input(profile = SessionProfile.FULLSCREEN, preferences = storedOff))
 
         assertTrue(resolved.displayModeSwitchAllowed)
         assertEquals(FrameRatePreference.ON_START, resolved.frameRatePreference)
+        assertEquals(LiveFrameRateSetting.FOLLOW_DEVICE, resolved.liveFrameRateSetting)
         assertFalse(resolved.retainDisplayMode)
+    }
+
+    @Test
+    fun `live Off setting does not allow a display mode switch even though old code forced ON_START`() = runTest {
+        // B316 regression: the old resolver turned a stored/requested OFF into ON_START for live.
+        val storedOff = PlaybackPreferences(display = DisplayPreference(frameRate = FrameRatePreference.OFF))
+        val off = (DefaultPlaybackRequirementsResolver(liveFrameRate = LiveFrameRateSetting.OFF)
+            .resolve(input(profile = SessionProfile.FULLSCREEN, preferences = storedOff)) as PlaybackResult.Success).value
+
+        assertFalse("Off must not switch the display", off.displayModeSwitchAllowed)
+        assertEquals(FrameRatePreference.OFF, off.frameRatePreference)
+        assertEquals(LiveFrameRateSetting.OFF, off.liveFrameRateSetting)
+    }
+
+    @Test
+    fun `live On choices request the frame rate whatever the stored VOD value is`() = runTest {
+        val storedOff = PlaybackPreferences(display = DisplayPreference(frameRate = FrameRatePreference.OFF))
+        for (setting in listOf(LiveFrameRateSetting.ON_START, LiveFrameRateSetting.ON_START_STOP)) {
+            val resolved = (DefaultPlaybackRequirementsResolver(liveFrameRate = setting)
+                .resolve(input(profile = SessionProfile.FULLSCREEN, preferences = storedOff)) as PlaybackResult.Success).value
+            assertTrue(setting.name, resolved.displayModeSwitchAllowed)
+            assertEquals(setting.name, FrameRatePreference.ON_START, resolved.frameRatePreference)
+        }
+    }
+
+    @Test
+    fun `live guide never switches whatever the Live TV setting is`() = runTest {
+        val resolved = (DefaultPlaybackRequirementsResolver(liveFrameRate = LiveFrameRateSetting.ON_START)
+            .resolve(input(profile = SessionProfile.GUIDE, previewViewport = VideoDimensions(640, 360))) as PlaybackResult.Success).value
+        assertFalse(resolved.displayModeSwitchAllowed)
+        assertEquals(FrameRatePreference.OFF, resolved.frameRatePreference)
     }
 
     @Test
@@ -615,6 +646,7 @@ class PlaybackRequirementsResolverTest {
 
         assertFalse(resolved.displayModeSwitchAllowed)
         assertEquals(FrameRatePreference.OFF, resolved.frameRatePreference)
+        assertNull("VOD carries no live setting", resolved.liveFrameRateSetting)
         assertFalse(resolved.retainDisplayMode)
     }
 

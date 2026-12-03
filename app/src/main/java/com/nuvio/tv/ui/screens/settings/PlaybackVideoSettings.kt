@@ -44,6 +44,7 @@ import com.nuvio.tv.data.local.FrameRateMatchingMode
 import com.nuvio.tv.data.local.MpvHardwareDecodeMode
 import com.nuvio.tv.data.local.PlayerPreference
 import com.nuvio.tv.data.local.PlayerSettings
+import com.nuvio.tv.playback.core.LiveFrameRateSetting
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 @Composable
@@ -72,6 +73,14 @@ internal fun PlaybackVideoSection(
         enabled = enabled,
         modifier = Modifier.focusRequester(frameRateFocusRequester),
         onClick = { onOpenDialog(PlaybackDialog.FRAME_RATE_MATCHING) }
+    )
+    // Fork (B316): Live TV has its own frame-rate choice; the default follows the box's system setting.
+    SettingsActionRow(
+        title = stringResource(R.string.playback_live_afr_mode),
+        subtitle = stringResource(R.string.playback_live_afr_mode_sub),
+        value = liveFrameRateLabel(settings.liveFrameRateMode),
+        enabled = enabled,
+        onClick = { onOpenDialog(PlaybackDialog.LIVE_FRAME_RATE_MATCHING) }
     )
     SettingsToggleRow(
         title = stringResource(R.string.playback_resolution_matching),
@@ -302,6 +311,14 @@ internal fun VideoSettingsDialogs(
             },
             onDismiss = onDismiss
         )
+        PlaybackDialog.LIVE_FRAME_RATE_MATCHING -> LiveFrameRateDialog(
+            selected = settings.liveFrameRateMode,
+            onSelected = { mode ->
+                onUpdate { setLiveFrameRateMode(mode) }
+                onDismiss()
+            },
+            onDismiss = onDismiss
+        )
         PlaybackDialog.DV7_HANDLING_MODE -> Dv7HandlingModeDialog(
             selectedMode = settings.dv7HandlingMode,
             onModeSelected = { mode ->
@@ -354,6 +371,54 @@ private fun FrameRateMatchingDialog(
         onDismiss = onDismiss,
         width = 460.dp,
         maxHeight = 320.dp
+    )
+}
+
+@Composable
+private fun liveFrameRateLabel(mode: LiveFrameRateSetting): String = when (mode) {
+    LiveFrameRateSetting.FOLLOW_DEVICE -> stringResource(R.string.playback_live_afr_follow)
+    LiveFrameRateSetting.OFF -> stringResource(R.string.playback_afr_off)
+    LiveFrameRateSetting.ON_START -> stringResource(R.string.playback_live_afr_on_start)
+    LiveFrameRateSetting.ON_START_STOP -> stringResource(R.string.playback_live_afr_on_start_stop)
+}
+
+@Composable
+private fun LiveFrameRateDialog(
+    selected: LiveFrameRateSetting,
+    onSelected: (LiveFrameRateSetting) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val options = listOf(
+        SettingsPickerOption(
+            LiveFrameRateSetting.FOLLOW_DEVICE,
+            stringResource(R.string.playback_live_afr_follow),
+            stringResource(R.string.playback_live_afr_follow_sub)
+        ),
+        SettingsPickerOption(
+            LiveFrameRateSetting.OFF,
+            stringResource(R.string.playback_afr_off),
+            stringResource(R.string.playback_afr_off_sub)
+        ),
+        SettingsPickerOption(
+            LiveFrameRateSetting.ON_START,
+            stringResource(R.string.playback_live_afr_on_start),
+            stringResource(R.string.playback_afr_on_start_sub)
+        ),
+        SettingsPickerOption(
+            LiveFrameRateSetting.ON_START_STOP,
+            stringResource(R.string.playback_live_afr_on_start_stop),
+            stringResource(R.string.playback_afr_on_start_stop_sub)
+        )
+    )
+
+    SettingsSingleChoiceDialog(
+        title = stringResource(R.string.playback_live_afr_mode),
+        options = options,
+        selectedValue = selected,
+        onOptionSelected = onSelected,
+        onDismiss = onDismiss,
+        width = 460.dp,
+        maxHeight = 420.dp
     )
 }
 

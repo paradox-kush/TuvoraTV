@@ -171,6 +171,12 @@ internal class ProductionPlaybackSessionFactory @Inject constructor(
             ?.let(com.nuvio.tv.playback.core.LiveBufferPolicy::normalize)
             ?: com.nuvio.tv.playback.core.LiveBufferPolicy.AUTO
 
+    /** Fork (B316): the Live TV frame-rate choice, read per session like the live buffer. Any failure means the default. */
+    private suspend fun liveFrameRate(profileId: PlaybackProfileId): com.nuvio.tv.playback.core.LiveFrameRateSetting =
+        runCatching { legacyPreferenceSource.snapshot(profileId.value).values["liveFrameRateMode"] }
+            .getOrNull()
+            .let { com.nuvio.tv.playback.core.LiveFrameRateSetting.fromStored(it) }
+
     suspend fun create(
         preferenceProfileId: PlaybackProfileId,
         host: ProductionPlaybackHost,
@@ -217,6 +223,12 @@ internal class ProductionPlaybackSessionFactory @Inject constructor(
                     com.nuvio.tv.playback.core.LiveBufferPolicy.AUTO
                 } else {
                     liveBufferSeconds(preferenceProfileId)
+                },
+                // A tile never touches the HDMI mode (NoopPlaybackOutputController).
+                liveFrameRate = if (host.tile != null) {
+                    com.nuvio.tv.playback.core.LiveFrameRateSetting.OFF
+                } else {
+                    liveFrameRate(preferenceProfileId)
                 },
             ),
             graphProvider = graphProvider,

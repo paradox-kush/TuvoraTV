@@ -35,6 +35,9 @@ object DiagTrailPolicy {
         "video_codec", "video_height", "video_fps", "hdr", "decode_mode", "av_offset_bucket",
         "seconds_in_bucket", "frames_dropped", "underruns", "sink_errors", "tile_count",
         "stream_fps", "stream_audio_codec", "engine_at_start", "b_frames", "reorder_depth",
+        // Fork (B316): live display-mode switch and the link from a later freeze back to it.
+        "decision", "from_hz", "to_hz", "content_fps", "device_pref", "app_setting", "switch_ms", "paused",
+        "ms_since_display_switch", "display_switch_outcome",
     )
 
     private val identifier = Regex("^[A-Za-z0-9_:-]{1,$MAX_STRING}$")

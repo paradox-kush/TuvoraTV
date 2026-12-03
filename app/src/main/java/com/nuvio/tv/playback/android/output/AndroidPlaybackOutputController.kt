@@ -1,8 +1,19 @@
 package com.nuvio.tv.playback.android.output
 
 import android.app.Activity
+import android.content.Context
+import android.hardware.display.DisplayManager
+import android.os.Build
 import com.nuvio.tv.playback.core.ActiveWorkReleaseReason
+import com.nuvio.tv.playback.core.DeviceMatchPreference
 import com.nuvio.tv.playback.core.FrameRatePreference
+import com.nuvio.tv.playback.core.LiveDisplaySwitchLog
+import com.nuvio.tv.playback.core.LiveDisplaySwitchPolicy
+import com.nuvio.tv.playback.core.LiveDisplaySwitchReport
+import com.nuvio.tv.playback.core.LiveDisplaySwitchReportLimiter
+import com.nuvio.tv.playback.core.LiveDisplaySwitchSink
+import com.nuvio.tv.playback.core.LiveSwitchOutcome
+import com.nuvio.tv.playback.core.PlaybackOutputHold
 import com.nuvio.tv.playback.core.PlaybackOutputApplication
 import com.nuvio.tv.playback.core.PlaybackOutputController
 import com.nuvio.tv.playback.core.PlaybackOutputRequest
@@ -20,6 +31,9 @@ import kotlinx.coroutines.withContext
 internal interface AndroidDisplayModeHost {
     fun snapshot(): AndroidDisplayModeSnapshot?
     fun requestMode(modeId: Int)
+
+    /** Fork (B316): the box's own "Match content frame rate" choice. UNKNOWN when the host cannot read it. */
+    fun deviceMatchPreference(): DeviceMatchPreference = DeviceMatchPreference.UNKNOWN
 }
 
 internal class ActivityDisplayModeHost(
@@ -35,9 +49,25 @@ internal class ActivityDisplayModeHost(
                     width = mode.physicalWidth,
                     height = mode.physicalHeight,
                     refreshRate = mode.refreshRate,
+                    alternativeRefreshRates = if (Build.VERSION.SDK_INT >= 31) {
+                        mode.alternativeRefreshRates.toList()
+                    } else {
+                        emptyList()
+                    },
                 )
             },
         )
+    }
+
+    // Fork (B316): DisplayManager.getMatchContentFrameRateUserPreference() exists from API 31 (0 never,
+    // 1 seamless only, 2 always, -1 unknown). Raw ints keep the call below the API guard.
+    override fun deviceMatchPreference(): DeviceMatchPreference {
+        if (Build.VERSION.SDK_INT < 31) return DeviceMatchPreference.PRE_31
+        val value = runCatching {
+            (activity.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager)
+                .matchContentFrameRateUserPreference
+        }.getOrNull()
+        return DeviceMatchPreference.fromPlatform(Build.VERSION.SDK_INT, value)
     }
 
     override fun requestMode(modeId: Int) {
@@ -49,7 +79,8 @@ internal class ActivityDisplayModeHost(
 
 internal data class DisplayModeVerificationPolicy(
     val pollIntervalMs: Long = 60L,
-    val maximumPolls: Int = 26,
+    // Fork (B316): ~3 s for the display to report the new mode (was ~1.5 s) before playback is released anyway.
+    val maximumPolls: Int = 50,
     val stablePollsRequired: Int = 2,
 ) {
     init {
@@ -69,8 +100,14 @@ class AndroidPlaybackOutputController internal constructor(
     private val verification: DisplayModeVerificationPolicy = DisplayModeVerificationPolicy(),
     private val hold: DisplaySwitchHoldPolicy = DisplaySwitchHoldPolicy(),
     private val clockMs: () -> Long = android.os.SystemClock::elapsedRealtime,
+    private val liveSwitchSink: LiveDisplaySwitchSink = LiveDisplaySwitchSink.None,
 ) : PlaybackOutputController {
-    constructor(activity: Activity) : this(ActivityDisplayModeHost(activity))
+    constructor(activity: Activity) : this(
+        host = ActivityDisplayModeHost(activity),
+        liveSwitchSink = com.nuvio.tv.playback.wiring.PostHogLiveDisplaySwitchSink,
+    )
+
+    private val liveReportLimiter = LiveDisplaySwitchReportLimiter()
 
     private val mutex = Mutex()
     private var latestGeneration: Long? = null
@@ -109,6 +146,7 @@ class AndroidPlaybackOutputController internal constructor(
                 if (request.requirements.retainDisplayMode) {
                     return@withLock success(PlaybackOutputStatus.DISABLED)
                 }
+                reportLiveSettingOff(request)
                 return@withLock when (val restored = restoreOwnedMode(request.generation)) {
                     RestoreResult.Failed -> success(PlaybackOutputStatus.APPLY_FAILED)
                     RestoreResult.NotConfirmed -> success(PlaybackOutputStatus.APPLY_NOT_CONFIRMED)
@@ -142,18 +180,26 @@ class AndroidPlaybackOutputController internal constructor(
             } catch (_: Exception) {
                 return@withLock success(PlaybackOutputStatus.APPLY_FAILED)
             } ?: return@withLock success(PlaybackOutputStatus.UNSUPPORTED)
-            when (
-                val selection = AndroidDisplayModeSelector.select(
-                    AndroidDisplayModeSelectionInput(
-                        display = snapshot,
-                        factualFrameRate = frameRate.takeIf {
-                            frameRatePreference != FrameRatePreference.OFF
-                        },
-                        factualDimensions = request.facts.dimensions,
-                        resolutionMatchingEnabled = request.requirements.resolutionMatchingEnabled,
-                    ),
-                )
+            val rawSelection = AndroidDisplayModeSelector.select(
+                AndroidDisplayModeSelectionInput(
+                    display = snapshot,
+                    factualFrameRate = frameRate.takeIf {
+                        frameRatePreference != FrameRatePreference.OFF
+                    },
+                    factualDimensions = request.facts.dimensions,
+                    resolutionMatchingEnabled = request.requirements.resolutionMatchingEnabled,
+                ),
+            )
+            // Fork (B316): live frame-rate switches obey the box's own setting and the Live TV choice.
+            val gate = if (request.requirements.liveFrameRateSetting != null &&
+                frameRatePreference != FrameRatePreference.OFF
             ) {
+                gateLiveSwitch(request, snapshot, frameRate, rawSelection)
+            } else {
+                null
+            }
+            val selection = gate?.selection ?: rawSelection
+            when (selection) {
                 AndroidDisplayModeSelection.NoCompatibleMode ->
                     success(PlaybackOutputStatus.NO_COMPATIBLE_MODE)
 
@@ -172,6 +218,8 @@ class AndroidPlaybackOutputController internal constructor(
                     // Playback is held still from the request until the display has settled, then released
                     // whatever happened (bounded by DisplaySwitchHoldPolicy.maxHoldMs).
                     val startedAt = clockMs()
+                    var outcome = LiveSwitchOutcome.DECLINED
+                    var switchMs: Long? = null
                     DisplaySwitchLedger.switchStarted()
                     request.hold.begin()
                     try {
@@ -183,6 +231,12 @@ class AndroidPlaybackOutputController internal constructor(
                         if (!requested) return@withLock success(PlaybackOutputStatus.APPLY_FAILED)
 
                         val verified = verifyMode(targetModeId)
+                        switchMs = clockMs() - startedAt
+                        outcome = when (verified) {
+                            VerificationResult.Confirmed -> LiveSwitchOutcome.VERIFIED
+                            VerificationResult.NotConfirmed -> LiveSwitchOutcome.TIMEOUT
+                            VerificationResult.Failed -> LiveSwitchOutcome.DECLINED
+                        }
                         delay(hold.settleAfterConfirmationMs(clockMs() - startedAt))
                         when (verified) {
                             VerificationResult.Confirmed -> {
@@ -197,11 +251,114 @@ class AndroidPlaybackOutputController internal constructor(
                         withContext(NonCancellable) {
                             DisplaySwitchLedger.switchCompleted(clockMs())
                             request.hold.end()
+                            gate?.let { finishLiveSwitch(request, it, outcome, switchMs) }
                         }
                     }
                 }
             }
         }
+    }
+
+    private class LiveGate(
+        val selection: AndroidDisplayModeSelection,
+        val report: LiveDisplaySwitchReport,
+    )
+
+    /**
+     * Runs [LiveDisplaySwitchPolicy] for a live tune. A blocked rate change falls back to resolution matching
+     * only (or no switch); the decision is reported once per tune, and a switch is reported after it ends.
+     */
+    private fun gateLiveSwitch(
+        request: PlaybackOutputRequest,
+        snapshot: AndroidDisplayModeSnapshot,
+        frameRate: Float?,
+        raw: AndroidDisplayModeSelection,
+    ): LiveGate {
+        val setting = checkNotNull(request.requirements.liveFrameRateSetting)
+        val devicePref = runCatching { host.deviceMatchPreference() }.getOrDefault(DeviceMatchPreference.UNKNOWN)
+        val current = snapshot.supportedModes.firstOrNull { it.modeId == snapshot.currentModeId }
+        val target = (raw as? AndroidDisplayModeSelection.Switch)?.mode
+        val seamless = target == null || current == null ||
+            LiveDisplaySwitchPolicy.isSeamless(target.refreshRate, current.alternativeRefreshRates)
+        var decision = LiveDisplaySwitchPolicy.decide(
+            LiveDisplaySwitchPolicy.Input(
+                appSetting = setting,
+                devicePref = devicePref,
+                currentHz = current?.refreshRate,
+                contentFps = frameRate,
+                guide = false,
+                seamlessAvailable = seamless,
+            ),
+        )
+        if (decision.switches && raw !is AndroidDisplayModeSelection.Switch) {
+            decision = if (raw is AndroidDisplayModeSelection.NoCompatibleMode) {
+                LiveDisplaySwitchPolicy.Decision.SKIPPED_UNSUPPORTED
+            } else {
+                LiveDisplaySwitchPolicy.Decision.SKIPPED_ALREADY_MULTIPLE
+            }
+        }
+        val report = LiveDisplaySwitchReport(
+            decision = decision,
+            fromHz = current?.refreshRate,
+            toHz = target?.refreshRate ?: current?.refreshRate,
+            contentFps = frameRate,
+            devicePref = devicePref,
+            appSetting = setting,
+            paused = request.hold !== PlaybackOutputHold.None,
+        )
+        if (decision.switches) return LiveGate(raw, report)
+        reportLive(request.generation, report)
+        val selection = if (request.requirements.resolutionMatchingEnabled && request.facts.dimensions != null) {
+            AndroidDisplayModeSelector.select(
+                AndroidDisplayModeSelectionInput(
+                    display = snapshot,
+                    factualFrameRate = null,
+                    factualDimensions = request.facts.dimensions,
+                    resolutionMatchingEnabled = true,
+                ),
+            )
+        } else {
+            AndroidDisplayModeSelection.AlreadyEffective
+        }
+        return LiveGate(selection, report)
+    }
+
+    private fun finishLiveSwitch(
+        request: PlaybackOutputRequest,
+        gate: LiveGate,
+        outcome: LiveSwitchOutcome,
+        switchMs: Long?,
+    ) {
+        if (!gate.report.decision.switches) return
+        LiveDisplaySwitchLog.recordSwitch(outcome)
+        reportLive(request.generation, gate.report.copy(outcome = outcome, switchMs = switchMs))
+    }
+
+    /** A live fullscreen tune that will not switch (setting Off, or no mode switching): one report. */
+    private fun reportLiveSettingOff(request: PlaybackOutputRequest) {
+        val setting = request.requirements.liveFrameRateSetting ?: return
+        val current = runCatching { host.snapshot() }.getOrNull()
+            ?.let { s -> s.supportedModes.firstOrNull { it.modeId == s.currentModeId } }
+        reportLive(
+            request.generation,
+            LiveDisplaySwitchReport(
+                decision = if (setting == com.nuvio.tv.playback.core.LiveFrameRateSetting.OFF) {
+                    LiveDisplaySwitchPolicy.Decision.SKIPPED_SETTING_OFF
+                } else {
+                    LiveDisplaySwitchPolicy.Decision.SKIPPED_UNSUPPORTED
+                },
+                fromHz = current?.refreshRate,
+                toHz = current?.refreshRate,
+                contentFps = request.facts.frameRate,
+                devicePref = runCatching { host.deviceMatchPreference() }.getOrDefault(DeviceMatchPreference.UNKNOWN),
+                appSetting = setting,
+            ),
+        )
+    }
+
+    private fun reportLive(generation: Long, report: LiveDisplaySwitchReport) {
+        if (!liveReportLimiter.shouldReport(generation, report.decision, clockMs())) return
+        liveSwitchSink.report(report)
     }
 
     override suspend fun reset(

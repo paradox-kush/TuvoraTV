@@ -158,7 +158,9 @@ private val localOnlyPlayerProfileSettingsKeys = setOf(
     "remember_player_preferences",
     "subtitle_side_margin_percent",
     // F13: buffer/network choices are device-local like the VOD buffer keys above.
-    "live_buffer_seconds"
+    "live_buffer_seconds",
+    // Fork (B316): follows this box's own HDMI behaviour, so it must not reach another device.
+    "live_frame_rate_mode"
 )
 
 // 4K trailers depend on the device's RAM, so a choice made on one device must not reach another.

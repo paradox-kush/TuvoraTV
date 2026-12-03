@@ -23,6 +23,8 @@ internal class LivePlaybackFreezeReporter(
     private val capture: (String, Map<String, Any>) -> Unit = { event, props ->
         PostHog.capture(event, properties = props)
     },
+    private val displaySwitchCorrelation: () -> Map<String, Any> =
+        com.nuvio.tv.playback.core.LiveDisplaySwitchLog::correlationProperties,
 ) {
 
     /** Playback-time context that is fixed for the channel; captured once when it starts. */
@@ -390,6 +392,8 @@ internal class LivePlaybackFreezeReporter(
 
             put("stream_container", activeProfile.streamContainer)
             put("iptv_kind", activeProfile.iptvKind)
+            // Fork (B316): was the display mode switched shortly before this freeze?
+            putAll(displaySwitchCorrelation())
         }
 
         capture(EVENT, properties)

@@ -170,6 +170,19 @@ class PlaybackSession(
     /** Consecutive healthy runtime windows since the reconnect's first frame. */
     private var probationPassingWindows = 0
 
+    // Fork (B316): the output controller pauses playback while the display re-syncs. The freeze and rebuffer
+    // watchdogs must not read that window (or the settle after it) as a stall.
+    @Volatile private var displaySwitchHoldActive = false
+    @Volatile private var displaySwitchHoldEndedAtMs: Long? = null
+
+    private fun displaySwitchWindowIgnored(windowMs: Long): Boolean =
+        DisplaySwitchWatchdogPolicy.shouldIgnoreWindow(
+            holdActive = displaySwitchHoldActive,
+            holdEndedAtMs = displaySwitchHoldEndedAtMs,
+            nowMs = clock.nowEpochMs(),
+            windowMs = windowMs,
+        )
+
     /** Counts runtime freezes so each one is its own compatibility strike. */
     private var freezeOrdinal = 0
 
@@ -1467,11 +1480,14 @@ class PlaybackSession(
             if (activeGraphGeneration == generation) activeGraph?.let { engineRegistry.engine(it.engine) } else null
 
         override suspend fun begin() {
+            displaySwitchHoldActive = true
             val engine = engineOrNull() ?: return
             safeResult(FailurePhase.PLAYBACK) { engine.setPaused(generation, true) }
         }
 
         override suspend fun end() {
+            displaySwitchHoldActive = false
+            displaySwitchHoldEndedAtMs = clock.nowEpochMs()
             val engine = engineOrNull() ?: return
             if (machine.paused || pausedByAudioFocus) return
             safeResult(FailurePhase.PLAYBACK) { engine.setPaused(generation, false) }
@@ -2244,6 +2260,11 @@ class PlaybackSession(
         }
         watchdogArm = null
         watchdogJob = null
+        if (message.phase == PlaybackPolicy.WatchdogPhase.LIVE_REBUFFER && displaySwitchWindowIgnored(0L)) {
+            // Fork (B316): a rebuffer inside a display re-sync is not the provider's fault; look again.
+            reconcileWatchdog()
+            return
+        }
         if (policy.isLiveStartupPhase(message.phase)) startupBudgetExpiredAttempt = message.attempt
         emitWatchdogFailure(message.generation, message.phase)
     }
@@ -2262,6 +2283,16 @@ class PlaybackSession(
         watchdogArm = null
         watchdogJob = null
         val live = machine.request?.contentType == ContentType.LIVE
+        if (live) {
+            val windowMs = machine.request?.let {
+                policy.watchdogDelayMs(PlaybackPolicy.WatchdogPhase.RUNTIME_VIDEO_PROGRESS, it.contentType, it.network)
+            } ?: 0L
+            if (displaySwitchWindowIgnored(windowMs)) {
+                // Fork (B316): frames stood still because the display was re-syncing; not a freeze.
+                reconcileWatchdog()
+                return
+            }
+        }
         if (live) decodeWindowFinished(message)
         val advanced = if (message.before == null || message.after == null) {
             null

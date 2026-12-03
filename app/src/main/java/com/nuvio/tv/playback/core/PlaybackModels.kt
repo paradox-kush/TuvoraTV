@@ -644,6 +644,8 @@ data class PlaybackRequirements(
     val retainDisplayMode: Boolean = false,
     val resolutionMatchingEnabled: Boolean = false,
     val frameRatePreference: FrameRatePreference,
+    /** Fork (B316): the Live TV frame-rate choice; null for anything that is not live. Drives the device gate. */
+    val liveFrameRateSetting: LiveFrameRateSetting? = null,
     val hdrPreference: HdrPreference,
     val decoderPreference: DecoderPreference,
     val softwareDecodeFallbackAllowed: Boolean,
