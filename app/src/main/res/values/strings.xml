@@ -831,7 +831,7 @@
     <string name="playback_live_afr_mode">Live TV: Match frame rate</string>
     <string name="playback_live_afr_mode_sub">Picks the display refresh rate for the channel. Fullscreen only; the guide preview never switches.</string>
     <string name="playback_live_afr_follow">Follow device setting</string>
-    <string name="playback_live_afr_follow_sub">Uses your TV box\'s own \"Match content frame rate\" choice. If it has none, switches when a channel starts.</string>
+    <string name="playback_live_afr_follow_sub">Uses your TV box\'s own \"Match content frame rate\" choice. If it has none (Android 11 and older), only switches when the screen won\'t go black.</string>
     <string name="playback_live_afr_on_start">On when a channel starts</string>
     <string name="playback_live_afr_on_start_stop">On at start, back when leaving Live TV</string>
     <string name="playback_afr_off">Off</string>

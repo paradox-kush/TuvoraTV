@@ -51,12 +51,41 @@ class LiveDisplaySwitchPolicyTest {
     }
 
     @Test
-    fun `follow on a box with no answer behaves like today and switches`() {
+    fun `follow on Android 11 and older switches only when seamless`() {
+        // B316: Android 11 has no "Match content frame rate" setting to follow, so a switch that blanks
+        // the screen needs the user to ask for it in Tuvora.
         assertEquals(
-            "pre-31",
-            Decision.SWITCH,
-            LiveDisplaySwitchPolicy.decide(input(device = DeviceMatchPreference.PRE_31)),
+            "pre-31, not seamless",
+            Decision.SKIPPED_PRE31_NOT_SEAMLESS,
+            LiveDisplaySwitchPolicy.decide(input(device = DeviceMatchPreference.PRE_31, seamless = false)),
         )
+        assertEquals(
+            "pre-31, cannot tell",
+            Decision.SKIPPED_PRE31_NOT_SEAMLESS,
+            LiveDisplaySwitchPolicy.decide(input(device = DeviceMatchPreference.PRE_31, seamless = null)),
+        )
+        assertEquals(
+            "pre-31, seamless",
+            Decision.SWITCH,
+            LiveDisplaySwitchPolicy.decide(input(device = DeviceMatchPreference.PRE_31, seamless = true)),
+        )
+    }
+
+    @Test
+    fun `an explicit On still switches on Android 11 and older`() {
+        for (setting in listOf(LiveFrameRateSetting.ON_START, LiveFrameRateSetting.ON_START_STOP)) {
+            assertEquals(
+                setting.name,
+                Decision.SWITCH,
+                LiveDisplaySwitchPolicy.decide(
+                    input(app = setting, device = DeviceMatchPreference.PRE_31, seamless = false),
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun `follow on a box whose setting cannot be read still switches`() {
         assertEquals(
             "unknown",
             Decision.SWITCH,

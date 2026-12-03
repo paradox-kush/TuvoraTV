@@ -419,9 +419,23 @@ class AndroidPlaybackOutputControllerTest {
     }
 
     @Test
-    fun `live follow on a box that gives no answer still switches`() = runTest {
+    fun `live follow on Android 11 and older does not take a non-seamless switch`() = runTest {
+        // B316: a Shield on Android 11 has no device setting to follow, so the default must not blank the screen.
         val host = FakeHost(modes = liveModes, devicePref = com.nuvio.tv.playback.core.DeviceMatchPreference.PRE_31)
-        controller(host).apply(liveRequest(1, com.nuvio.tv.playback.core.LiveFrameRateSetting.FOLLOW_DEVICE))
+        val reports = mutableListOf<com.nuvio.tv.playback.core.LiveDisplaySwitchReport>()
+        controller(host, sink = { reports += it })
+            .apply(liveRequest(1, com.nuvio.tv.playback.core.LiveFrameRateSetting.FOLLOW_DEVICE))
+        assertEquals(emptyList<Int>(), host.requests)
+        assertEquals(
+            com.nuvio.tv.playback.core.LiveDisplaySwitchPolicy.Decision.SKIPPED_PRE31_NOT_SEAMLESS,
+            reports.single().decision,
+        )
+    }
+
+    @Test
+    fun `live On on Android 11 and older still switches`() = runTest {
+        val host = FakeHost(modes = liveModes, devicePref = com.nuvio.tv.playback.core.DeviceMatchPreference.PRE_31)
+        controller(host).apply(liveRequest(1, com.nuvio.tv.playback.core.LiveFrameRateSetting.ON_START))
         assertEquals(listOf(5), host.requests)
     }
 

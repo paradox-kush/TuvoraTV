@@ -54,6 +54,9 @@ object LiveDisplaySwitchPolicy {
         SWITCH("switched"),
         SKIPPED_DEVICE_NEVER("skipped_device_never"),
         SKIPPED_DEVICE_SEAMLESS_ONLY("skipped_device_seamless_only"),
+
+        /** Android 11 and older on "Follow device": no device setting to follow, and the switch would blank. */
+        SKIPPED_PRE31_NOT_SEAMLESS("skipped_pre31_not_seamless"),
         SKIPPED_SETTING_OFF("skipped_setting_off"),
         SKIPPED_ALREADY_MULTIPLE("skipped_already_multiple"),
         SKIPPED_UNSUPPORTED("skipped_unsupported"),
@@ -82,8 +85,14 @@ object LiveDisplaySwitchPolicy {
             DeviceMatchPreference.NEVER -> return Decision.SKIPPED_DEVICE_NEVER
             DeviceMatchPreference.SEAMLESS_ONLY ->
                 if (input.seamlessAvailable != true) return Decision.SKIPPED_DEVICE_SEAMLESS_ONLY
-            // ALWAYS / UNKNOWN / PRE_31: the app setting decides (all three app choices switch).
-            DeviceMatchPreference.ALWAYS, DeviceMatchPreference.UNKNOWN, DeviceMatchPreference.PRE_31 -> Unit
+            // Android 11 and older offer no setting to follow, so "Follow device" reads as seamless-only:
+            // a switch that blanks the screen needs the user to pick On in Tuvora (B316, Shield on Android 11).
+            DeviceMatchPreference.PRE_31 ->
+                if (input.appSetting == LiveFrameRateSetting.FOLLOW_DEVICE && input.seamlessAvailable != true) {
+                    return Decision.SKIPPED_PRE31_NOT_SEAMLESS
+                }
+            // ALWAYS / UNKNOWN: the app setting decides (all three app choices switch).
+            DeviceMatchPreference.ALWAYS, DeviceMatchPreference.UNKNOWN -> Unit
         }
         val hz = input.currentHz
         val fps = input.contentFps
