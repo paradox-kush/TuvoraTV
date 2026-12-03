@@ -60,6 +60,7 @@ class IptvRefreshWorker @AssistedInject constructor(
             return Result.success()
         }
 
+        // Legit fallback (DS lane T1 triage): background worker; nothing is drawn, and the next periodic run tries again.
         val accounts = runCatching { accountStore.accounts.first() }.getOrDefault(emptyList())
         val enabled = accounts.filter { it.availableOnDevice }
         val now = System.currentTimeMillis()

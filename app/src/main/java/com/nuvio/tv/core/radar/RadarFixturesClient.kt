@@ -67,6 +67,7 @@ class RadarFixturesClient @Inject constructor(
                 json.decodeFromString<RadarFixturesResponse>(response.body?.string().orEmpty())
                     .tv[eventId].orEmpty()
             }
+        // Legit fallback (DS lane T1 triage): broadcaster listings only add "where to watch" hints; a failure is not cached (RadarRepository.tvStations).
         }.onFailure { e -> Log.e(TAG, "tv fetch failed", e) }.getOrDefault(emptyList())
     }
 }

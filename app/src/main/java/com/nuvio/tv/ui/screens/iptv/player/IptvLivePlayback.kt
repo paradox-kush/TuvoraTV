@@ -68,6 +68,7 @@ class IptvLivePlayback @Inject constructor(
             // An Xtream channel's past lives in its own per-channel history table (the guide's
             // "sid:" key); an M3U channel's, like an Xtream channel without one, in the XMLTV lane.
             val history = if (ctx.request != null) {
+                // Legit fallback (DS lane T1 triage): local history read; falls through to the XMLTV lane.
                 runCatchingCancellable { contentDb.epgWindow(ctx.account.id, "sid:${ctx.streamId}", from, to) }.getOrDefault(emptyList())
             } else emptyList()
             val stored = history.ifEmpty { xmltv.storedWindow(ctx.account, ctx.streamId, from, to) }

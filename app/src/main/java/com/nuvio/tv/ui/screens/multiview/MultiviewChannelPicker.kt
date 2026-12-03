@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.multiview
 
+import com.nuvio.tv.ui.components.LoadingIndicator
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
@@ -17,7 +18,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -399,7 +399,7 @@ private fun PickerBody(
                         PickerEmptyText(emptyKind, ui.searchQuery, playlistLabel(accounts, account))
                     channels.isEmpty() && (channelsLoad is LoadStatus.Loading || categoriesLoad is LoadStatus.Loading) ->
                         Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                            CircularProgressIndicator(strokeWidth = 3.dp)
+                            LoadingIndicator()
                             Text(
                                 text = stringResource(R.string.multiview_picker_loading),
                                 fontSize = 14.sp,

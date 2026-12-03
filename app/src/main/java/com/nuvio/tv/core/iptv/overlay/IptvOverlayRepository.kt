@@ -119,6 +119,7 @@ class IptvOverlayRepository @Inject constructor(
     val epgOverrideChanges: kotlinx.coroutines.flow.SharedFlow<Set<String>> = _epgOverrideChanges
 
     /** The active profile's picks for a playlist: entity id -> guide channel id. */
+    // Legit fallback (DS lane T1 triage): the three reads below are local picks; none means the guide uses its automatic match.
     suspend fun epgOverridesFor(playlistId: String): Map<String, String> =
         kotlinx.coroutines.withContext(Dispatchers.IO) { runCatching { db.epgOverrides(profile(), playlistId) }.getOrDefault(emptyMap()) }
 

@@ -13,6 +13,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import com.nuvio.tv.ui.screens.settings.SettingsPickerOption
+import com.nuvio.tv.ui.screens.settings.SettingsSingleChoiceDialog
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -31,11 +36,31 @@ import com.nuvio.tv.ui.screens.settings.SettingsToggleRow
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 internal const val ALERTS_TITLE = "Sports alerts"
+
+/**
+ * Where focus starts on the Sports alerts page, and what OK on that row does. A device pass found focus starting on
+ * the "Alerts" toggle, so one stray OK switched every alert off. Entry now goes to "Teams you follow", and OK there
+ * opens upstream's single-choice picker ([OkAction.OPEN_PICKER]) instead of cycling the level, so a stray OK changes
+ * nothing. The heading stays read-only (DR-12). A disabled row cannot take focus, so with alerts off the toggle is the
+ * only row there is, and entry stays on it.
+ */
+internal object SportsAlertsEntryFocusPolicy {
+    enum class Row { ALERTS_TOGGLE, TEAMS_LEVEL, LEAGUES_LEVEL }
+    enum class OkAction { TOGGLE, OPEN_PICKER }
+
+    fun entryRow(alertsEnabled: Boolean): Row = if (alertsEnabled) Row.TEAMS_LEVEL else Row.ALERTS_TOGGLE
+
+    /** The level rows open a picker (as upstream's multi-value TV settings rows do); only the toggle acts on OK. */
+    fun okAction(row: Row): OkAction = when (row) {
+        Row.ALERTS_TOGGLE -> OkAction.TOGGLE
+        Row.TEAMS_LEVEL, Row.LEAGUES_LEVEL -> OkAction.OPEN_PICKER
+    }
+}
 internal const val ALERTS_SUBTITLE = "Kick-offs, goals and full time for the games you follow, while the app is open."
 
 /**
- * Every row is a settings row (the house focus highlight). Cycle rows step through their choices on OK; the
- * followed leagues and teams below are the mute list. Defaults: on, team = everything, league = full time only,
+ * Every row is a settings row (the house focus highlight). The two level rows open a picker; the other value rows
+ * step through their choices on OK. The followed leagues and teams below are the mute list. Defaults: on, team = everything, league = full time only,
  * quiet 22:00 to 08:00, six an hour, grouped per minute, live TV only.
  */
 @Composable
@@ -46,7 +71,13 @@ fun SportsAlertsSettingsContent(
     val ui by viewModel.state.collectAsStateWithLifecycle()
     val s = ui.settings
     val listState = rememberLazyListState()
-    fun first(): Modifier = if (initialFocusRequester != null) Modifier.focusRequester(initialFocusRequester) else Modifier
+    val entryRow = SportsAlertsEntryFocusPolicy.entryRow(s.enabled)
+    // Which level row's picker is open (null = none), and the rows focus returns to when it closes.
+    var levelPicker by remember { mutableStateOf<SportsAlertsEntryFocusPolicy.Row?>(null) }
+    val teamsRowFocus = remember { FocusRequester() }
+    val leaguesRowFocus = remember { FocusRequester() }
+    fun entry(row: SportsAlertsEntryFocusPolicy.Row): Modifier =
+        if (initialFocusRequester != null && row == entryRow) Modifier.focusRequester(initialFocusRequester) else Modifier
 
     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         SettingsDetailHeader(
@@ -67,7 +98,7 @@ fun SportsAlertsSettingsContent(
                             subtitle = if (s.enabled) "On for the teams and leagues you follow" else "Off: no banners",
                             checked = s.enabled,
                             onToggle = { viewModel.update { it.copy(enabled = !it.enabled) } },
-                            modifier = first(),
+                            modifier = entry(SportsAlertsEntryFocusPolicy.Row.ALERTS_TOGGLE),
                         )
                         SettingsActionRow(
                             title = "Teams you follow",
@@ -75,7 +106,8 @@ fun SportsAlertsSettingsContent(
                             value = SportsAlertLabels.level(s.teamLevel),
                             leadingIcon = Icons.Default.NotificationsActive,
                             enabled = s.enabled,
-                            onClick = { viewModel.update { it.copy(teamLevel = AlertLevel.next(it.teamLevel)) } },
+                            onClick = { levelPicker = SportsAlertsEntryFocusPolicy.Row.TEAMS_LEVEL },
+                            modifier = entry(SportsAlertsEntryFocusPolicy.Row.TEAMS_LEVEL).focusRequester(teamsRowFocus),
                         )
                         SettingsActionRow(
                             title = "Leagues you follow",
@@ -83,7 +115,8 @@ fun SportsAlertsSettingsContent(
                             value = SportsAlertLabels.level(s.leagueLevel),
                             leadingIcon = Icons.Default.NotificationsActive,
                             enabled = s.enabled,
-                            onClick = { viewModel.update { it.copy(leagueLevel = AlertLevel.next(it.leagueLevel)) } },
+                            onClick = { levelPicker = SportsAlertsEntryFocusPolicy.Row.LEAGUES_LEVEL },
+                            modifier = Modifier.focusRequester(leaguesRowFocus),
                         )
                     }
                 }
@@ -169,5 +202,22 @@ fun SportsAlertsSettingsContent(
                 }
             }
         }
+    }
+    levelPicker?.let { row ->
+        val teams = row == SportsAlertsEntryFocusPolicy.Row.TEAMS_LEVEL
+        val close: () -> Unit = {
+            levelPicker = null
+            runCatching { (if (teams) teamsRowFocus else leaguesRowFocus).requestFocus() }
+        }
+        SettingsSingleChoiceDialog(
+            title = if (teams) "Teams you follow" else "Leagues you follow",
+            options = AlertLevel.entries.map { SettingsPickerOption(it, SportsAlertLabels.level(it)) },
+            selectedValue = if (teams) s.teamLevel else s.leagueLevel,
+            onOptionSelected = { level ->
+                viewModel.update { if (teams) it.copy(teamLevel = level) else it.copy(leagueLevel = level) }
+                close()
+            },
+            onDismiss = close,
+        )
     }
 }

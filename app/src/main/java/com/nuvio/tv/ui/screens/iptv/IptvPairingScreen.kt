@@ -2,6 +2,7 @@
 
 package com.nuvio.tv.ui.screens.iptv
 
+import com.nuvio.tv.ui.components.LoadingIndicator
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -36,7 +37,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.tv.material3.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
@@ -204,10 +204,7 @@ private fun PairingCodeColumn(uiState: IptvPairingUiState, remainingMillis: Long
     ) {
         if (uiState.status == IptvPairingStatus.LOADING || uiState.code == null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(18.dp),
-                    color = NuvioTheme.colors.Primary
-                )
+                LoadingIndicator(modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(NuvioTheme.spacing.sm))
                 Text(
                     text = stringResource(R.string.iptv_pairing_preparing),
@@ -275,10 +272,7 @@ private fun PairingCodeColumn(uiState: IptvPairingUiState, remainingMillis: Long
 
         Spacer(Modifier.height(NuvioTheme.spacing.lg))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(14.dp),
-                color = NuvioTheme.colors.TextTertiary
-            )
+            LoadingIndicator(modifier = Modifier.size(14.dp))
             Spacer(Modifier.width(NuvioTheme.spacing.sm))
             Text(
                 text = if (uiState.status == IptvPairingStatus.SAVING)

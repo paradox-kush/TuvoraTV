@@ -35,6 +35,7 @@ class IptvHomeLiveRecents @Inject constructor(
     private suspend fun build(refs: List<com.nuvio.tv.data.local.LiveChannelRef>): List<HomeLiveRecent> {
         val chosen = HomeLiveRecentsPolicy.select(refs.map { HomeLiveRecentsPolicy.Candidate(it.id, it.name, it.logo) })
         if (chosen.isEmpty()) return emptyList()
+        // Legit fallback (DS lane T1 triage): accounts only add the "on now" line; the recents themselves still show.
         val accounts = runCatching { accountStore.accounts.first() }.getOrDefault(emptyList())
         val nowMs = System.currentTimeMillis()
         return chosen.map { channel ->
