@@ -75,8 +75,27 @@ class PlaybackSession(
     @Volatile
     private var machine = PlaybackMachineState()
 
+    /** The preferences the viewer / profile asked for, as last dispatched. */
     @Volatile
-    private var preferences = PlaybackPreferences.recommended()
+    private var basePreferences = PlaybackPreferences.recommended()
+
+    /**
+     * B268: extra audio delay for the channel on screen (the viewer's per-channel sound timing), added to the
+     * device-wide setting. Never part of the stored profile: it follows the channel, not the profile.
+     */
+    @Volatile
+    private var audioDelayOffsetMs: Long = 0L
+
+    /** What the engines are resolved against: [basePreferences] with the channel's audio delay added. */
+    private val preferences: PlaybackPreferences
+        get() = withAudioOffset(basePreferences)
+
+    private fun withAudioOffset(base: PlaybackPreferences): PlaybackPreferences {
+        val offset = audioDelayOffsetMs
+        if (offset == 0L) return base
+        val total = (base.audio.delayMs + offset).coerceIn(-AUDIO_DELAY_LIMIT_MS, AUDIO_DELAY_LIMIT_MS)
+        return base.copy(audio = base.audio.copy(delayMs = total))
+    }
 
     private var generation: Long = 0
     private var generationJob: Job? = null
@@ -255,6 +274,17 @@ class PlaybackSession(
         }
     }
 
+    /**
+     * B268: sets the channel's extra audio delay. [applyLive] = true re-resolves the running session now (the
+     * viewer moved the slider: an in-place `audio-delay` on mpv); false only records it for the NEXT tune / zap,
+     * so a zap's target channel never shifts the channel still playing.
+     */
+    suspend fun setAudioDelayOffset(offsetMs: Long, applyLive: Boolean) {
+        val changed = audioDelayOffsetMs != offsetMs
+        audioDelayOffsetMs = offsetMs
+        if (changed && applyLive) dispatch(PlaybackCommand.PreferencesChanged(basePreferences))
+    }
+
     suspend fun dispatch(command: PlaybackCommand) {
         // A dispatch racing terminal release (e.g. a late surfaceDestroyed callback landing
         // after the lane closed) is meaningless, not exceptional — the session is gone.
@@ -370,7 +400,7 @@ class PlaybackSession(
         if (incoming is PlaybackEvent.Failed && interceptWithFormatLadder(incoming)) return
         if (incoming is PlaybackEvent.FirstVideoFrame) noteFormatLadderPlayed(incoming.generation)
         if (input is PlaybackReducerInput.Command && input.value is PlaybackCommand.PreferencesChanged) {
-            preferences = input.value.preferences
+            basePreferences = input.value.preferences
         }
         val engineStarting = (input as? PlaybackReducerInput.Event)?.value as? PlaybackEvent.EngineStarting
         val engineStartAccepted = engineStarting?.generation == machine.snapshot.generation &&
@@ -602,7 +632,7 @@ class PlaybackSession(
             is PlaybackAction.ResolvePreferencesChange -> resolveRequirementsChange(
                 generation = action.generation,
                 targetProfile = null,
-                preferenceSnapshot = action.preferences,
+                preferenceSnapshot = withAudioOffset(action.preferences),
             )
             is PlaybackAction.ResolveProfileChange -> resolveRequirementsChange(
                 generation = action.generation,
@@ -3107,6 +3137,9 @@ class PlaybackSession(
             PlaybackDiagnosticCode.LIVE_FORMAT_LADDER_STEP,
             PlaybackDiagnosticCode.LIVE_FORMAT_LADDER_RESULT,
         )
+
+        /** B268: the engines' audio delay range (ExoPlayer's limit, the narrower of the two). */
+        const val AUDIO_DELAY_LIMIT_MS = 10_000L
         val NONFATAL_OUTPUT_STATUSES = setOf(
             PlaybackOutputStatus.UNSUPPORTED,
             PlaybackOutputStatus.NO_COMPATIBLE_MODE,

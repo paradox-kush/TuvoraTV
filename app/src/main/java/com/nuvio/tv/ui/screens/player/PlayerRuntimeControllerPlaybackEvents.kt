@@ -1760,6 +1760,8 @@ fun PlayerRuntimeController.onEvent(
         }
         is PlayerEvent.OnSetPlaybackSpeed -> {
             if (partyBlocksControl()) return
+            // F58: no speed at the live edge (LiveSpeedPolicy.vodPlayerOffers); 1x is always allowed.
+            if (!_uiState.value.speedOffered && event.speed != 1f) return
             partyRateNudge = null
             if (isUsingMpvEngine()) {
                 setPlaybackSpeedInternal(event.speed)
@@ -1874,6 +1876,7 @@ fun PlayerRuntimeController.onEvent(
         }
         PlayerEvent.OnShowSpeedDialog -> {
             val state = _uiState.value
+            if (!state.speedOffered) return
             if (state.tunnelingEnabled) {
                 _uiState.update {
                     it.copy(

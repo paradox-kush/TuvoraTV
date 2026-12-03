@@ -25,13 +25,19 @@ class PlaybackSessionController internal constructor(
     /** Decode-health totals for the session summary (`clean_playback_session`). */
     val decodeHealthTotals: () -> com.nuvio.tv.playback.core.DecodeHealthTotals =
         { com.nuvio.tv.playback.core.DecodeHealthTotals.NONE },
+    private val setAudioDelayOffsetCommand: suspend (Long, Boolean) -> Unit = { _, _ -> },
 ) {
     constructor(session: PlaybackSession) : this(
         snapshot = session.snapshot,
         dispatchCommand = session::dispatch,
         releaseSession = session::release,
         decodeHealthTotals = session::decodeHealthTotals,
+        setAudioDelayOffsetCommand = session::setAudioDelayOffset,
     )
+
+    /** B268: the channel's extra audio delay (see [PlaybackSession.setAudioDelayOffset]). */
+    suspend fun setAudioDelayOffset(offsetMs: Long, applyLive: Boolean) =
+        setAudioDelayOffsetCommand(offsetMs, applyLive)
 
     suspend fun tune(selection: ProviderPlaybackSelection, profile: SessionProfile) {
         dispatchCommand(PlaybackCommand.Tune(selection, profile))

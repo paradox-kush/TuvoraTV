@@ -22,6 +22,8 @@ internal class CleanLivePauseEngine(
     /** The provider archive request for the channel on screen, when it has one (Xtream tv_archive). */
     private val catchUpFor: (startEpochMs: Long, endEpochMs: Long) -> ProviderPlaybackSelection? = { _, _ -> null },
     private val hasProviderArchive: () -> Boolean = { false },
+    /** F58: a new engine session (local buffer, archive replay) started at 1x; the speed follower re-applies. */
+    private val onNewSession: () -> Unit = {},
 ) : LivePauseEngine {
     // The controller's actor is the only writer and reader of this; the host calls are serialized there.
     private var localBuffer = false
@@ -53,6 +55,7 @@ internal class CleanLivePauseEngine(
         // Prepared paused at the window start: the viewer chose to pause.
         host.pause()
         localBuffer = true
+        onNewSession()
         true
     } catch (cancelled: CancellationException) {
         throw cancelled
@@ -71,6 +74,7 @@ internal class CleanLivePauseEngine(
         return try {
             host.tuneCatchUp(selection, SessionProfile.FULLSCREEN, metadata())
             replaying = true
+            onNewSession()
             true
         } catch (cancelled: CancellationException) {
             throw cancelled

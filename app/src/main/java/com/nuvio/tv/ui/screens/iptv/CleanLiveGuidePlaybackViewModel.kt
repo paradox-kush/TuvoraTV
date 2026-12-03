@@ -9,7 +9,13 @@ import com.nuvio.tv.core.picture.LivePicturePort
 import com.nuvio.tv.ui.screens.player.clean.live.CleanLivePauseEngine
 import com.nuvio.tv.core.picture.PictureChoice
 import com.nuvio.tv.data.local.LivePicturePreferences
+import com.nuvio.tv.data.local.LiveSoundTimingPreferences
+import com.nuvio.tv.core.sound.LiveSoundTimingPort
+import com.nuvio.tv.ui.screens.player.clean.live.LiveSoundTimingActions
+import com.nuvio.tv.ui.screens.player.clean.live.LiveSoundTimingFollower
+import com.nuvio.tv.ui.screens.player.clean.live.LiveSoundTimingState
 import com.nuvio.tv.ui.screens.player.clean.live.LivePictureFollower
+import com.nuvio.tv.ui.screens.player.clean.live.LiveSpeedFollower
 import android.app.Activity
 import android.content.Context
 import android.util.Log
@@ -127,6 +133,7 @@ internal class CleanLiveGuidePlaybackViewModel private constructor(
     ownerDispatcher: CoroutineDispatcher,
     private val releaseRetryWait: CleanLiveGuideReleaseRetryWait,
     picturePort: LivePicturePort,
+    soundPort: LiveSoundTimingPort,
     private val livePauseFactory: LivePauseControlFactory,
     private val clock: () -> Long,
     /** F61: the channel quality badge learns from what this preview shows; a no-op in tests that do not care. */
@@ -141,6 +148,7 @@ internal class CleanLiveGuidePlaybackViewModel private constructor(
         liveNavigation: LiveChannelNavigationPort,
         playedHistory: LivePlayedHistoryPort,
         livePicture: LivePicturePreferences,
+        liveSound: LiveSoundTimingPreferences,
         livePauseFactory: LivePauseControlFactory,
         qualityPort: com.nuvio.tv.playback.live.LiveStreamQualityPort,
     ) : this(
@@ -153,6 +161,7 @@ internal class CleanLiveGuidePlaybackViewModel private constructor(
         ownerDispatcher = Dispatchers.Main.immediate,
         releaseRetryWait = CleanLiveGuideReleaseRetryWait { delay(it) },
         picturePort = livePicture,
+        soundPort = liveSound,
         livePauseFactory = livePauseFactory,
         clock = { System.currentTimeMillis() },
         qualityPort = qualityPort,
@@ -168,6 +177,7 @@ internal class CleanLiveGuidePlaybackViewModel private constructor(
         ownerDispatcher: CoroutineDispatcher,
         releaseRetryWait: CleanLiveGuideReleaseRetryWait = CleanLiveGuideReleaseRetryWait {},
         picturePort: LivePicturePort = LivePicturePort.Unremembered,
+        soundPort: LiveSoundTimingPort = LiveSoundTimingPort.Unremembered,
         livePauseFactory: LivePauseControlFactory = LivePauseControlFactory { null },
         clock: () -> Long = { System.currentTimeMillis() },
         @Suppress("UNUSED_PARAMETER") testOnly: Unit = Unit,
@@ -181,6 +191,7 @@ internal class CleanLiveGuidePlaybackViewModel private constructor(
         ownerDispatcher = ownerDispatcher,
         releaseRetryWait = releaseRetryWait,
         picturePort = picturePort,
+        soundPort = soundPort,
         livePauseFactory = livePauseFactory,
         clock = clock,
     )
@@ -208,6 +219,15 @@ internal class CleanLiveGuidePlaybackViewModel private constructor(
     private val pictureFollower = LivePictureFollower(picturePort, ownerScope)
     val picture: StateFlow<PictureChoice> = pictureFollower.picture
 
+    // B268: the channel on screen's sound timing (notice, "Line up sound" panel, per-channel record).
+    private val soundFollower = LiveSoundTimingFollower(
+        port = soundPort,
+        scope = ownerScope,
+        applyOffset = { offsetMs -> command { it.setAudioDelayOffsetMs(offsetMs) } },
+    )
+    val soundTiming: StateFlow<LiveSoundTimingState> = soundFollower.state
+    internal val soundTimingActions: LiveSoundTimingActions = soundFollower.actions
+
     // Live pause / rewind: one control per playing channel, rebuilt on every channel change and
     // disposed with the host (links are minted from the channel it was built for).
     private val mutableLivePause = MutableStateFlow(LivePauseView.OFF)
@@ -227,6 +247,7 @@ internal class CleanLiveGuidePlaybackViewModel private constructor(
                 current.tune(target.selection, sessionProfile, mediaMetadata(target))
                 created.onLiveStarted()
             },
+            onNewSession = speedFollower::onSessionStarted,
         )
         created = livePauseFactory.create(
             LivePauseControlRequest(
@@ -238,7 +259,12 @@ internal class CleanLiveGuidePlaybackViewModel private constructor(
             ),
         ) ?: return
         livePauseControl = created
-        livePauseJob = ownerScope.launch { created.view.collect { mutableLivePause.value = it } }
+        livePauseJob = ownerScope.launch {
+            created.view.collect {
+                mutableLivePause.value = it
+                speedFollower.onView(it)
+            }
+        }
         created.onLiveStarted()
     }
 
@@ -248,7 +274,14 @@ internal class CleanLiveGuidePlaybackViewModel private constructor(
         livePauseControl?.dispose()
         livePauseControl = null
         mutableLivePause.value = LivePauseView.OFF
+        speedFollower.onView(LivePauseView.OFF)
     }
+
+    // F58: speed while time-shifted only (LiveSpeedPolicy). Leaving the shift (Go live, a zap) is 1x again.
+    private val speedFollower = LiveSpeedFollower { rate -> ownerScope.launch { command { it.setPlaybackRate(rate) } } }
+    val liveSpeed: StateFlow<Float> = speedFollower.speed
+
+    fun requestLiveSpeed(rate: Float) = speedFollower.request(rate)
 
     private var host: CleanLiveHost? = null
     private var attachedSurfaceOwner: FrameLayout? = null
@@ -677,6 +710,7 @@ internal class CleanLiveGuidePlaybackViewModel private constructor(
         pictureFollower.follow(target.contentId.value) { choice ->
             command { it.applyPicture(choice.aspectMode, choice.zoom) }
         }
+        soundFollower.follow(target.contentId.value)
     }
 
     /** F28: the live overlay's audio/subtitle pickers. Null subtitle = Off. */

@@ -24,7 +24,13 @@ import com.nuvio.tv.ui.screens.player.clean.live.LiveOverlayActions
 import com.nuvio.tv.ui.screens.player.clean.live.LiveOverlayInfo
 import com.nuvio.tv.ui.screens.player.clean.live.liveReconnectStatusText
 import com.nuvio.tv.ui.screens.player.clean.live.LivePanel
+import com.nuvio.tv.ui.screens.player.clean.live.LiveSoundNoticeHolder
+import com.nuvio.tv.ui.screens.player.clean.live.LiveSoundNoticeKeyPolicy
+import com.nuvio.tv.ui.screens.player.clean.live.liveSoundTimingRowLabel
+import com.nuvio.tv.core.sound.LiveSoundTimingPolicy
 import com.nuvio.tv.ui.screens.player.clean.live.LiveStreamInfoDialog
+import com.nuvio.tv.ui.screens.player.clean.live.LiveSpeedDialog
+import com.nuvio.tv.ui.screens.player.clean.live.LiveSpeedPolicy
 import com.nuvio.tv.ui.screens.player.clean.live.LiveTrackChoices
 import com.nuvio.tv.ui.screens.player.clean.live.LiveTrackDialog
 import com.nuvio.tv.ui.util.findActivity
@@ -494,6 +500,7 @@ fun LiveGuide(
     }
 
     val playbackState by playbackViewModel.state.collectAsStateWithLifecycle()
+    val liveSpeed by playbackViewModel.liveSpeed.collectAsStateWithLifecycle()
     val readyPlayback = playbackState as? CleanLiveGuidePlaybackState.Ready
     val playbackUi = readyPlayback?.presentation
     // Live pause / rewind: while the saved part is in play its own state is the truth.
@@ -614,6 +621,9 @@ fun LiveGuide(
     var restoreAfterFullscreen by remember(account.id) { mutableStateOf(false) }
     // F28: the shared live overlay's own state — the "More" row and the open picker.
     var livePanel by remember { mutableStateOf<LivePanel?>(null) }
+    // B268: the sound-timing notice (shown/cleared by GuideSoundTimingNoticeHost) and where the panel was opened from.
+    val soundNotice = remember { LiveSoundNoticeHolder() }
+    var soundPanelFromFixed by remember { mutableStateOf(false) }
     val controlsPrimaryFocus = remember { FocusRequester() }
     // F28: the live picture (aspect + zoom) of the channel on screen, and the mode just chosen.
     val livePicture by playbackViewModel.picture.collectAsStateWithLifecycle()
@@ -692,7 +702,9 @@ fun LiveGuide(
     val liveChrome = playbackUi?.let { CleanLivePlayerUiPolicy.present(it) }
     val liveFailed = playbackUi?.bottomErrorCode != null || playbackState is CleanLiveGuidePlaybackState.Rejected ||
         pauseFailed || playbackStalled
-    val livePanelOpen = channelListOpen || livePanel != null || channelMenuAsk != null || sourcesOpen || layoutPickerOpen || uiState.hideNotice != null || uiState.favoriteNotice != null || uiState.multiviewNotice?.offersOpenNow == true || uiState.replayRetry != null
+    val livePanelOpenCore = channelListOpen || livePanel != null || channelMenuAsk != null || sourcesOpen || layoutPickerOpen || uiState.hideNotice != null || uiState.favoriteNotice != null || uiState.multiviewNotice?.offersOpenNow == true || uiState.replayRetry != null
+    // B268: the notice owns OK/Back like any panel; its pass-through keys are decided per press in the key handler.
+    val livePanelOpen = livePanelOpenCore || soundNotice.kind != LiveSoundTimingPolicy.NoticeKind.NONE
     // A zap retunes: the aimed channel isn't the playing one yet, or the spinner is up. Read at event time
     // (B180: the body's uiState has the aim cleared, so it must come from the view model, not composition).
     fun liveTuningNow(): Boolean = GuideZapTuningPolicy.tuning(
@@ -738,9 +750,9 @@ fun LiveGuide(
         pendingRestoreEntityId = displayChannels[NumberEntryPolicy.pageTarget(current, visible, displayChannels.size, down)].entityId
     }
     /** True when the key was one of the remote's shortcuts (and is consumed). */
-    fun remoteShortcut(event: androidx.compose.ui.input.key.KeyEvent): Boolean {
+    fun remoteShortcut(event: androidx.compose.ui.input.key.KeyEvent, panelOpen: Boolean = livePanelOpen): Boolean {
         val overlayUp = channelMenuAsk != null || sourcesOpen || pinMenuOpen || layoutPickerOpen || guideOptionsOpen || searchDialogOpen || sheetProgramme != null ||
-            (fullscreen && livePanelOpen)
+            (fullscreen && panelOpen)
         if (overlayUp) return false
         val down = event.type == KeyEventType.KeyDown
         event.key.remoteDigit()?.let { digit ->
@@ -777,6 +789,20 @@ fun LiveGuide(
     fun hideControls() {
         controls.reset()
         // The buttons leave composition: focus waits behind the video for the next key.
+        fullscreenAnchor.requestFocusOrFalse()
+    }
+    /** B268: the "Line up sound" panel. The control bar goes while it is open, so only the panel covers the picture. */
+    fun openSoundPanel(fromFixed: Boolean) {
+        soundPanelFromFixed = fromFixed
+        soundNotice.clear()
+        controls.reset()
+        livePanel = LivePanel.SOUND_TIMING
+    }
+    fun dismissSoundNotice() {
+        val kind = soundNotice.kind
+        if (kind == LiveSoundTimingPolicy.NoticeKind.NONE) return
+        playbackViewModel.soundTimingActions.onNoticeDismissed(kind)
+        soundNotice.clear()
         fullscreenAnchor.requestFocusOrFalse()
     }
     // T10: a failed tune or a reconnect shows the overlay (and its reason) without waiting for OK.
@@ -838,10 +864,15 @@ fun LiveGuide(
             .onPreviewKeyEvent { event ->
                 // B4: a key pressed after opening a group means the viewer moved on; the late landing is dropped.
                 if (!fullscreen && event.type == KeyEventType.KeyDown) pendingGroupRow = null
-                if (remoteShortcut(event)) return@onPreviewKeyEvent true
+                // B268: Up/Down/CH+/CH-/number dismiss the sound notice AND do their normal job in the same press.
+                val noticePasses = fullscreen && soundNotice.kind != LiveSoundTimingPolicy.NoticeKind.NONE &&
+                    event.type == KeyEventType.KeyDown && LiveSoundNoticeKeyPolicy.passesThrough(event.key)
+                if (noticePasses) dismissSoundNotice()
+                val panelOpenNow = if (noticePasses) livePanelOpenCore else livePanelOpen
+                if (remoteShortcut(event, panelOpenNow)) return@onPreviewKeyEvent true
                 if (!fullscreen) return@onPreviewKeyEvent false
                 // BACK as a key, answered here so nothing below can swallow it (LiveControlsPolicy.backKey).
-                when (LiveControlsPolicy.backKey(event.key, event.type == KeyEventType.KeyDown, livePanelOpen)) {
+                when (LiveControlsPolicy.backKey(event.key, event.type == KeyEventType.KeyDown, panelOpenNow)) {
                     LiveControlsPolicy.BackKey.PASS -> Unit
                     LiveControlsPolicy.BackKey.CONSUME -> return@onPreviewKeyEvent true
                     LiveControlsPolicy.BackKey.PERFORM -> { fullscreenBack(); return@onPreviewKeyEvent true }
@@ -853,7 +884,7 @@ fun LiveGuide(
                         isKeyDown = event.type == KeyEventType.KeyDown,
                         controlsVisible = controls.visible,
                         paused = effectivePaused,
-                        panelOpen = livePanelOpen,
+                        panelOpen = panelOpenNow,
                         isRepeat = event.nativeKeyEvent.repeatCount > 0,
                         hasLineup = true,
                         zapReveal = controls.zapReveal,
@@ -1360,6 +1391,21 @@ fun LiveGuide(
                 surfAimOf = { surfAim },
                 surfTickOf = { surfTick },
             )
+            GuideSoundTimingNoticeHost(
+                fullscreen = fullscreen,
+                controls = controls,
+                viewModel = viewModel,
+                playbackViewModel = playbackViewModel,
+                playingContentId = playingContentId,
+                spinnerVisible = playbackUi?.spinnerVisible == true,
+                paused = effectivePaused,
+                liveFailed = liveFailed,
+                liveReconnecting = liveReconnecting,
+                otherPanelOpen = livePanelOpenCore,
+                holder = soundNotice,
+                onOpenPanel = { fromFixed -> openSoundPanel(fromFixed) },
+                onDismissed = { fullscreenAnchor.requestFocusOrFalse() },
+            )
             run {
                 GuideFullscreenOverlay(
                     fullscreen = fullscreen,
@@ -1374,7 +1420,7 @@ fun LiveGuide(
                     primaryFocus = controlsPrimaryFocus,
                     onTogglePause = { togglePause() },
                     onHide = { hideControls() },
-                    onOpenPanel = { livePanel = it },
+                    onOpenPanel = { if (it == LivePanel.SOUND_TIMING) openSoundPanel(false) else livePanel = it },
                     onAspectLabel = { aspectLabel = it },
                     onOpenChannelList = {
                         controls.visible = false
@@ -1406,11 +1452,33 @@ fun LiveGuide(
                     choices = LiveTrackChoices.audio(readyPlayback?.snapshot?.trackCatalog ?: PlaybackTrackCatalog()),
                     onPick = { id -> id?.let(playbackViewModel::requestAudioTrack); livePanel = null },
                     onDismiss = { livePanel = null },
+                    extraRowLabel = playbackViewModel.soundTiming.value.takeIf { it.loaded }
+                        ?.let { liveSoundTimingRowLabel(it.delayMs) },
+                    onExtraRow = { openSoundPanel(false) },
+                )
+                LivePanel.SOUND_TIMING -> GuideSoundTimingPanelHost(
+                    playbackViewModel = playbackViewModel,
+                    playing = playbackUi?.isPlaying == true && !liveFailed && !liveReconnecting && !effectivePaused,
+                    fromFixedNotice = soundPanelFromFixed,
+                    onClose = {
+                        livePanel = null
+                        fullscreenAnchor.requestFocusOrFalse()
+                    },
                 )
                 LivePanel.STREAM_INFO -> LiveStreamInfoDialog(
                     lines = readyPlayback?.snapshot?.let(LiveTrackChoices::streamInfo).orEmpty(),
                     onDismiss = { livePanel = null },
                 )
+                LivePanel.SPEED -> if (LiveSpeedPolicy.offered(livePause.phase)) {
+                    LiveSpeedDialog(
+                        current = liveSpeed,
+                        onPick = { playbackViewModel.requestLiveSpeed(it); livePanel = null },
+                        onDismiss = { livePanel = null },
+                    )
+                } else {
+                    // Back at the live edge (Go live, a zap, a failure) there is nothing to change.
+                    LaunchedEffect(Unit) { livePanel = null }
+                }
                 LivePanel.ZOOM -> VideoZoomDialog(
                     zoom = livePicture.zoom,
                     onAdjust = { axis, steps ->

@@ -4433,4 +4433,29 @@
     <string name="stream_actions_play">Play</string>
     <string name="stream_actions_download">Download file</string>
     <string name="stream_actions_close">Close</string>
+    <!-- B268 prototype: sound timing on channels with broken audio timestamps -->
+    <string name="live_sound_timing_notice_title">Lips and voices not on speaking terms?</string>
+    <string name="live_sound_timing_notice_body">This channel sends its sound with broken timing. Line it up once and Tuvora remembers it for this channel.</string>
+    <string name="live_sound_timing_notice_action">Line up sound</string>
+    <string name="live_sound_timing_fixed_title">This channel\'s sound timing looks fixed</string>
+    <string name="live_sound_timing_fixed_body">You moved its sound by %1$s. If lips look off now, set it back.</string>
+    <string name="live_sound_timing_fixed_action">Check sound timing</string>
+    <string name="live_sound_timing_title">Sound timing</string>
+    <string name="live_sound_timing_chip">Sound %1$s</string>
+    <string name="live_sound_timing_earlier">Sound earlier</string>
+    <string name="live_sound_timing_later">Sound later</string>
+    <string name="live_sound_timing_step_minus_coarse">-1 s</string>
+    <string name="live_sound_timing_step_minus_fine">-0.05 s</string>
+    <string name="live_sound_timing_step_plus_fine">+0.05 s</string>
+    <string name="live_sound_timing_step_plus_coarse">+1 s</string>
+    <string name="live_sound_timing_plain_as_sent">Sound and picture as sent</string>
+    <string name="live_sound_timing_plain_later">Sound plays %1$s later</string>
+    <string name="live_sound_timing_plain_earlier">Sound plays %1$s earlier</string>
+    <string name="live_sound_timing_hint">Words before the lips move: use Sound later.  Lips first: use Sound earlier.</string>
+    <string name="live_sound_timing_reset">Reset to 0</string>
+    <string name="live_sound_timing_done">Done</string>
+    <string name="live_sound_timing_status_saved">Saved for this channel</string>
+    <string name="live_sound_timing_status_applying">Applying…</string>
+    <string name="live_sound_timing_status_back_to_normal">Back to normal for this channel</string>
+    <string name="live_sound_timing_status_at_limit">That\'s as far as it goes</string>
 </resources>
