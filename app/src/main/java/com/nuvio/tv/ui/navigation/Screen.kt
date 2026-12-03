@@ -239,6 +239,12 @@ sealed class Screen(val route: String) {
         }
     }
 
+    data object CollectionDetail : Screen("collection_detail/{collectionId}") {
+        fun createRoute(collectionId: String): String {
+            return "collection_detail/${URLEncoder.encode(collectionId, "UTF-8").replace("+", "%20")}"
+        }
+    }
+
     data object FolderDetail : Screen("folder_detail/{collectionId}/{folderId}") {
         private fun encode(value: String): String =
             URLEncoder.encode(value, "UTF-8").replace("+", "%20")

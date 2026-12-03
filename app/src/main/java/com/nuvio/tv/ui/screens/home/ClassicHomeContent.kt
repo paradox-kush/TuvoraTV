@@ -100,6 +100,7 @@ fun ClassicHomeContent(
     showContinueWatchingManualPlayOption: Boolean = false,
     onNavigateToCatalogSeeAll: (String, String, String) -> Unit,
     onNavigateToFolderDetail: (String, String) -> Unit = { _, _ -> },
+    onNavigateToCollectionDetail: (String) -> Unit = {},
     onRemoveContinueWatching: (String, Int?, Int?, Boolean) -> Unit,
     onMarkContinueWatchingWatched: (ContinueWatchingItem) -> Unit = {},
     isCatalogItemWatched: (MetaPreview) -> Boolean = { false },
@@ -924,6 +925,7 @@ fun ClassicHomeContent(
                     CollectionRowSection(
                         collection = homeRow.collection,
                         onFolderClick = onNavigateToFolderDetail,
+                        onSeeAll = { onNavigateToCollectionDetail(homeRow.collection.id) },
                         listState = listState,
                         posterCardStyle = classicSecondaryPosterCardStyle,
                         focusedItemIndex = collectionFocusedItemIndex,

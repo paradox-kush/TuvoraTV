@@ -470,6 +470,9 @@ private fun PlaybackNavHost(
                 onNavigateToFolderDetail = { collectionId, folderId ->
                     navController.navigate(Screen.FolderDetail.createRoute(collectionId, folderId))
                 },
+                onNavigateToCollectionDetail = { collectionId ->
+                    navController.navigate(Screen.CollectionDetail.createRoute(collectionId))
+                },
                 // Recent Channels row: the same clean-live launch the Library uses for a favourite channel.
                 onPlayLiveChannel = { contentId ->
                     dispatchLiveOrElse(
@@ -1942,6 +1945,19 @@ private fun PlaybackNavHost(
         ) {
             com.nuvio.tv.ui.screens.collection.CollectionEditorScreen(
                 onBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(
+            route = Screen.CollectionDetail.route,
+            arguments = listOf(
+                navArgument("collectionId") { type = NavType.StringType }
+            )
+        ) {
+            com.nuvio.tv.ui.screens.collection.CollectionDetailScreen(
+                onFolderClick = { collectionId, folderId ->
+                    navController.navigate(Screen.FolderDetail.createRoute(collectionId, folderId))
+                }
             )
         }
 
