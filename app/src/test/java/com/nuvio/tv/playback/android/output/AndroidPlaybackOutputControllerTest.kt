@@ -22,6 +22,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AndroidPlaybackOutputControllerTest {
@@ -495,6 +496,50 @@ class AndroidPlaybackOutputControllerTest {
             com.nuvio.tv.playback.core.LiveDisplaySwitchPolicy.Decision.SKIPPED_SETTING_OFF,
             reports.single().decision,
         )
+    }
+
+    @Test
+    fun `live On when a channel starts keeps the switched mode when leaving Live TV`() = runTest {
+        val host = FakeHost(modes = liveModes)
+        val controller = controller(host)
+        controller.apply(liveRequest(1, com.nuvio.tv.playback.core.LiveFrameRateSetting.ON_START))
+        val switched = host.currentModeId
+        assertEquals("the live switch happened", listOf(switched), host.requests)
+
+        controller.reset(1, ActiveWorkReleaseReason.STOP)
+        assertEquals("leaving keeps the switched mode", switched, host.currentModeId)
+        assertEquals("no restore request", listOf(switched), host.requests)
+    }
+
+    @Test
+    fun `live On at start and back restores the original mode when leaving Live TV`() = runTest {
+        val host = FakeHost(modes = liveModes)
+        val controller = controller(host)
+        controller.apply(liveRequest(1, com.nuvio.tv.playback.core.LiveFrameRateSetting.ON_START_STOP))
+        val switched = host.currentModeId
+        assertTrue("the live switch happened", switched != 1)
+
+        controller.reset(1, ActiveWorkReleaseReason.STOP)
+        assertEquals("leaving restores the pre-live mode", 1, host.currentModeId)
+    }
+
+    @Test
+    fun `live On when a channel starts still restores when the app is backgrounded`() = runTest {
+        val host = FakeHost(modes = liveModes)
+        val controller = controller(host)
+        controller.apply(liveRequest(1, com.nuvio.tv.playback.core.LiveFrameRateSetting.ON_START))
+        controller.reset(1, ActiveWorkReleaseReason.LIFECYCLE_INACTIVE)
+        assertEquals(1, host.currentModeId)
+    }
+
+    @Test
+    fun `a live zap never restores for On at start and back`() = runTest {
+        val host = FakeHost(modes = liveModes)
+        val controller = controller(host)
+        controller.apply(liveRequest(1, com.nuvio.tv.playback.core.LiveFrameRateSetting.ON_START_STOP))
+        val switched = host.currentModeId
+        controller.reset(1, ActiveWorkReleaseReason.REPLACE_REQUEST)
+        assertEquals("a zap must not cost a second HDMI re-sync", switched, host.currentModeId)
     }
 
     @Test
