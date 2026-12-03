@@ -836,13 +836,13 @@ private fun MatchChannelsOverlay(
                     }
                 }
                 if ( showing.isNotEmpty()) label("SCHEDULED FOR THIS EVENT", "grp-showing")
-                channelMatchRows(showing, state.replays, onPlay, onPlayReplay, ::rowModifier)
+                channelMatchRows(showing, state.replays, onPlay, onPlayReplay, ::rowModifier, state.quality)
                 if ( broadcasting.isNotEmpty()) label("LISTED BROADCASTER", "grp-broadcasting")
-                channelMatchRows(broadcasting, state.replays, onPlay, onPlayReplay, ::rowModifier)
+                channelMatchRows(broadcasting, state.replays, onPlay, onPlayReplay, ::rowModifier, state.quality)
                 if (possible.isNotEmpty()) label("POSSIBLE EVENT FEEDS", "grp-possible")
-                channelMatchRows(possible, state.replays, onPlay, onPlayReplay, ::rowModifier)
+                channelMatchRows(possible, state.replays, onPlay, onPlayReplay, ::rowModifier, state.quality)
                 if ( carries.isNotEmpty()) label((leagueLabel?.let { "CARRIES $it" } ?: "CARRIES THIS COMPETITION").uppercase(), "grp-carries")
-                channelMatchRows(carries, state.replays, onPlay, onPlayReplay, ::rowModifier)
+                channelMatchRows(carries, state.replays, onPlay, onPlayReplay, ::rowModifier, state.quality)
                 if (state.matching) {
                     item {
                         Text(
@@ -874,6 +874,7 @@ private fun LazyListScope.channelMatchRows(
     onPlay: (RadarChannelMatcher.ChannelMatch) -> Unit,
     onPlayReplay: (RadarChannelMatcher.SportsReplay) -> Unit,
     rowModifier: (String) -> Modifier,
+    quality: Map<String, String> = emptyMap(),
 ) {
     items(matches, key = { it.channel.contentId }) { match ->
         FocusableRow(onClick = { onPlay(match) }, modifier = rowModifier(match.channel.contentId)) {
@@ -884,13 +885,24 @@ private fun LazyListScope.channelMatchRows(
             )
             Spacer(Modifier.width(NuvioTheme.spacing.md))
             Column(Modifier.weight(1f)) {
-                Text(
-                    match.channel.name,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = NuvioTheme.colors.TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        match.channel.name,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = NuvioTheme.colors.TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    // F61: the channel's learned quality, so the viewer can pick the sharp, smooth feed.
+                    quality[match.channel.contentId]?.let { label ->
+                        com.nuvio.tv.ui.screens.iptv.StreamQualityPill(
+                            label = label,
+                            color = NuvioTheme.colors.TextSecondary,
+                            modifier = Modifier.padding(start = NuvioTheme.spacing.sm),
+                        )
+                    }
+                }
                 val programme = match.programme
                 Text(
                     when {

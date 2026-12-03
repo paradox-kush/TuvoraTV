@@ -107,4 +107,12 @@ class GuideChannelPanelPolicyTest {
         val fullscreen = GuideChannelPanelPolicy.rows(Variant.FULLSCREEN, favorite = false, hideOnly, noGuide = false, guideSizeHere = false, sourceCount = 2)
         assertEquals("full screen offers it under Open the guide", Row.SOURCES, fullscreen[1])
     }
+
+    @Test
+    fun `recheck quality sits last on a guide row and never in full screen`() {
+        val rows = GuideChannelPanelPolicy.rows(Variant.CHANNEL, favorite = false, menuActions = hideOnly, noGuide = false, guideSizeHere = false, recheckQuality = true)
+        assertEquals("F61 last", Row.RECHECK_QUALITY, rows.last())
+        val full = GuideChannelPanelPolicy.rows(Variant.FULLSCREEN, favorite = false, menuActions = hideOnly, noGuide = false, guideSizeHere = false, recheckQuality = true)
+        assertFalse("the playing channel is measured, not rechecked", Row.RECHECK_QUALITY in full)
+    }
 }

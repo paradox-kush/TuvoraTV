@@ -221,6 +221,7 @@ internal fun BoxScope.GuideChannelPanel(
                     GuideChannelPanelPolicy.Row.GUIDE_SIZE -> com.nuvio.tv.R.string.iptv_guide_size
                     GuideChannelPanelPolicy.Row.HIDE -> com.nuvio.tv.R.string.iptv_guide_hide_channel
                     GuideChannelPanelPolicy.Row.STREAM_INFO -> com.nuvio.tv.R.string.cd_stream_info
+                    GuideChannelPanelPolicy.Row.RECHECK_QUALITY -> com.nuvio.tv.R.string.stream_quality_recheck
                 }
             ),
             sub = when (row) {
@@ -230,6 +231,7 @@ internal fun BoxScope.GuideChannelPanel(
                 GuideChannelPanelPolicy.Row.HIDE -> androidx.compose.ui.res.stringResource(com.nuvio.tv.R.string.iptv_panel_hide_sub)
                 GuideChannelPanelPolicy.Row.FIX_GUIDE -> androidx.compose.ui.res.stringResource(com.nuvio.tv.R.string.iptv_panel_fix_guide_sub)
                 GuideChannelPanelPolicy.Row.GUIDE_SIZE -> androidx.compose.ui.res.stringResource(guideSizeLabel(guideSize))
+                GuideChannelPanelPolicy.Row.RECHECK_QUALITY -> androidx.compose.ui.res.stringResource(com.nuvio.tv.R.string.stream_quality_recheck_sub)
                 else -> null
             },
             sectionLabel = GuideChannelPanelPolicy.labelAbove(rows, index)?.let { section ->

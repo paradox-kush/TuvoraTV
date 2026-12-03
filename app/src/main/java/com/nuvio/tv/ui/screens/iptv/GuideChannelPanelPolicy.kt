@@ -36,6 +36,9 @@ internal object GuideChannelPanelPolicy {
         GUIDE_SIZE(Section.GUIDE),
         HIDE(Section.TIDY),
         STREAM_INFO(Section.INFO),
+
+        /** F61: re-learn the channel's quality badge (an M3U's .m3u8 is read once; other sources wait for the next play). */
+        RECHECK_QUALITY(Section.INFO),
     }
 
     /**
@@ -51,6 +54,8 @@ internal object GuideChannelPanelPolicy {
         guideSizeHere: Boolean,
         /** F1: how many copies the channel has across playlists (itself included); "Sources" shows from 2. */
         sourceCount: Int = 1,
+        /** F61: offer "Recheck quality" (guide rows only: in full screen the channel is playing, so it is being measured). */
+        recheckQuality: Boolean = false,
     ): List<Row> = buildList {
         when (variant) {
             Variant.CHANNEL -> {
@@ -65,6 +70,7 @@ internal object GuideChannelPanelPolicy {
                 if (guideSizeHere) add(Row.GUIDE_SIZE)
                 // In Favorites "Remove" is the favourite row itself; Hide is offered wherever the menu offers it.
                 if (GuideChannelMenuPolicy.Action.HIDE in menuActions) add(Row.HIDE)
+                if (recheckQuality) add(Row.RECHECK_QUALITY)
             }
             Variant.FULLSCREEN -> {
                 add(Row.OPEN_GUIDE)

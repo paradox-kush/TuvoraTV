@@ -141,6 +141,8 @@ internal class CleanLivePlayerViewModel private constructor(
     telemetry: TelemetryPort,
     reportDispatcher: CoroutineDispatcher,
     private val playingChannels: com.nuvio.tv.core.contracts.SportsAlertsPlayingChannels,
+    /** F61: the channel quality badge learns from what this player shows; a no-op in tests. */
+    qualityPort: com.nuvio.tv.playback.live.LiveStreamQualityPort = com.nuvio.tv.playback.live.LiveStreamQualityPort.None,
 ) : ViewModel() {
     @Inject
     internal constructor(
@@ -154,6 +156,7 @@ internal class CleanLivePlayerViewModel private constructor(
         livePauseFactory: LivePauseControlFactory,
         telemetry: TelemetryService,
         playingChannels: com.nuvio.tv.core.contracts.SportsAlertsPlayingChannels,
+        qualityPort: com.nuvio.tv.playback.live.LiveStreamQualityPort,
     ) : this(
         appContext = context.applicationContext,
         launchConsumer = CleanLiveDestinationLaunchConsumer(launchStore::consume),
@@ -169,6 +172,7 @@ internal class CleanLivePlayerViewModel private constructor(
         telemetry = telemetry,
         reportDispatcher = Dispatchers.IO,
         playingChannels = playingChannels,
+        qualityPort = qualityPort,
     )
 
     internal constructor(
@@ -205,6 +209,8 @@ internal class CleanLivePlayerViewModel private constructor(
         playingChannels = playingChannels,
     )
 
+    /** F61: one quality session per player; it resets itself when the channel changes. */
+    private val qualitySession = qualityPort.session()
     private val ownerJob = SupervisorJob()
     private val ownerScope = CoroutineScope(ownerJob + ownerDispatcher)
     private val ownershipMutex = Mutex()
@@ -682,6 +688,17 @@ internal class CleanLivePlayerViewModel private constructor(
                 presentation = LivePlaybackUiPresenter.present(snapshot),
             )
             acceptRenderedVideoEvidence(snapshot)
+            activeLaunch?.let { launch ->
+                val dims = snapshot.videoOutputFacts.dimensions ?: snapshot.tracks.videoDimensions
+                qualitySession.onSnapshot(
+                    contentId = launch.target.contentId.value,
+                    started = snapshot.progress.renderedVideoFrame && !snapshot.isBuffering && !snapshot.isReconnecting,
+                    width = dims?.width,
+                    height = dims?.height,
+                    fps = snapshot.videoOutputFacts.frameRate,
+                    nowMs = System.currentTimeMillis(),
+                )
+            }
             playbackBreadcrumbs.onPhase(
                 LivePlaybackBreadcrumbs.phaseOf(snapshot),
                 // After onCleared the viewer has left: a late frame from a retrying release

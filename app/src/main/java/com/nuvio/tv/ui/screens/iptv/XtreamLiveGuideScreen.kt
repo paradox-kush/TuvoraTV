@@ -184,6 +184,7 @@ fun LiveGuide(
     val uiState by bodyFlow.collectAsStateWithLifecycle(initialValue = GuideBodyProjection.of(viewModel.uiState.value))
     fun aimedChannel(): GuideChannel? = viewModel.uiState.value.focusedChannel
     val favoriteIds by viewModel.favoriteLiveIds.collectAsStateWithLifecycle()
+    val qualityBadges by viewModel.qualityBadges.collectAsStateWithLifecycle()
     val appContext = LocalContext.current.applicationContext
     val displayPreferences = remember(appContext) { GuideDisplayPreferences(appContext) }
     val guideLayout by displayPreferences.layout.collectAsStateWithLifecycle(initialValue = GuideLayoutPreset.DEFAULT)
@@ -1214,6 +1215,7 @@ fun LiveGuide(
                                     } else GuideHistoryStatusPolicy.View.NONE
                                 },
                                 onRetryHistory = viewModel::retryHistory,
+                                quality = qualityBadges[ch.contentId]?.label,
                                 // B254: UP from row one reaches the tabs without the trip through Search.
                                 onUpToTabs = selectedTabRequester?.let { tab -> { tab.requestFocusPastRestorer() } },
                                 layout = guideLayout,
@@ -1676,6 +1678,7 @@ fun LiveGuide(
                 // A9: the size lives in Guide options now.
                 guideSizeHere = false,
                 sourceCount = sourceCount,
+                recheckQuality = !fullscreen,
             )
             val lastRows = remember(channel.contentId) { arrayOf(rows) }
             val focusRow = panelFocusRow?.let { GuideChannelPanelPolicy.focusAfter(it, lastRows[0], rows) }
@@ -1724,6 +1727,10 @@ fun LiveGuide(
                             channelMenuAsk = null
                             panelFocusRow = null
                             sourcesOpen = true
+                        }
+                        GuideChannelPanelPolicy.Row.RECHECK_QUALITY -> {
+                            returnFromMenu()
+                            viewModel.recheckQuality(channel, playingContentId)
                         }
                     }
                 },
@@ -1919,6 +1926,18 @@ fun LiveGuide(
                 },
                 durationMillis = GuideReplayNoticePolicy.RETRY_NOTICE_MS,
                 key = retry to uiState.actionError,
+                modifier = Modifier
+                    .align(if (fullscreen) Alignment.TopCenter else Alignment.BottomCenter)
+                    .padding(vertical = NuvioTheme.spacing.xl, horizontal = NuvioTheme.spacing.xl),
+            )
+        }
+
+        // F61: the Recheck outcome is PASSIVE like "Added to Multiview" — the row keeps focus, no button.
+        uiState.qualityNotice?.let { message ->
+            MultiviewPassiveNotice(
+                message = message,
+                onDismiss = viewModel::dismissQualityNotice,
+                durationMillis = QUALITY_NOTICE_MS,
                 modifier = Modifier
                     .align(if (fullscreen) Alignment.TopCenter else Alignment.BottomCenter)
                     .padding(vertical = NuvioTheme.spacing.xl, horizontal = NuvioTheme.spacing.xl),
@@ -2298,6 +2317,8 @@ internal fun GuideChannelRow(
     /** UX275: the past window's history load for this row (the timeline row only). */
     historyView: GuideHistoryStatusPolicy.View = GuideHistoryStatusPolicy.View.NONE,
     onRetryHistory: () -> Unit = {},
+    /** F61: the channel's learned quality (`FHD 50`), null until it has played on this device. */
+    quality: String? = null,
 ) {
     var isFocused by remember { mutableStateOf(false) }
     val latestOnFocused by rememberUpdatedState(onFocused)
@@ -2419,6 +2440,12 @@ internal fun GuideChannelRow(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
+            if (quality != null) {
+                StreamQualityPill(
+                    label = quality,
+                    color = if (isFocused) GuideListStyle.FocusContent else NuvioTheme.colors.TextSecondary,
+                )
+            }
             // Personalization pin marker — matches the favorite star's trailing-glyph style/placement.
             // A distinct glyph from the star (favorite) and the play icon (currently tuned); does not
             // touch the row's focus modifiers, so the D-pad highlight stays intact.
@@ -3076,3 +3103,6 @@ private fun GuideActiveFilterTags(active: List<com.nuvio.tv.core.iptv.overlay.Ch
         modifier = Modifier.padding(horizontal = NuvioTheme.spacing.md, vertical = NuvioTheme.spacing.sm),
     )
 }
+
+/** F61: how long a "Recheck quality" outcome stays on screen. */
+private const val QUALITY_NOTICE_MS = 5_000L

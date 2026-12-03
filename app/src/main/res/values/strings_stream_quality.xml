@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- F61 / S3a live channel quality badges. The badge text itself (FHD 50) is not translated. -->
+    <string name="stream_quality_badge_cd">Stream quality %1$s, measured when last played</string>
+    <string name="stream_quality_recheck">Recheck quality</string>
+    <string name="stream_quality_recheck_sub">Updates the quality badge for this channel</string>
+</resources>
