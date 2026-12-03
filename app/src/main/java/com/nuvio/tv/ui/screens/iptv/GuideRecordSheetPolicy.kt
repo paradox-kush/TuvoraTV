@@ -55,6 +55,23 @@ internal object GuideRecordSheetPolicy {
         )
     }
 
+    /** The "More ways to record" choices (R2 recording rules), in the order the sheet lists them. */
+    enum class MoreRule { SERIES_NEW_ONLY, DAILY, WEEKDAYS, WEEKLY, TITLE_THIS_CHANNEL, TITLE_ANY_CHANNEL }
+
+    /**
+     * What "More ways to record" offers: nothing where rules cannot run or the channel cannot be recorded (no series
+     * offer either way); "New episodes only" only while the series is not on yet (an existing rule offers Stop).
+     */
+    fun moreRules(plan: Plan, rulesAvailable: Boolean): List<MoreRule> {
+        if (!rulesAvailable) return emptyList()
+        if (!plan.recordSeries && plan.stopSeriesRuleId == null) return emptyList()
+        return buildList {
+            if (plan.recordSeries) add(MoreRule.SERIES_NEW_ONLY)
+            add(MoreRule.DAILY); add(MoreRule.WEEKDAYS); add(MoreRule.WEEKLY)
+            add(MoreRule.TITLE_THIS_CHANNEL); add(MoreRule.TITLE_ANY_CHANNEL)
+        }
+    }
+
     /** "Start over" is only for the airing programme on a channel that kept its beginning. */
     fun showsStartOver(action: ProgrammeAction): Boolean = action == ProgrammeAction.START_OVER
 

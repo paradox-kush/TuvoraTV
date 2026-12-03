@@ -23,18 +23,22 @@ object IptvChannelOverlayPolicy {
         overlay: Map<String, ChannelOverlay>,
         honorOrder: Boolean = true,
         withName: (T, newName: String) -> T = { r, _ -> r },
+        /** F32: how unpinned rows are ordered (pins always lead, in their own order). */
+        sort: ChannelSortMode = ChannelSortMode.CUSTOM,
+        /** F32: the provider name of a row, read only for [ChannelSortMode.ALPHABETICAL] (a rename wins). */
+        nameOf: (T) -> String = { "" },
     ): List<T> {
         val kept = rows.filter { overlay[it.entityId]?.hidden != true }
         val ordered = if (!honorOrder) {
             kept
         } else {
             kept.sortedWith(
-                compareBy(
-                    { if (overlay[it.entityId]?.pinned == true) 0 else 1 },
-                    { overlay[it.entityId]?.position ?: it.providerIndex },
-                    // an explicitly-positioned row wins a tie against a provider-order row at the same slot
-                    { if (overlay[it.entityId]?.position != null) 0 else 1 },
-                    { it.providerIndex },
+                ChannelOrderPolicy.comparator(
+                    mode = sort,
+                    pinnedOf = { overlay[it.entityId]?.pinned == true },
+                    positionOf = { overlay[it.entityId]?.position },
+                    providerIndexOf = { it.providerIndex },
+                    nameOf = { overlay[it.entityId]?.rename?.takeIf { r -> r.isNotBlank() } ?: nameOf(it.row) },
                 ),
             )
         }
@@ -82,6 +86,8 @@ object IptvCategoryOverlayPolicy {
         provider: List<TaggedCategory>,
         overlay: Map<String, CategoryOverlay>,
         customGroups: List<CustomGroup>,
+        /** F32: how unpinned provider categories are ordered. Custom groups stay on top by their own position. */
+        sort: ChannelSortMode = ChannelSortMode.CUSTOM,
     ): List<DisplayCategory> {
         val groupRows = customGroups
             .filter { it.memberEntityIds.isNotEmpty() }
@@ -91,11 +97,12 @@ object IptvCategoryOverlayPolicy {
         val categoryRows = provider
             .filter { overlay[it.key]?.hidden != true }
             .sortedWith(
-                compareBy(
-                    { if (overlay[it.key]?.pinned == true) 0 else 1 },
-                    { overlay[it.key]?.position ?: it.providerIndex },
-                    { if (overlay[it.key]?.position != null) 0 else 1 },
-                    { it.providerIndex },
+                ChannelOrderPolicy.comparator(
+                    mode = sort,
+                    pinnedOf = { overlay[it.key]?.pinned == true },
+                    positionOf = { overlay[it.key]?.position },
+                    providerIndexOf = { it.providerIndex },
+                    nameOf = { overlay[it.key]?.rename?.takeIf { r -> r.isNotBlank() } ?: it.name },
                 ),
             )
             .map {

@@ -30,8 +30,8 @@ class LegacyPlaybackMigrationWiringTest {
         // 81: VOD player converged on upstream (2026-11-04): -addonSubtitleStartupMode (upstream
         // removed it), +7 upstream player fields (libass mode/scale, chapters, Hi10p, post-play x2,
         // next-episode fallback). 82: chapterTitleEnabled (upstream sync 15). 85: source fallback on failure,
-        // max sources, startup timeout (upstream sync 16; default OFF). 86: assSubtitleStyle (upstream sync 17). 87: liveFrameRateMode (B316).
-        assertEquals(87, productionFields.size)
+        // max sources, startup timeout (upstream sync 16; default OFF). 86: assSubtitleStyle (upstream sync 17). 87: liveFrameRateMode (B316). 88: showIptvSourcesFirst (F100).
+        assertEquals(88, productionFields.size)
         assertEquals(productionFields, LegacyPlayerSettingsSnapshotMapper.topLevelFieldNames)
         val mapped = LegacyPlayerSettingsSnapshotMapper.map(PlayerSettings(), "player-settings-v1")
         assertTrue(mapped.values.keys.containsAll(productionFields))

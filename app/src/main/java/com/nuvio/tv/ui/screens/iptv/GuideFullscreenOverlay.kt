@@ -29,6 +29,16 @@ import com.nuvio.tv.ui.screens.player.clean.live.LiveOverlayActions
 import com.nuvio.tv.ui.screens.player.clean.live.LiveOverlayInfo
 import com.nuvio.tv.ui.screens.player.clean.live.liveReconnectStatusText
 import com.nuvio.tv.ui.screens.player.clean.live.LivePanel
+import com.nuvio.tv.ui.screens.player.clean.live.LiveSoundNoticeGate
+import com.nuvio.tv.ui.screens.player.clean.live.LiveSoundNoticeHolder
+import com.nuvio.tv.ui.screens.player.clean.live.LiveSoundTimingControl
+import com.nuvio.tv.ui.screens.player.clean.live.LiveSoundTimingNotice
+import com.nuvio.tv.ui.screens.player.clean.live.LiveSoundTimingPanel
+import com.nuvio.tv.core.sound.LiveSoundTimingPolicy
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import com.nuvio.tv.ui.theme.NuvioTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -239,6 +249,8 @@ private fun BoxScope.GuideFullscreenOverlayContent(
     val liveChrome = playbackUi?.let { CleanLivePlayerUiPolicy.present(it) }
     // Live pause / rewind: while the saved part is in play its own state is the truth.
     val livePause by playbackViewModel.livePause.collectAsStateWithLifecycle()
+    // B268: the sound-timing control's value (collected here: the screen itself never reads it).
+    val soundTiming by playbackViewModel.soundTiming.collectAsStateWithLifecycle()
     val pauseFailed = livePause.phase == LivePausePhase.FAILED
     val scrubbable = LiveControlsPolicy.isScrubbable(livePause.phase)
     val effectivePaused = LiveControlsPolicy.effectivePaused(livePause.phase, livePause.paused, hostPaused = playbackUi?.isPaused == true)
@@ -298,6 +310,10 @@ private fun BoxScope.GuideFullscreenOverlayContent(
             errorText = errorText.takeIf { livePause.phase == LivePausePhase.OFF },
             reconnectText = liveReconnectStatusText(playbackUi?.reconnect),
             pauseErrorText = livePause.problem?.let { stringResource(livePauseProblemRes(it)) },
+            soundTiming = LiveSoundTimingControl(
+                placement = LiveSoundTimingPolicy.placement(soundTiming.repaired, soundTiming.delayMs),
+                delayMs = soundTiming.delayMs,
+            ).takeIf { soundTiming.loaded },
         ),
         nowMs = nowMs,
         buttons = LiveControlsPolicy.holdWhileTuning(settledButtons, currentButtons, tuningNow),
@@ -328,6 +344,7 @@ private fun BoxScope.GuideFullscreenOverlayContent(
                 controls.keepAlive()
             },
             onZoom = { onOpenPanel(LivePanel.ZOOM) },
+            onSoundTiming = { onOpenPanel(LivePanel.SOUND_TIMING) }.takeIf { soundTiming.loaded },
             onChannelList = onOpenChannelList,
             onToggleFavourite = overlayChannel?.let { ch -> { viewModel.toggleFavorite(ch); controls.keepAlive() } },
             onStreamInfo = { onOpenPanel(LivePanel.STREAM_INFO) }.takeIf { readyPlayback != null },
@@ -339,7 +356,82 @@ private fun BoxScope.GuideFullscreenOverlayContent(
             onSeekWindow = { positionMs: Long -> playbackViewModel.requestSeekInLivePause(positionMs) }.takeIf { scrubbable },
             onGoLive = { playbackViewModel.requestGoLive(); controls.keepAlive() }
                 .takeIf { livePause.phase != LivePausePhase.OFF },
+            // F58: drawn by the overlay only while time-shifted (LiveSpeedPolicy).
+            onSpeed = { onOpenPanel(LivePanel.SPEED) },
         ),
         pause = livePause,
+    )
+}
+
+/**
+ * B268: the sound-timing notice for the channel playing in the guide's fullscreen. Its own scope on purpose: it
+ * reads the control bar and banner state here, so a bar flip never recomposes the guide screen (B180). The screen
+ * only sees [holder], which changes when the notice shows or ends.
+ */
+@Composable
+internal fun BoxScope.GuideSoundTimingNoticeHost(
+    fullscreen: Boolean,
+    controls: FullscreenControlsState,
+    viewModel: XtreamLiveGuideViewModel,
+    playbackViewModel: CleanLiveGuidePlaybackViewModel,
+    playingContentId: String?,
+    spinnerVisible: Boolean,
+    paused: Boolean,
+    liveFailed: Boolean,
+    liveReconnecting: Boolean,
+    /** Any panel or notice other than this one is up (the channel list, a picker, the channel menu, a toast). */
+    otherPanelOpen: Boolean,
+    holder: LiveSoundNoticeHolder,
+    onOpenPanel: (fromFixed: Boolean) -> Unit,
+    onDismissed: () -> Unit,
+) {
+    val soundTiming by playbackViewModel.soundTiming.collectAsStateWithLifecycle()
+    val livePause by playbackViewModel.livePause.collectAsStateWithLifecycle()
+    val aimed by rememberAimedContentId(viewModel)
+    val tuning = GuideZapTuningPolicy.tuning(spinnerVisible, aimed, playingContentId)
+    val actions = playbackViewModel.soundTimingActions
+    val playing = fullscreen && playingContentId != null && soundTiming.channelId == playingContentId &&
+        !tuning && !liveReconnecting && !liveFailed && !paused && livePause.phase == LivePausePhase.OFF
+    LiveSoundNoticeGate(
+        holder = holder,
+        state = soundTiming,
+        channelKey = soundTiming.channelId,
+        playing = playing,
+        quiet = fullscreen && !controls.visible && !controls.bannerVisible && !otherPanelOpen,
+        onShown = actions.onNoticeShown,
+    )
+    val kind = holder.kind
+    if (fullscreen && kind != LiveSoundTimingPolicy.NoticeKind.NONE) {
+        LiveSoundTimingNotice(
+            kind = kind,
+            delayMs = soundTiming.delayMs,
+            onAction = { onOpenPanel(kind == LiveSoundTimingPolicy.NoticeKind.FIXED) },
+            onDismiss = {
+                actions.onNoticeDismissed(kind)
+                holder.clear()
+                onDismissed()
+            },
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(vertical = NuvioTheme.spacing.xl, horizontal = NuvioTheme.spacing.xl),
+        )
+    }
+}
+
+/** B268: the "Line up sound" panel over the guide's fullscreen; collects the follower's state itself. */
+@Composable
+internal fun GuideSoundTimingPanelHost(
+    playbackViewModel: CleanLiveGuidePlaybackViewModel,
+    playing: Boolean,
+    fromFixedNotice: Boolean,
+    onClose: () -> Unit,
+) {
+    val soundTiming by playbackViewModel.soundTiming.collectAsStateWithLifecycle()
+    LiveSoundTimingPanel(
+        state = soundTiming,
+        actions = playbackViewModel.soundTimingActions,
+        playing = playing,
+        initialFocus = LiveSoundTimingPolicy.initialFocus(soundTiming.delayMs, fromFixedNotice),
+        onClose = onClose,
     )
 }

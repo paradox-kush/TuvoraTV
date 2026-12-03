@@ -509,8 +509,13 @@ internal fun GuideStartOverSheet(
     onStopSeries: () -> Unit,
     onCancelRecording: () -> Unit,
     onClose: () -> Unit,
+    /** R2 "More ways to record" ([GuideRecordSheetPolicy.moreRules]); empty = not offered. */
+    moreRules: List<GuideRecordSheetPolicy.MoreRule> = emptyList(),
+    onMoreRule: (GuideRecordSheetPolicy.MoreRule) -> Unit = {},
 ) {
     val firstFocus = remember { FocusRequester() }
+    var moreOpen by remember(programme.startMs) { androidx.compose.runtime.mutableStateOf(false) }
+    val moreFocus = remember { FocusRequester() }
     // BACK closes the sheet and hands the cursor back to the cell that opened it.
     androidx.activity.compose.BackHandler(onBack = onClose)
     val hasPlayback = onStartOver != null || onWatchLive != null
@@ -619,6 +624,46 @@ internal fun GuideStartOverSheet(
                     }
                 }
             }
+            if (moreRules.isNotEmpty()) {
+                Spacer(Modifier.height(NuvioTheme.spacing.md))
+                if (!moreOpen) {
+                    GuideSheetButton(
+                        label = stringResource(R.string.rec_sheet_more_rules),
+                        primary = false,
+                        onClick = { moreOpen = true },
+                    )
+                } else {
+                    val time = guideHhMm(programme.startMs)
+                    val weekdayLabel = stringResource(
+                        GUIDE_WEEKDAY_LABELS[com.nuvio.tv.core.recordings.api.RecordingRuleFactory.weekdayOf(programme.startMs).coerceIn(0, 6)],
+                    )
+                    // Two per row keeps every label whole at the sheet's width; D-pad moves through them in order.
+                    moreRules.chunked(2).forEachIndexed { rowIndex, row ->
+                        if (rowIndex > 0) Spacer(Modifier.height(NuvioTheme.spacing.sm))
+                        Row(horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)) {
+                            row.forEachIndexed { i, choice ->
+                                GuideSheetButton(
+                                    label = when (choice) {
+                                        GuideRecordSheetPolicy.MoreRule.SERIES_NEW_ONLY -> stringResource(R.string.rec_sheet_series_new_only)
+                                        GuideRecordSheetPolicy.MoreRule.DAILY -> stringResource(R.string.rec_sheet_repeat_daily, time)
+                                        GuideRecordSheetPolicy.MoreRule.WEEKDAYS -> stringResource(R.string.rec_sheet_repeat_weekdays, time)
+                                        GuideRecordSheetPolicy.MoreRule.WEEKLY -> stringResource(R.string.rec_sheet_repeat_weekly, weekdayLabel, time)
+                                        GuideRecordSheetPolicy.MoreRule.TITLE_THIS_CHANNEL -> stringResource(R.string.rec_sheet_keyword_channel)
+                                        GuideRecordSheetPolicy.MoreRule.TITLE_ANY_CHANNEL -> stringResource(R.string.rec_sheet_keyword_any)
+                                    },
+                                    primary = false,
+                                    focusRequester = moreFocus.takeIf { rowIndex == 0 && i == 0 },
+                                    onClick = { onMoreRule(choice) },
+                                )
+                            }
+                        }
+                    }
+                    // Opening hands the cursor to the first choice (the button that opened it is gone).
+                    androidx.compose.runtime.LaunchedEffect(Unit) {
+                        GuideFocusRequestLoop.requestUntilLanded { moreFocus.requestFocusOrFalse() }
+                    }
+                }
+            }
             if (!hasPlayback && !hasRecordRow) {
                 GuideSheetButton(
                     label = stringResource(R.string.rec_sheet_close),
@@ -648,6 +693,11 @@ internal fun GuideStartOverSheet(
         GuideFocusRequestLoop.requestUntilLanded { firstFocus.requestFocusOrFalse() }
     }
 }
+
+private val GUIDE_WEEKDAY_LABELS = listOf(
+    R.string.rec_weekday_0, R.string.rec_weekday_1, R.string.rec_weekday_2, R.string.rec_weekday_3,
+    R.string.rec_weekday_4, R.string.rec_weekday_5, R.string.rec_weekday_6,
+)
 
 /** Sheet button. Focused = solid Primary + focus ring; unfocused primary keeps a Primary outline. */
 @Composable

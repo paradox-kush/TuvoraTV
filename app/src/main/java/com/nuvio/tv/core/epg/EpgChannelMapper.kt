@@ -189,6 +189,14 @@ object EpgNorm {
         return canonicalCountry(suffix)
     }
 
+    /**
+     * The country a provider channel belongs to: the label on its name first (what the user sees),
+     * else the suffix of its tvg-id ("TV1.HD.uk" -> "uk"), which panels set even when the name carries
+     * no label and the id itself is not in the guide. Null when neither says.
+     */
+    fun channelCountry(name: String, tvgId: String?): String? =
+        leadCountry(name) ?: tvgId?.trim()?.takeIf { it.isNotEmpty() }?.let(::idCountry)
+
     /** 'BBC.One.HD.uk' -> 'bbc 1 hd' — an XMLTV id read as a name. */
     fun idStem(cid: String): String = coreNorm(cid.replace(ID_COUNTRY_SUFFIX, "").replace(".", " "))
 
@@ -276,9 +284,9 @@ class EpgChannelIndex private constructor(
         // [rules] = the F10 clean-up ([ChannelNameCleaner]) after the panel-noise strip — bracketed
         // resolutions, styled badges, wrapped prefixes and the user's own tags; null skips it (the
         // pre-F10 behaviour). [allowFuzzy] gates the review-tier similarity walk.
-        val country = EpgNorm.leadCountry(name)
+        val country = EpgNorm.channelCountry(name, tvgId)
         // A multi-country guide lists one name several times ("TV1" in BG and UK). The first listed
-        // won every key; now a channel labelled with a country takes that country's copy when the
+        // won every key; now a channel with a country (name label, else tvg-id suffix) takes that country's copy when the
         // guide has one, and keeps the first-listed one otherwise (Irish panels list UK channels).
         fun pick(tier: String, key: String, first: String?): String? {
             if (first == null || country == null) return first

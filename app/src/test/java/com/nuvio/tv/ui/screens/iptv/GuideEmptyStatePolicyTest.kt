@@ -75,4 +75,15 @@ class GuideEmptyStatePolicyTest {
             GuideFailureActionsPolicy.actions(blockedByProvider = true),
         )
     }
+
+    @Test
+    fun `F3 filters that empty All channels or a group say so and offer Clear filters`() {
+        for (special in listOf(null, GuideSpecial.ALL)) {
+            val kind = GuideEmptyStatePolicy.kind(special, "", filtersActive = true)
+            assertEquals("special=$special", GuideEmptyStatePolicy.Kind.FILTERED, kind)
+            assertEquals("special=$special action", GuideEmptyStatePolicy.Action.CLEAR_FILTERS, GuideEmptyStatePolicy.action(kind))
+        }
+        assertEquals("Favorites keep their own hint: the filters do not narrow it",
+            GuideEmptyStatePolicy.kind(GuideSpecial.FAVORITES, ""), GuideEmptyStatePolicy.kind(GuideSpecial.FAVORITES, "", filtersActive = true))
+    }
 }

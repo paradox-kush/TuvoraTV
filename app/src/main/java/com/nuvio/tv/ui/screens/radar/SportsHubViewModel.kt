@@ -43,6 +43,8 @@ data class MatchSheetState(
     /** True when matching stopped because a provider or local index failed unexpectedly. */
     val matchingFailed: Boolean = false,
     val hasPlaylists: Boolean = true,
+    /** F61: channel contentId -> learned quality badge (`FHD 50`), for the channels in [matches] that have played. */
+    val quality: Map<String, String> = emptyMap(),
 )
 
 /**
@@ -118,6 +120,8 @@ class SportsHubViewModel @Inject constructor(
     accountStore: XtreamAccountStore,
     private val pendingMatch: com.nuvio.tv.core.radar.RadarPendingMatch,
     private val sportsDetail: com.nuvio.tv.core.sports.detail.SportsDetailService,
+    /** F61: learned channel quality badges; null in tests that do not care. */
+    private val qualityStore: com.nuvio.tv.core.iptv.quality.StreamQualityBadgeStore? = null,
 ) : ViewModel() {
 
     /** The calendar game id when this fixture opens the game-detail screen, else null (match sheet as before). */
@@ -331,8 +335,15 @@ class SportsHubViewModel @Inject constructor(
         transform: (MatchSheetState) -> MatchSheetState,
     ) {
         _sheet.update { state ->
-            if (generation == matchGeneration && state?.fixture === fixture) transform(state) else state
+            if (generation == matchGeneration && state?.fixture === fixture) withQuality(transform(state)) else state
         }
+    }
+
+    /** F61: which matched channel is the sharp, smooth one — learned when each last played on this TV. */
+    private fun withQuality(state: MatchSheetState): MatchSheetState {
+        val store = qualityStore ?: return state
+        val quality = state.matches.mapNotNull { m -> store.qualityOf(m.channel.contentId)?.let { m.channel.contentId to it.label } }.toMap()
+        return if (quality == state.quality) state else state.copy(quality = quality)
     }
 
     /**

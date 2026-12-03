@@ -198,13 +198,18 @@ internal fun BoxScope.GuideChannelPanel(
     guideSize: com.nuvio.tv.core.iptv.GuideLayoutPreset,
     onRow: (GuideChannelPanelPolicy.Row) -> Unit,
     onClose: () -> Unit,
+    /** F1: the channel's copies across playlists (itself included), for the "Sources · N" row. */
+    sourceCount: Int = 1,
 ) {
     val items = rows.mapIndexed { index, row ->
         GuidePanelItem(
             key = row,
-            label = androidx.compose.ui.res.stringResource(
+            label = if (row == GuideChannelPanelPolicy.Row.SOURCES) {
+                androidx.compose.ui.res.stringResource(com.nuvio.tv.R.string.iptv_panel_sources, sourceCount)
+            } else androidx.compose.ui.res.stringResource(
                 when (row) {
                     GuideChannelPanelPolicy.Row.WATCH_FULLSCREEN -> com.nuvio.tv.R.string.iptv_panel_watch_fullscreen
+                    GuideChannelPanelPolicy.Row.SOURCES -> com.nuvio.tv.R.string.iptv_panel_sources
                     GuideChannelPanelPolicy.Row.OPEN_GUIDE -> com.nuvio.tv.R.string.iptv_panel_open_guide
                     GuideChannelPanelPolicy.Row.ADD_FAVORITE -> com.nuvio.tv.R.string.iptv_guide_add_favorite
                     GuideChannelPanelPolicy.Row.REMOVE_FAVORITE -> com.nuvio.tv.R.string.iptv_guide_remove_favorite
@@ -216,14 +221,17 @@ internal fun BoxScope.GuideChannelPanel(
                     GuideChannelPanelPolicy.Row.GUIDE_SIZE -> com.nuvio.tv.R.string.iptv_guide_size
                     GuideChannelPanelPolicy.Row.HIDE -> com.nuvio.tv.R.string.iptv_guide_hide_channel
                     GuideChannelPanelPolicy.Row.STREAM_INFO -> com.nuvio.tv.R.string.cd_stream_info
+                    GuideChannelPanelPolicy.Row.RECHECK_QUALITY -> com.nuvio.tv.R.string.stream_quality_recheck
                 }
             ),
             sub = when (row) {
                 GuideChannelPanelPolicy.Row.OPEN_GUIDE -> androidx.compose.ui.res.stringResource(com.nuvio.tv.R.string.iptv_panel_open_guide_sub)
                 GuideChannelPanelPolicy.Row.UNPIN -> androidx.compose.ui.res.stringResource(com.nuvio.tv.R.string.iptv_panel_unpin_sub)
+                GuideChannelPanelPolicy.Row.SOURCES -> androidx.compose.ui.res.stringResource(com.nuvio.tv.R.string.iptv_panel_sources_sub)
                 GuideChannelPanelPolicy.Row.HIDE -> androidx.compose.ui.res.stringResource(com.nuvio.tv.R.string.iptv_panel_hide_sub)
                 GuideChannelPanelPolicy.Row.FIX_GUIDE -> androidx.compose.ui.res.stringResource(com.nuvio.tv.R.string.iptv_panel_fix_guide_sub)
                 GuideChannelPanelPolicy.Row.GUIDE_SIZE -> androidx.compose.ui.res.stringResource(guideSizeLabel(guideSize))
+                GuideChannelPanelPolicy.Row.RECHECK_QUALITY -> androidx.compose.ui.res.stringResource(com.nuvio.tv.R.string.stream_quality_recheck_sub)
                 else -> null
             },
             sectionLabel = GuideChannelPanelPolicy.labelAbove(rows, index)?.let { section ->

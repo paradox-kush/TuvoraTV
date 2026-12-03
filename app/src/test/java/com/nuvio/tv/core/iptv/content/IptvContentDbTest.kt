@@ -156,6 +156,18 @@ class IptvContentDbTest {
     }
 
     @Test
+    fun `a guide swap with programmes bumps the guide generation and an empty one does not`() = runTest {
+        ingestSample()
+        val before = db.epgGeneration.value
+        db.replaceEpg(pid, builtAtMs = 5_000L) { w -> w.add(EpgProgramme("bbc.uk", 1L, 2L, "P", null)) }
+        assertEquals("recording rules re-evaluate after a guide landed", before + 1, db.epgGeneration.value)
+        db.replaceEpg(pid, builtAtMs = 6_000L) { }
+        assertEquals("an empty guide keeps the old rows: nothing to re-evaluate", before + 1, db.epgGeneration.value)
+        runCatching { db.replaceEpg(pid, builtAtMs = 7_000L) { w -> w.add(EpgProgramme("bbc.uk", 3L, 4L, "Q", null)); error("killed") } }
+        assertEquals("a failed fill never swapped", before + 1, db.epgGeneration.value)
+    }
+
+    @Test
     fun `clearing a playlist resets its guide freshness`() = runTest {
         ingestSample()
         db.replaceEpg(pid, builtAtMs = 5_000L) { w -> w.add(EpgProgramme("bbc.uk", 1L, 2L, "P", null)) }

@@ -64,6 +64,7 @@ object LegacyPlayerSettingsSnapshotMapper {
         "streamAutoPlaySelectedAddons",
         "streamAutoPlaySelectedPlugins",
         "streamAutoPlayRegex",
+        "showIptvSourcesFirst",
         "streamAutoPlayNextEpisodeEnabled",
         "streamAutoPlayPreferBingeGroupForNextEpisode",
         "streamAutoPlayReuseBingeGroup",
@@ -169,6 +170,7 @@ object LegacyPlayerSettingsSnapshotMapper {
             "streamAutoPlaySelectedAddons" to settings.streamAutoPlaySelectedAddons.sorted().joinToString(","),
             "streamAutoPlaySelectedPlugins" to settings.streamAutoPlaySelectedPlugins.sorted().joinToString(","),
             "streamAutoPlayRegex" to settings.streamAutoPlayRegex,
+            "showIptvSourcesFirst" to settings.showIptvSourcesFirst.toString(),
             "streamAutoPlayNextEpisodeEnabled" to settings.streamAutoPlayNextEpisodeEnabled.toString(),
             "streamAutoPlayPreferBingeGroupForNextEpisode" to
                 settings.streamAutoPlayPreferBingeGroupForNextEpisode.toString(),
