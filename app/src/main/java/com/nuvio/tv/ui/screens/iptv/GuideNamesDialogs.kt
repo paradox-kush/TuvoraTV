@@ -111,7 +111,9 @@ internal fun GuideAssignDialog(
             )
             Button(onClick = { onSearchChannels(query) }, modifier = Modifier.fillMaxWidth()) { Text("Search channels") }
             val channels = state?.channels.orEmpty()
-            if (state != null && channels.isEmpty()) Text("No channel in this playlist matches “${state.query}”.")
+            // A lineup that could not be read is not "no match"; Search channels above is the retry.
+            if (state != null && state.channelsFailed) Text("Couldn't read this playlist's channels. Search again to retry.")
+            else if (state != null && channels.isEmpty()) Text("No channel in this playlist matches “${state.query}”.")
             channels.forEach { ch ->
                 SettingsActionRow(
                     title = ch.name,
@@ -140,7 +142,9 @@ internal fun GuideAssignDialog(
             if (picking.manual) {
                 SettingsActionRow(title = "Automatic", subtitle = "Let Tuvora match this channel again", onClick = { onPick(picking, null) })
             }
-            if (state.options.isEmpty()) {
+            if (state.optionsFailed) {
+                Text("Couldn't read this playlist's guide. Search again to retry.")
+            } else if (state.options.isEmpty()) {
                 Text("No guide channel matches “${state.optionsQuery}”. If the playlist has no guide yet, open the Live TV guide once to load it.")
             }
             state.options.forEach { row ->

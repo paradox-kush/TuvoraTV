@@ -200,6 +200,8 @@ class XtreamAccountSyncService @Inject constructor(
         val profileId = profileManager.activeProfileId.value
         // Capture the initial local snapshot synchronously-enough (before the engine mutates it). A
         // Step 0 key adoption renames ids in it (and nothing else), so it is re-read after one.
+        // Legitimate fallback (sync, no screen): a failed local read also fails canPushFullReplace below, so
+        // canPush is false and the engine can never push this empty list — it can only adopt the server's rows.
         var startAccounts = runCatching { accountStore.accountsForProfile(profileId) }.getOrDefault(emptyList())
         val startCanPush = runCatching { accountStore.canPushFullReplace(profileId) }.getOrDefault(false)
         val engine = com.nuvio.tv.core.iptv.PlaylistV2SyncEngine(
@@ -341,6 +343,8 @@ class XtreamAccountSyncService @Inject constructor(
 
     private suspend fun applyRemote(accounts: List<XtreamAccount>) {
         isSyncingFromRemote = true
+        // Legitimate fallback (sync, no screen): an unreadable "before" only skips the removed-playlist purge
+        // (nothing counts as removed) — the conservative side; the pulled rows are still applied.
         val before = runCatching { accountStore.accounts.first() }.getOrDefault(emptyList())
         accountStore.replaceAll(accounts)
         isSyncingFromRemote = false

@@ -61,6 +61,10 @@ data class GuideAssignState(
     val picking: Channel? = null,
     val optionsQuery: String = "",
     val options: List<com.nuvio.tv.core.iptv.content.EpgGuideChannelRow> = emptyList(),
+    /** The lineup could not be read: say so (the Search button retries), never "no channel matches". */
+    val channelsFailed: Boolean = false,
+    /** The playlist's guide could not be read: say so, never "no guide channel matches". */
+    val optionsFailed: Boolean = false,
 ) {
     /** [current] = the guide channel id it reads now; [manual] = the user picked it. */
     data class Channel(val sid: Int, val name: String, val current: String?, val manual: Boolean)
@@ -216,10 +220,24 @@ class XtreamSettingsViewModel @Inject constructor(
     private val _selectedEpgRegions = MutableStateFlow<Set<String>>(emptySet())
     val selectedEpgRegions: StateFlow<Set<String>> = _selectedEpgRegions.asStateFlow()
 
+    /** Idle → Loading → Loaded / Empty / Failed. A failed read is Failed (the picker offers Retry), never the
+     *  "available after the first guide sync" empty state; the last regions read stay shown. */
+    private val _epgRegionsLoad = MutableStateFlow<LoadStatus>(LoadStatus.Idle)
+    val epgRegionsLoad: StateFlow<LoadStatus> = _epgRegionsLoad.asStateFlow()
+
     fun refreshEpgRegions() {
+        _epgRegionsLoad.value = BoundedLoad.begin(LoadSurface.SETTINGS)
         viewModelScope.launch {
-            _epgRegions.value = runCatching { epgMirror.availableRegions() }.getOrDefault(emptyList())
-            _selectedEpgRegions.value = runCatching { epgMirror.selectedRegions() }.getOrDefault(emptySet())
+            val outcome = BoundedLoad.run(
+                surface = LoadSurface.SETTINGS,
+                isEmpty = { it.first.isEmpty() },
+                report = mapOf("row" to "epg_regions"),
+            ) { epgMirror.availableRegions() to epgMirror.selectedRegions() }
+            outcome.valueOrNull()?.let { (regions, selected) ->
+                _epgRegions.value = regions
+                _selectedEpgRegions.value = selected
+            }
+            _epgRegionsLoad.value = outcome.status
         }
     }
 
@@ -744,10 +762,12 @@ class XtreamSettingsViewModel @Inject constructor(
     fun searchGuideAssignChannels(account: XtreamAccount, query: String) {
         viewModelScope.launch {
             val q = query.trim().lowercase()
-            val lineup = runCatching {
+            val read = runCatching {
                 if (account.isXtream()) matchIndex.liveLineup(account.id).map { it.sid to it.name }
                 else contentDb.liveLineup(account.id).map { (sid, name, _) -> sid to name }
-            }.getOrDefault(emptyList())
+            }
+            // A lineup that could not be read is not "no channel matches" (failure is never empty).
+            val lineup = read.getOrNull().orEmpty()
             val hits = lineup.asSequence()
                 .filter { q.isEmpty() || it.second.lowercase().contains(q) }
                 .take(GUIDE_ASSIGN_LIMIT)
@@ -757,7 +777,7 @@ class XtreamSettingsViewModel @Inject constructor(
                     val auto = if (manual != null) null else runCatching { xmltv.storedKeyFor(account, sid) }.getOrNull()
                     GuideAssignState.Channel(sid, name, current = (manual ?: auto)?.let(::guideIdOfKey), manual = manual != null)
                 }
-            _uiState.update { it.copy(guideAssign = GuideAssignState(account.id, query, channels = hits)) }
+            _uiState.update { it.copy(guideAssign = GuideAssignState(account.id, query, channels = hits, channelsFailed = read.isFailure)) }
         }
     }
 
@@ -767,9 +787,12 @@ class XtreamSettingsViewModel @Inject constructor(
             val seed = query.ifBlank {
                 com.nuvio.tv.core.epg.ChannelNameCleaner.clean(channel.name, account.channelNameRules()).substringBefore(' ')
             }
-            val options = runCatching { xmltv.guideChannels(account, seed) }.getOrDefault(emptyList())
+            val read = runCatching { xmltv.guideChannels(account, seed) }
             _uiState.update { s ->
-                s.copy(guideAssign = (s.guideAssign ?: GuideAssignState(account.id, "")).copy(picking = channel, optionsQuery = seed, options = options))
+                s.copy(guideAssign = (s.guideAssign ?: GuideAssignState(account.id, "")).copy(
+                    picking = channel, optionsQuery = seed,
+                    options = read.getOrNull().orEmpty(), optionsFailed = read.isFailure,
+                ))
             }
         }
     }
@@ -787,6 +810,7 @@ class XtreamSettingsViewModel @Inject constructor(
                     guideAssign = ga.copy(
                         picking = null,
                         options = emptyList(),
+                        optionsFailed = false,
                         channels = ga.channels.map { c ->
                             if (c.sid != channel.sid) c else c.copy(current = row?.guideId, manual = row != null)
                         },
@@ -796,7 +820,7 @@ class XtreamSettingsViewModel @Inject constructor(
         }
     }
 
-    fun backFromGuideOptions() = _uiState.update { it.copy(guideAssign = it.guideAssign?.copy(picking = null, options = emptyList())) }
+    fun backFromGuideOptions() = _uiState.update { it.copy(guideAssign = it.guideAssign?.copy(picking = null, options = emptyList(), optionsFailed = false)) }
 
     fun closeGuideAssign() = _uiState.update { it.copy(guideAssign = null) }
 
@@ -1075,6 +1099,8 @@ class XtreamSettingsViewModel @Inject constructor(
         viewModelScope.launch {
             // Catalog counts from LOCAL data only — zero API calls (item 8; how TiviMate shows
             // "Movies: 60000"). Prepended so even an unreachable panel still shows its sizes.
+            // Legitimate fallback: the counts only prefix the row's status line; a failed local read shows no
+            // counts (nothing is drawn as "empty"), and the account line below still loads on its own.
             val counts = runCatching { localCatalogCounts(account) }.getOrDefault(emptyList())
             if (counts.isNotEmpty()) {
                 _uiState.update {

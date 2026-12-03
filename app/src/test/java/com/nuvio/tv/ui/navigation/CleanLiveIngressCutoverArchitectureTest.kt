@@ -21,7 +21,9 @@ class CleanLiveIngressCutoverArchitectureTest {
         assertTrue(dispatch.contains("navController.currentBackStackEntry === owner"))
         assertTrue(dispatch.contains("Screen.CleanLivePlayer.createRoute(result.token)"))
         assertTrue(dispatch.contains("CleanLiveIngressFallbackPolicy.feedback(result.reason)"))
-        assertTrue(dispatch.contains("Toast.makeText(context, message, Toast.LENGTH_SHORT).show()"))
+        // DR-12: ingress feedback is the in-app host notice that stays until dismissed, never a system toast.
+        assertTrue(dispatch.contains("hostNotice = context.getString(message)"))
+        assertFalse(dispatch.contains("Toast.makeText"))
         assertFalse(dispatch.contains("Screen.Player.createRoute"))
         assertFalse(dispatch.contains("streamUrl"))
         assertFalse(dispatch.contains("recordPlayed"))

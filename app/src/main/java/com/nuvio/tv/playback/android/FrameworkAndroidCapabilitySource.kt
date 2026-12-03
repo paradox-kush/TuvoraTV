@@ -54,6 +54,9 @@ internal class FrameworkAndroidCapabilitySource(
      */
     private val codecFacts: List<AndroidVideoDecoderFacts> by lazy { readCodecs() }
 
+    // Legitimate fallback (capability probe, no screen): if the framework's codec list cannot be read the
+    // facts carry no decoders, which the playback resolver treats as "no hardware decoder known" (the
+    // conservative choice). Note: the lazy val caches that answer for the process lifetime.
     private fun readCodecs(): List<AndroidVideoDecoderFacts> = runCatching {
         MediaCodecList(MediaCodecList.ALL_CODECS).codecInfos
             .asSequence()
