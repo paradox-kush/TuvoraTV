@@ -148,9 +148,7 @@ internal class StreamSearchSessionCache(
         session.job = scope.launch(start = CoroutineStart.LAZY) {
             try {
                 producer().collect { result ->
-                    // Only a result with something to play is worth keeping: lanes that answered with no
-                    // links (F38) must never stand in for a later failure, which would show it as "no links".
-                    if (result is NetworkResult.Success && result.data.any { it.streams.isNotEmpty() }) {
+                    if (result is NetworkResult.Success && result.data.isNotEmpty()) {
                         session.lastSuccessfulResult = result
                     }
                     session.state.update { current ->
@@ -184,15 +182,19 @@ internal class StreamSearchSessionCache(
     private suspend fun completeSession(key: StreamSearchRequestKey, session: Session) {
         mutex.withLock {
             if (session.invalidated) return@withLock
+            val lastSuccess = session.lastSuccessfulResult
+            val endsInSuccess = session.state.value.result is NetworkResult.Success
+            // Only a result with something to play may be put back over a final failure: lanes that answered
+            // with no links (F38) would otherwise show the failure as "no links".
+            val restorable = lastSuccess?.takeIf { success -> success.data.any { it.streams.isNotEmpty() } }
             // Retire a failed/cancelled entry before observers see completion and can ask again.
             if (sessions[key] === session) {
-                if (session.lastSuccessfulResult != null) session.completedAtMs = nowMs()
+                if (restorable != null || (endsInSuccess && lastSuccess != null)) session.completedAtMs = nowMs()
                 else sessions.remove(key)
             }
             session.state.update { current ->
-                val lastSuccess = session.lastSuccessfulResult
-                if (lastSuccess != null && current.result !is NetworkResult.Success) {
-                    Snapshot(lastSuccess, current.version + 1, isComplete = true)
+                if (restorable != null && current.result !is NetworkResult.Success) {
+                    Snapshot(restorable, current.version + 1, isComplete = true)
                 } else current.copy(isComplete = true)
             }
         }

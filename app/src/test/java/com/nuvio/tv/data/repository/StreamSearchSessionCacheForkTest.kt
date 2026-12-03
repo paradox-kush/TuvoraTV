@@ -2,6 +2,7 @@ package com.nuvio.tv.data.repository
 
 import com.nuvio.tv.core.network.NetworkResult
 import com.nuvio.tv.domain.model.AddonStreams
+import com.nuvio.tv.domain.model.Stream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
@@ -61,5 +62,40 @@ class StreamSearchSessionCacheForkTest {
         }
         assertEquals(2, calls)
         assertEquals(null, cache.peek(key(0)))
+    }
+    // F38: a lane that answered with no links is a Success row with no streams. It is cached and peeked like any
+    // answer, but it must never be put back over a final failure, which would show the failure as "no links".
+    @Test fun aNoLinkAnswerNeverMasksALaterFailureAndTheFailureCanBeAskedAgain() = runTest {
+        val cache = StreamSearchSessionCache(backgroundScope, nowMs = { testScheduler.currentTime })
+        val results = cache.observe(key(), false) {
+            flow { emit(NetworkResult.Success(groups)); emit(NetworkResult.Error("Down: timeout")) }
+        }.toList()
+        assertEquals("the failure is the final outcome", NetworkResult.Error("Down: timeout"), results.last())
+
+        var calls = 0
+        cache.observe(key(), false) { flow { calls++; emit(NetworkResult.Success(groups)) } }.toList()
+        assertEquals("a failed search is not served from the cache", 1, calls)
+    }
+
+    @Test fun aPlayableAnswerIsStillRestoredOverALaterFailure() = runTest {
+        val cache = StreamSearchSessionCache(backgroundScope, nowMs = { testScheduler.currentTime })
+        val playable = listOf(
+            AddonStreams(
+                "fixture",
+                null,
+                listOf(
+                    Stream(
+                        name = "fixture", title = "Movie.1080p", description = null, url = "https://cdn.test/a.mkv",
+                        ytId = null, infoHash = null, fileIdx = null, externalUrl = null, behaviorHints = null,
+                        addonName = "fixture", addonLogo = null,
+                    )
+                ),
+            )
+        )
+        val results = cache.observe(key(), false) {
+            flow { emit(NetworkResult.Success(playable)); emit(NetworkResult.Error("late: timeout")) }
+        }.toList()
+        assertEquals("the playable result is kept", playable, (results.last() as NetworkResult.Success).data)
+        assertEquals("and stays peekable", playable, cache.peek(key()))
     }
 }
