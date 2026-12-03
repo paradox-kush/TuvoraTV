@@ -6,6 +6,8 @@ import com.nuvio.tv.core.downloads.api.DownloadItem
 import com.nuvio.tv.core.downloads.api.DownloadNames
 import com.nuvio.tv.core.downloads.api.DownloadQueuePolicy as Q
 import com.nuvio.tv.core.downloads.api.DownloadStatus
+import com.nuvio.tv.core.downloads.api.DownloadFormat as Fmt
+import com.nuvio.tv.core.downloads.api.DownloadsScreenPolicy as S
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -91,37 +93,33 @@ class DownloadsScreenPolicyTest {
 
     @Test
     fun `the wait ends at the deadline with Retry`() {
-        val P = com.nuvio.tv.core.downloads.api.DownloadsScreenPolicy
-        assertEquals("loading", P.View.LOADING, P.view(false, 0, P.LOAD_DEADLINE_MS - 1))
-        assertEquals("timed out", P.View.TIMED_OUT, P.view(false, 0, P.LOAD_DEADLINE_MS))
-        assertEquals("ready", P.View.READY, P.view(true, 0, 0))
+        assertEquals("loading", S.View.LOADING, S.view(false, 0, S.LOAD_DEADLINE_MS - 1))
+        assertEquals("timed out", S.View.TIMED_OUT, S.view(false, 0, S.LOAD_DEADLINE_MS))
+        assertEquals("ready", S.View.READY, S.view(true, 0, 0))
     }
 
     @Test
     fun `active above downloaded, newest first, failures stay active`() {
-        val P = com.nuvio.tv.core.downloads.api.DownloadsScreenPolicy
-        val s = P.sections(listOf(item("a", 1, DownloadStatus.COMPLETED), item("b", 2, DownloadStatus.FAILED), item("c", 3, DownloadStatus.DOWNLOADING)))
-        assertEquals("sections", listOf(P.Section.ACTIVE, P.Section.DOWNLOADED), s.map { it.first })
+        val s = S.sections(listOf(item("a", 1, DownloadStatus.COMPLETED), item("b", 2, DownloadStatus.FAILED), item("c", 3, DownloadStatus.DOWNLOADING)))
+        assertEquals("sections", listOf(S.Section.ACTIVE, S.Section.DOWNLOADED), s.map { it.first })
         assertEquals("active order", listOf("c", "b"), s[0].second.map { it.id })
-        assertEquals("empty sections dropped", 1, P.sections(listOf(item("a", 1, DownloadStatus.COMPLETED))).size)
+        assertEquals("empty sections dropped", 1, S.sections(listOf(item("a", 1, DownloadStatus.COMPLETED))).size)
     }
 
     @Test
     fun `bulk action and removal focus`() {
-        val P = com.nuvio.tv.core.downloads.api.DownloadsScreenPolicy
-        assertEquals("pause all", DownloadAction.PAUSE, P.bulkAction(listOf(item("a", 1, DownloadStatus.QUEUED), item("b", 1, DownloadStatus.PAUSED))))
-        assertEquals("resume all", DownloadAction.RESUME, P.bulkAction(listOf(item("b", 1, DownloadStatus.PAUSED))))
-        assertEquals("none", null, P.bulkAction(listOf(item("b", 1, DownloadStatus.COMPLETED))))
-        assertEquals("next", "c", P.afterRemoval(listOf("a", "b", "c"), "b", listOf("a", "c")))
-        assertEquals("last goes up", "b", P.afterRemoval(listOf("a", "b", "c"), "c", listOf("a", "b")))
-        assertEquals("nothing left", null, P.afterRemoval(listOf("a"), "a", emptyList()))
+        assertEquals("pause all", DownloadAction.PAUSE, S.bulkAction(listOf(item("a", 1, DownloadStatus.QUEUED), item("b", 1, DownloadStatus.PAUSED))))
+        assertEquals("resume all", DownloadAction.RESUME, S.bulkAction(listOf(item("b", 1, DownloadStatus.PAUSED))))
+        assertEquals("none", null, S.bulkAction(listOf(item("b", 1, DownloadStatus.COMPLETED))))
+        assertEquals("next", "c", S.afterRemoval(listOf("a", "b", "c"), "b", listOf("a", "c")))
+        assertEquals("last goes up", "b", S.afterRemoval(listOf("a", "b", "c"), "c", listOf("a", "b")))
+        assertEquals("nothing left", null, S.afterRemoval(listOf("a"), "a", emptyList()))
     }
 
     @Test
     fun `sizes and episode line`() {
-        val F = com.nuvio.tv.core.downloads.api.DownloadFormat
-        assertEquals("gb", "1.5 GB", F.size(1_610_612_736L))
-        assertEquals("mb", "700 MB", F.size(734_003_200L))
-        assertEquals("episode", "S01E01 Pilot", F.episodeLine(item("a", 1, DownloadStatus.QUEUED)))
+        assertEquals("gb", "1.5 GB", Fmt.size(1_610_612_736L))
+        assertEquals("mb", "700 MB", Fmt.size(734_003_200L))
+        assertEquals("episode", "S01E01 Pilot", Fmt.episodeLine(item("a", 1, DownloadStatus.QUEUED)))
     }
 }
