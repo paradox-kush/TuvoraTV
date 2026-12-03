@@ -98,6 +98,7 @@ class TelemetryService @Inject constructor(
     /** Call once, early in Application.onCreate, before any other component records. */
     fun start(appVersion: String) {
         this.appVersion = appVersion
+        // Legitimate fallback (telemetry): an unreadable ring file just means no previous-run trail to attach.
         previousRun = runCatching { DiagTrailPolicy.fromJson(ringFile.takeIf { it.exists() }?.readText().orEmpty()) }
             .getOrDefault(emptyList())
         TelemetryHolder.recorder = recorder

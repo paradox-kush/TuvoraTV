@@ -24,18 +24,13 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -45,9 +40,6 @@ import androidx.compose.ui.window.DialogWindowProvider
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
-import androidx.tv.material3.Icon
-import androidx.tv.material3.IconButton
-import androidx.tv.material3.IconButtonDefaults
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
@@ -104,7 +96,7 @@ internal fun VideoZoomDialog(
                     value = VideoZoomPolicy.scaleLabel(zoom),
                     onDecrease = { onAdjust(VideoZoomAxis.Both, -1) },
                     onIncrease = { onAdjust(VideoZoomAxis.Both, +1) },
-                    decreaseModifier = Modifier.focusRequester(firstFocus),
+                    decreaseFocus = firstFocus,
                 )
                 ZoomRow(
                     label = stringResource(R.string.player_zoom_width),
@@ -164,7 +156,7 @@ private fun ZoomRow(
     value: String,
     onDecrease: () -> Unit,
     onIncrease: () -> Unit,
-    decreaseModifier: Modifier = Modifier,
+    decreaseFocus: FocusRequester? = null,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -177,7 +169,13 @@ private fun ZoomRow(
             color = NuvioTheme.colors.TextPrimary,
             modifier = Modifier.weight(1f),
         )
-        ZoomStepButton(icon = Icons.Default.Remove, onClick = onDecrease, modifier = decreaseModifier)
+        // Upstream's player icon button (ControlButton, same package): its round focus fill is the TV focus cue.
+        ControlButton(
+            icon = Icons.Default.Remove,
+            contentDescription = "$label, ${stringResource(R.string.cd_decrease)}",
+            onClick = onDecrease,
+            focusRequester = decreaseFocus,
+        )
         Box(
             modifier = Modifier
                 .widthIn(min = 96.dp)
@@ -188,35 +186,11 @@ private fun ZoomRow(
         ) {
             Text(text = value, style = MaterialTheme.typography.bodyMedium, color = Color.White, maxLines = 1)
         }
-        ZoomStepButton(icon = Icons.Default.Add, onClick = onIncrease)
-    }
-}
-
-/** D-pad focus must be unmistakable on TV: brighter fill AND a focus-ring border. */
-@Composable
-private fun ZoomStepButton(icon: ImageVector, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    var focused by remember { mutableStateOf(false) }
-    IconButton(
-        onClick = onClick,
-        modifier = modifier
-            .size(NuvioTheme.spacing.xxl)
-            .onFocusChanged { focused = it.isFocused }
-            .then(
-                if (focused) {
-                    Modifier.border(2.dp, NuvioTheme.colors.FocusRing, RoundedCornerShape(10.dp))
-                } else {
-                    Modifier
-                },
-            ),
-        colors = IconButtonDefaults.colors(
-            containerColor = Color.White.copy(alpha = 0.16f),
-            focusedContainerColor = NuvioTheme.colors.FocusBackground,
-            contentColor = Color.White,
-            focusedContentColor = Color.White,
-        ),
-        shape = IconButtonDefaults.shape(shape = RoundedCornerShape(10.dp)),
-    ) {
-        Icon(icon, contentDescription = null, modifier = Modifier.size(NuvioTheme.spacing.lg))
+        ControlButton(
+            icon = Icons.Default.Add,
+            contentDescription = "$label, ${stringResource(R.string.cd_increase)}",
+            onClick = onIncrease,
+        )
     }
 }
 

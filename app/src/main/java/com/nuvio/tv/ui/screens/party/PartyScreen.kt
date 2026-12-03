@@ -36,7 +36,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.graphicsLayer
@@ -89,7 +88,10 @@ fun PartyScreen(
     viewModel: PartyViewModel = hiltViewModel(),
 ) {
     val repository = viewModel.party
-    val context = LocalContext.current
+    // Shown when this device has no connection to the party's media server (see openPartyMedia).
+    var serverNotice by remember { mutableStateOf(false) }
+    // Bumped when that notice is dismissed, so the Watch row takes focus back.
+    var watchRefocus by remember { mutableStateOf(0) }
     val state by repository.state.collectAsStateWithLifecycle()
     val party = state.party
     var joined by remember { mutableStateOf<ActiveParty?>(null) }
@@ -111,7 +113,7 @@ fun PartyScreen(
     LaunchedEffect(joined) {
         val current = joined ?: return@LaunchedEffect
         delay(1600)
-        openPartyMedia(context, repository, current.media, onWatch)
+        openPartyMedia(repository, current.media, onWatch, onNotConnected = { serverNotice = true })
         joined = null
     }
 
@@ -160,9 +162,22 @@ fun PartyScreen(
                         },
                     )
                     PartyScreenMode.Joined -> shown?.let { JoinedContent(it) }
-                    PartyScreenMode.Party -> party?.let { PartyContent(repository, it, onWatch) }
+                    PartyScreenMode.Party -> party?.let {
+                        PartyContent(repository, it, onWatch, { serverNotice = true }, watchRefocus)
+                    }
                 }
             }
+        }
+        if (serverNotice) {
+            PartyServerNotice(
+                onDismiss = {
+                    serverNotice = false
+                    watchRefocus++
+                },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(NuvioTheme.spacing.xl),
+            )
         }
     }
 }
@@ -485,11 +500,13 @@ private fun PartyContent(
     repository: PartyRepository,
     party: ActiveParty,
     onWatch: (PartyMedia) -> Unit,
+    onServerNotConnected: () -> Unit,
+    watchRefocus: Int,
 ) {
-    val context = LocalContext.current
     val listState = rememberLazyListState()
     val watchFocusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) { watchFocusRequester.requestFocusAfterFrames() }
+    LaunchedEffect(watchRefocus) { if (watchRefocus > 0) watchFocusRequester.requestFocusAfterFrames() }
 
     Row(
         modifier = Modifier.fillMaxSize(),
@@ -524,7 +541,7 @@ private fun PartyContent(
                         SettingsActionRow(
                             title = stringResource(R.string.party_watch_with_party),
                             subtitle = null,
-                            onClick = { openPartyMedia(context, repository, party.media, onWatch) },
+                            onClick = { openPartyMedia(repository, party.media, onWatch, onServerNotConnected) },
                             leadingIcon = Icons.Rounded.PlayArrow,
                             modifier = Modifier.focusRequester(watchFocusRequester),
                         )

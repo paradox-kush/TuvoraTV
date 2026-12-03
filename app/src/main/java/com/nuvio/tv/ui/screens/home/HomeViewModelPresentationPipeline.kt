@@ -248,6 +248,8 @@ internal fun HomeViewModel.observeLayoutPreferencesPipeline() {
                             storedSections, prefs.heroSectionEnabled, _uiState.value.continueWatchingEnabled
                         )
                     ) {
+                        // Legitimate fallback: a first-frame seed from local storage only; the live recents flow
+                        // (HomeViewModelHomeSections) fills the rail afterwards, and an empty rail is hidden, not "empty".
                         runCatching { liveRecentsSource.snapshot() }.getOrDefault(emptyList())
                     } else {
                         emptyList()

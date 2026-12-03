@@ -234,6 +234,8 @@ class StreamRepositoryImpl @Inject constructor(
             .filter { it.availableOnDevice && it.name == addonName }
         if (candidates.isEmpty()) return null
         for (account in candidates) {
+            // Legitimate fallback: one candidate account failing (logged) moves on to the next; if none yields a
+            // fresh URL this returns null and the caller's recovery reports the failure — nothing is drawn as empty.
             val streams = runCatching { xtreamStreamSource.streamsFor(account, type, videoId, season, episode) }
                 .onFailure { Log.w(TAG, "matched-iptv refresh: matcher threw for ${account.name}: ${it.message}") }
                 .getOrDefault(emptyList())

@@ -124,5 +124,6 @@ object DiagTrailPolicy {
                 add(DiagEntry(o.getLong("t"), area, o.getString("c"), sanitize(fields)))
             }
         }
+    // Legitimate fallback (telemetry): a corrupt or truncated ring file means "no previous trail", never a UI state.
     }.getOrDefault(emptyList())
 }
