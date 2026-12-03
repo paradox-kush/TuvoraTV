@@ -221,6 +221,7 @@ internal class MultiviewController(
                 keys = listOf(null, null)
             }
         }
+        // Legit fallback (DS lane T1 triage): device facts / learned ceilings only tune the tile budget; defaults are safe.
         facts = runCatching { decoderFacts.facts() }.getOrDefault(DecoderFacts())
             .let { base -> base.copy(observedComfortable = runCatching { ceilings.load() }.getOrDefault(emptyMap())) }
         val created = MultiviewSessionCore(
@@ -523,6 +524,7 @@ internal class MultiviewController(
                 if (names[key] != it) { names[key] = it; if (!released) publish() }
             }
             val now = nowMs()
+            // Legit fallback (DS lane T1 triage): local programme read for a tile's second line; the tile still plays.
             val found = runCatching { programmeLookup(key, now, now + PROGRAMME_WINDOW_MS) }.getOrDefault(emptyList())
             if (programmes[key] != found) { programmes[key] = found; if (!released) publish() }
         }

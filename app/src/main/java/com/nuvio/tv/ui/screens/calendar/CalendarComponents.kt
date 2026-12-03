@@ -12,13 +12,20 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.tv.material3.Surface
+import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Alignment
 import androidx.tv.material3.Border
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
-import androidx.tv.material3.IconButton
-import androidx.tv.material3.IconButtonDefaults
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.ui.theme.NuvioTheme
@@ -66,7 +73,10 @@ internal fun CalendarChip(
     }
 }
 
-/** A round icon action (bell, hide, settings, month arrows). */
+/**
+ * A round icon action (bell, hide, settings, month arrows). Built like upstream's detail-screen action button
+ * (`RatingActionButton`): a focusable tv `Surface` with the theme focus ring and 1.1 focus scale, not a raw IconButton.
+ */
 @Composable
 internal fun CalendarIconAction(
     icon: ImageVector,
@@ -75,19 +85,28 @@ internal fun CalendarIconAction(
     modifier: Modifier = Modifier,
     selected: Boolean = false
 ) {
-    IconButton(
+    Surface(
         onClick = onClick,
-        modifier = modifier.size(44.dp),
-        colors = IconButtonDefaults.colors(
+        modifier = modifier
+            .size(NuvioTheme.spacing.xxxl)
+            .semantics {
+                role = Role.Button
+                this.contentDescription = contentDescription
+            },
+        shape = ClickableSurfaceDefaults.shape(shape = CircleShape),
+        colors = ClickableSurfaceDefaults.colors(
             containerColor = if (selected) NuvioTheme.colors.Secondary.copy(alpha = 0.25f) else NuvioTheme.colors.BackgroundCard,
-            contentColor = NuvioTheme.colors.TextPrimary,
             focusedContainerColor = NuvioTheme.colors.Secondary,
+            contentColor = NuvioTheme.colors.TextPrimary,
             focusedContentColor = NuvioTheme.colors.OnSecondary
         ),
-        border = IconButtonDefaults.border(
-            focusedBorder = Border(border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs), shape = RoundedCornerShape(50))
-        )
+        border = ClickableSurfaceDefaults.border(
+            focusedBorder = Border(border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs), shape = CircleShape)
+        ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.1f)
     ) {
-        Box { Icon(imageVector = icon, contentDescription = contentDescription, modifier = Modifier.size(22.dp)) }
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(NuvioTheme.spacing.xl))
+        }
     }
 }

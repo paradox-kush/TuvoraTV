@@ -138,6 +138,8 @@ fun GameDetailScreen(
     val surfaceOwner = remember(context) { android.widget.FrameLayout(context) }
     // S4: "Watch highlights". A media file plays in the app's player (the preview decoder released first: never two at
     // once); a YouTube link goes to the YouTube app when the TV has one; anything else says plainly why it can't play.
+    // Why highlights can't play here, drawn in-app: it stays until dismissed (DR-12), never a fading system toast.
+    var highlightsNotice by remember { mutableStateOf<String?>(null) }
     val openHighlights: (TvHighlights, String) -> Unit = { h, gameTitle ->
         when (h.kind) {
             HighlightsLinkPolicy.Kind.PLAYABLE -> scope.launch {
@@ -149,9 +151,9 @@ fun GameDetailScreen(
                     context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(h.url))
                         .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
                 }.isSuccess
-                if (!opened) android.widget.Toast.makeText(context, h.notice, android.widget.Toast.LENGTH_LONG).show()
+                if (!opened) highlightsNotice = h.notice
             }
-            else -> android.widget.Toast.makeText(context, h.notice, android.widget.Toast.LENGTH_LONG).show()
+            else -> { highlightsNotice = h.notice }
         }
     }
     val density = androidx.compose.ui.platform.LocalDensity.current
@@ -290,7 +292,7 @@ fun GameDetailScreen(
                     else -> null
                 }
                 val from = focusedKey
-                if (scoreChipFocused || alertsChipFocused || e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown || dir == null || from == null || chipSections.isEmpty()) false
+                if (highlightsNotice != null || scoreChipFocused || alertsChipFocused || e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown || dir == null || from == null || chipSections.isEmpty()) false
                 else {
                     val to = GameDetailFocus.move(from, dir, controls, shownSection?.let { FocusKey.of(it) })
                     if (to != null) { runCatching { requesters.getValue(to).requestFocus() }; true } else false
@@ -402,6 +404,17 @@ fun GameDetailScreen(
                     }
                 }
             }
+        }
+        highlightsNotice?.let { notice ->
+            com.nuvio.tv.ui.components.NuvioUndoToast(
+                message = notice,
+                actionLabel = androidx.compose.ui.res.stringResource(com.nuvio.tv.R.string.action_close),
+                // Close (OK) and Back both end it, and focus goes back to the button that raised it.
+                onAction = { highlightsNotice = null; runCatching { requesters.getValue(FocusKey.HIGHLIGHTS).requestFocus() } },
+                onDismiss = { highlightsNotice = null; runCatching { requesters.getValue(FocusKey.HIGHLIGHTS).requestFocus() } },
+                durationMillis = Long.MAX_VALUE,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(NuvioTheme.spacing.xl),
+            )
         }
     }
 }

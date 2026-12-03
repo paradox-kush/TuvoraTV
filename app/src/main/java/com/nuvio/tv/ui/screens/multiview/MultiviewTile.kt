@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.multiview
 
+import com.nuvio.tv.ui.components.LoadingIndicator
 import android.widget.FrameLayout
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -19,7 +20,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -190,7 +190,7 @@ private fun BoxScope.LoadingTileBody(tile: MultiviewTileUi, small: Boolean) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xs),
     ) {
-        CircularProgressIndicator(color = Color.White, modifier = Modifier.size(if (small) 20.dp else 28.dp), strokeWidth = 3.dp)
+        LoadingIndicator(modifier = Modifier.size(if (small) 20.dp else 28.dp))
         Text(
             text = tile.name ?: stringResource(R.string.multiview_tile_unnamed, tile.slot + 1),
             fontSize = if (small) 14.sp else 18.sp,
@@ -301,7 +301,7 @@ private fun ReconnectingPill(modifier: Modifier) {
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        CircularProgressIndicator(color = Color.White, modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+        LoadingIndicator(modifier = Modifier.size(14.dp))
         Text(
             text = stringResource(R.string.multiview_tile_reconnecting),
             fontSize = 12.sp,

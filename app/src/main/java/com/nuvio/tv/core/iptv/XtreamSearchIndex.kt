@@ -71,6 +71,7 @@ class XtreamSearchIndex @Inject constructor(
                 XtreamAccount.TYPE_LIVE -> client.liveCategories(acc)
                 XtreamAccount.TYPE_MOVIES -> client.vodCategories(acc)
                 else -> client.seriesCategories(acc)
+            // Legit fallback: names only drive hidden-group filtering; an empty result is not cached, so it is re-asked.
             }.getOrDefault(emptyList())
                 .map { IptvHiddenItemsPolicy.NamedCategory(it.id, it.name) }
                 .also { if (it.isNotEmpty()) categoryNameCache[key] = it }
@@ -114,9 +115,14 @@ class XtreamSearchIndex @Inject constructor(
                 // Disabled content types and explicit-empty selections are skipped entirely
                 // (not fetched, not indexed).
                 if (acc.searchIncludesType(XtreamAccount.TYPE_LIVE) && !liveCache.containsKey(acc.id)) {
-                    val live = clientFactory.clientFor(acc).liveChannels(acc).getOrDefault(emptyList())
-                    liveCache[acc.id] = live
-                    Log.d(TAG, "indexed live=${live.size} for ${acc.name}")
+                    // Only a lineup that loaded is cached. A failed fetch used to be cached as an empty lineup, so the
+                    // playlist's channels never showed in search again this session; now the next search asks again.
+                    clientFactory.clientFor(acc).liveChannels(acc)
+                        .onSuccess { live ->
+                            liveCache[acc.id] = live
+                            Log.d(TAG, "indexed live=${live.size} for ${acc.name}")
+                        }
+                        .onFailure { e -> Log.w(TAG, "live lineup for ${acc.name} failed; not cached", e) }
                 }
                 // a cold index build (huge catalogs) shouldn't stall a keystroke forever;
                 // a built index responds instantly, a building one fills in on a later search.
@@ -146,6 +152,7 @@ class XtreamSearchIndex @Inject constructor(
         if (includeLive) ensureLoaded()
         val accounts = store.accounts.first().filter { it.availableOnDevice && (onlyAccountId == null || it.id == onlyAccountId) }
         // F01: what the viewer hid (a channel, or a whole group, on any device or the website) stays out.
+        // Legit fallback: the overlay only hides things; without it search shows the unfiltered results.
         val overlay = runCatching { overlayRepository.freshSnapshot() }.getOrDefault(OverlaySnapshot())
         val channels = ArrayList<Hit>()
         val movies = ArrayList<Hit>()

@@ -475,6 +475,7 @@ class XtreamHubViewModel @Inject constructor(
             // API below (the warm-up is building it for next time).
             if (acc.isXtream()) {
                 viewModelScope.launch { resolver.ensureIndexed(acc, section.matchKind) }
+                // Legit fallback (DS lane T1 triage): local catalog read; empty falls through to the bounded provider fetch below (Failed + Retry).
                 val stored = runCatching {
                     matchIndex.categoriesFor(acc.id, section.matchKind).map { (id, name) -> XtreamCategory(id, name) }
                 }.getOrDefault(emptyList())

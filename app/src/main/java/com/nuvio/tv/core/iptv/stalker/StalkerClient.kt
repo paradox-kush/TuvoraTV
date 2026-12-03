@@ -405,6 +405,7 @@ class StalkerClient @Inject constructor(
      * bridge asks the portal directly. Never throws.
      */
     suspend fun searchMovies(acc: XtreamAccount, query: String): List<XtreamMovie> =
+        // Legit fallback (DS lane T1 triage): cross-playlist search and stream matching, where one dead portal must not blank the others; scoped search uses searchMoviesOrThrow (Retry).
         runCatching { searchMoviesOrThrow(acc, query) }.getOrDefault(emptyList())
 
     /** F48: the same search, but a failed request throws — the IPTV hub's search ends Failed + Retry instead of "no matches". */
@@ -947,6 +948,7 @@ class StalkerClient @Inject constructor(
                     ?: SEASON_NAME.find(r.str("name").orEmpty())?.groupValues?.get(1)?.toIntOrNull()
                     ?: return@mapNotNull null
                 val eps = r.get("series")?.let { el ->
+                    // Legit fallback (DS lane T1 triage): parse of one season row's optional episode list.
                     runCatching { el.asJsonArray.mapNotNull { it.asString.trim().toIntOrNull() } }
                         .getOrDefault(emptyList())
                 }.orEmpty().sorted()
@@ -979,6 +981,7 @@ class StalkerClient @Inject constructor(
 
     /** Portal-side series search — same rationale as [searchMovies]. */
     suspend fun searchSeries(acc: XtreamAccount, query: String): List<XtreamSeriesItem> =
+        // Legit fallback (DS lane T1 triage): as searchMovies; scoped search uses searchSeriesOrThrow (Retry).
         runCatching { searchSeriesOrThrow(acc, query) }.getOrDefault(emptyList())
 
     /** F48: the same search, but a failed request throws — the IPTV hub's search ends Failed + Retry instead of "no matches". */
