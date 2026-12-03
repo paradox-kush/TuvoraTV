@@ -103,7 +103,7 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory, Configurat
     @Inject lateinit var xtreamAccountStore: dagger.Lazy<com.nuvio.tv.data.local.XtreamAccountStore>
     @Inject lateinit var deviceClaimCoordinator: dagger.Lazy<com.nuvio.tv.core.iptv.DeviceClaimCoordinator>
     @Inject lateinit var recordingsPort: com.nuvio.tv.core.recordings.api.RecordingsPort
-    @Inject lateinit var downloadsPort: com.nuvio.tv.core.downloads.api.DownloadsPort
+    @Inject lateinit var downloadsPort: dagger.Lazy<com.nuvio.tv.core.downloads.api.DownloadsPort>
     @Inject lateinit var calendarComingUpContributor: dagger.Lazy<com.nuvio.tv.core.calendar.CalendarComingUpContributor>
 
     @Inject lateinit var plexArtworkSigner: dagger.Lazy<PlexArtworkSigner>
@@ -200,9 +200,7 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory, Configurat
         // Ledger recovery + handing overdue schedules to the service wait for the first visible Activity.
         com.nuvio.tv.core.recordings.api.RecordingsAccess.register(recordingsPort)
         com.nuvio.tv.core.recordings.api.RecordingsAndroid.installAppStartHook(this, recordingsPort)
-        // Downloads: the job / worker are not injected either; interrupted downloads resume once the app is visible.
-        com.nuvio.tv.core.downloads.api.DownloadsAccess.register(downloadsPort)
-        com.nuvio.tv.core.downloads.api.DownloadsAndroid.installAppStartHook(this, downloadsPort)
+        // Downloads: published off Main (StartupTask.DOWNLOADS_PORT) and resumed on a UI start (DOWNLOADS_RESUME).
         // Own sources register into the plural source ports (id predicates, search) before anything asks.
         // The search provider is built on its first use, not here (its graph is the IPTV index + overlay).
         com.nuvio.tv.core.iptv.IptvSourceRegistrations.register(
@@ -435,6 +433,9 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory, Configurat
             // Keep the IPTV auto-refresh worker scheduled to the shortest enabled playlist interval.
             com.nuvio.tv.core.startup.StartupTask.IPTV_REFRESH_SCHEDULER -> iptvRefreshScheduler.get().start()
             com.nuvio.tv.core.startup.StartupTask.SIMKL_ANIME_ID_PREFERENCE -> simklAnimeIdPreferenceHolder.get()
+            // The job / worker are not injected; a headless one that runs first builds the port through Hilt itself.
+            com.nuvio.tv.core.startup.StartupTask.DOWNLOADS_PORT ->
+                com.nuvio.tv.core.downloads.api.DownloadsAccess.register(downloadsPort.get())
             // Built here, not in Application injection: its init starts the sign-in sync pull.
             com.nuvio.tv.core.startup.StartupTask.STARTUP_SYNC -> startupSyncService.get()
             com.nuvio.tv.core.startup.StartupTask.REALTIME_SYNC ->
@@ -456,6 +457,10 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory, Configurat
             com.nuvio.tv.core.startup.StartupTask.XTREAM_MATCH_WARMUP -> xtreamTmdbResolver.get().warmUpAll()
             com.nuvio.tv.core.startup.StartupTask.SERVER_USER_STATE -> serverUserStateProjection.get().start()
             // Calendar's optional Home "Coming up" row (off by default); registered before Home first collects changes.
+            // Interrupted downloads resume when the first Activity starts: only a visible app may start a
+            // user-initiated job or a foreground worker.
+            com.nuvio.tv.core.startup.StartupTask.DOWNLOADS_RESUME ->
+                com.nuvio.tv.core.downloads.api.DownloadsAndroid.installAppStartHook(this) { downloadsPort.get() }
             com.nuvio.tv.core.startup.StartupTask.CALENDAR_HOME_ROW ->
                 com.nuvio.tv.core.contracts.HomeSectionContributorRegistry.register(calendarComingUpContributor.get())
         }

@@ -19,7 +19,7 @@ object FirstLeavePolicy {
         "home", "detail", "stream", "player", "clean_live", "search", "discover", "library", "calendar", "settings", "trakt",
         "watch_party", "tmdb_settings", "theme_settings", "playback_settings", "about", "supporters_contributors",
         "licenses_attributions", "addon_manager", "xtream_hub", "iptv_settings", "iptv_pairing", "iptv_setup_code",
-        "sports_hub", "game_detail", "recordings", "multiview", "catalog_order", "plugins", "experience_mode_selection",
+        "sports_hub", "game_detail", "recordings", "downloads", "multiview", "catalog_order", "plugins", "experience_mode_selection",
         "layout_selection", "layout_settings", "account", "manage_profiles", "auth_sign_in", "auth_qr_sign_in",
         "sync_code_generate", "sync_code_claim", "catalog_see_all", "collections", "collection_editor", "folder_detail",
         "profile_selection", "cast_detail", "tmdb_entity_browse", "sports_alerts_settings",

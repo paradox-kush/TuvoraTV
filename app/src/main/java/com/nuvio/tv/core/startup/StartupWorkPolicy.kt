@@ -32,6 +32,8 @@ enum class StartupTask(val phase: StartupPhase) {
     IPTV_REFRESH_SCHEDULER(StartupPhase.BACKGROUND),
     /** Mirrors the Simkl anime-id preference into a static that Simkl code reads in any process. */
     SIMKL_ANIME_ID_PREFERENCE(StartupPhase.BACKGROUND),
+    /** Offline downloads port published for the (not injected) job / worker and the drawer count. */
+    DOWNLOADS_PORT(StartupPhase.BACKGROUND),
 
     /** Startup sync pull on sign-in (network + egress): only worth it when someone is looking. */
     STARTUP_SYNC(StartupPhase.FIRST_UI),
@@ -51,6 +53,8 @@ enum class StartupTask(val phase: StartupPhase) {
     SERVER_USER_STATE(StartupPhase.FIRST_UI),
     /** Calendar's optional Home row: registered before Home first collects. */
     CALENDAR_HOME_ROW(StartupPhase.FIRST_UI),
+    /** Interrupted downloads resume on the first started Activity (a visible app may start the transfer job). */
+    DOWNLOADS_RESUME(StartupPhase.FIRST_UI),
 }
 
 /**

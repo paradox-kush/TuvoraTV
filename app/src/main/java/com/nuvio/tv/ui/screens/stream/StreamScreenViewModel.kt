@@ -1461,7 +1461,7 @@ class StreamScreenViewModel @Inject constructor(
                 // A media server link is minted per playback session; not offered for download yet.
                 isYouTubeOnly = stream.youTubeIdToResolve() != null || stream.serverTarget != null,
                 isDeferred = deferred,
-                singleUseProvider = account?.sourceType == com.nuvio.tv.core.iptv.XtreamAccount.SOURCE_STALKER,
+                singleUseProvider = com.nuvio.tv.core.downloads.api.DownloadSourcePolicy.isSingleUseSourceType(account?.sourceType),
                 debridResolved = debridResolved,
             )
         )

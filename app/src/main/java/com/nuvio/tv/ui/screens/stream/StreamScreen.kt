@@ -9,7 +9,7 @@ import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import android.widget.Toast
-import com.nuvio.tv.ui.screens.iptv.requestFocusOrFalse
+import com.nuvio.tv.ui.util.requestFocusLanded
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -1804,8 +1804,8 @@ private fun StreamActionsDialog(
 ) {
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) {
-        com.nuvio.tv.ui.screens.iptv.GuideFocusRequestLoop.requestUntilLanded(minimumAsks = 2) {
-            first.requestFocusOrFalse()
+        com.nuvio.tv.ui.util.FocusRequestLoop.requestUntilLanded(minimumAsks = 2) {
+            first.requestFocusLanded()
         }
     }
     com.nuvio.tv.ui.components.NuvioDialog(
