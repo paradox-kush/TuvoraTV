@@ -171,6 +171,7 @@
 
     <string name="catalog_from_addon">from %1$s</string>
     <string name="action_see_all">See All</string>
+    <string name="collection_detail_not_found">This collection is no longer available</string>
     <string name="action_load_more">Load More</string>
 
     <string name="hero_creator">Creator: %1$s</string>

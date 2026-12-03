@@ -11,6 +11,13 @@ import com.nuvio.tv.ui.util.contentTextDirection
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.tv.material3.Icon
+import androidx.compose.ui.res.stringResource
+import com.nuvio.tv.R
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -79,6 +86,7 @@ import com.nuvio.tv.domain.model.PosterShape
 fun CollectionRowSection(
     collection: Collection,
     onFolderClick: (String, String) -> Unit,
+    onSeeAll: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState(),
     posterCardStyle: PosterCardStyle = PosterCardDefaults.Style,
@@ -91,6 +99,10 @@ fun CollectionRowSection(
     val currentOnFolderClick by rememberUpdatedState(onFolderClick)
     val currentOnItemFocused by rememberUpdatedState(onItemFocused)
     val currentOnFolderFocused by rememberUpdatedState(onFolderFocused)
+    val currentOnSeeAll by rememberUpdatedState(onSeeAll)
+    val showSeeAll = onSeeAll != null && CollectionRowPolicy.showSeeAll(collection)
+    val seeAllIndex = collection.folders.size
+    val seeAllKey = "collection_${collection.id}_see_all"
     val itemFocusRequesters = remember { mutableMapOf<String, FocusRequester>() }
     var lastRequestedFocusKey by remember { mutableStateOf<String?>(null) }
     var lastFocusedItemIndex by remember { mutableIntStateOf(-1) }
@@ -100,10 +112,11 @@ fun CollectionRowSection(
     }
 
     // Clean up stale focus requesters when folders change
-    LaunchedEffect(collection.folders) {
+    LaunchedEffect(collection.folders, showSeeAll) {
         val validKeys = collection.folders.mapIndexedTo(mutableSetOf()) { index, folder ->
             folderFocusKey(index, folder)
         }
+        if (showSeeAll) validKeys += seeAllKey
         itemFocusRequesters.keys.retainAll(validKeys)
         if (lastRequestedFocusKey !in validKeys) {
             lastRequestedFocusKey = null
@@ -111,10 +124,14 @@ fun CollectionRowSection(
     }
 
     // Request focus on the target item when focusedItemIndex is set
-    LaunchedEffect(focusedItemIndex, collection.folders) {
-        if (focusedItemIndex >= 0 && focusedItemIndex < collection.folders.size) {
-            val targetFolder = collection.folders[focusedItemIndex]
-            val targetKey = folderFocusKey(focusedItemIndex, targetFolder)
+    LaunchedEffect(focusedItemIndex, collection.folders, showSeeAll) {
+        val seeAllTarget = showSeeAll && focusedItemIndex == seeAllIndex
+        if (focusedItemIndex >= 0 && (focusedItemIndex < collection.folders.size || seeAllTarget)) {
+            val targetKey = if (seeAllTarget) {
+                seeAllKey
+            } else {
+                folderFocusKey(focusedItemIndex, collection.folders[focusedItemIndex])
+            }
             if (lastRequestedFocusKey == targetKey) return@LaunchedEffect
             val requester = itemFocusRequesters.getOrPut(targetKey) { FocusRequester() }
             repeat(2) { withFrameNanos { } }
@@ -189,8 +206,12 @@ fun CollectionRowSection(
                         val restoreIdx = lastFocusedItemIndex.takeIf { it in visibleIndices }
                             ?: visibleIndices.firstOrNull()
                         restoreIdx?.let { index ->
-                            collection.folders.getOrNull(index)?.let { folder ->
-                                itemFocusRequesters[folderFocusKey(index, folder)]
+                            if (showSeeAll && index == seeAllIndex) {
+                                itemFocusRequesters[seeAllKey]
+                            } else {
+                                collection.folders.getOrNull(index)?.let { folder ->
+                                    itemFocusRequesters[folderFocusKey(index, folder)]
+                                }
                             }
                         }
                             ?: FocusRequester.Default
@@ -235,14 +256,91 @@ fun CollectionRowSection(
                         ) { FocusRequester() }
                     )
                 }
+                if (showSeeAll) {
+                    item(key = seeAllKey, contentType = "collection_see_all") {
+                        CollectionSeeAllTile(
+                            posterCardStyle = posterCardStyle,
+                            onClick = { currentOnSeeAll?.invoke() },
+                            onFocused = {
+                                if (lastFocusedItemIndex != seeAllIndex) {
+                                    lastFocusedItemIndex = seeAllIndex
+                                    currentOnItemFocused(seeAllIndex)
+                                }
+                            },
+                            focusRequester = itemFocusRequesters.getOrPut(seeAllKey) { FocusRequester() }
+                        )
+                    }
+                }
             }
         } // CompositionLocalProvider
     }
 }
 
+/** Mirrors the "See All" tile at the end of a catalog row (CatalogRowSection). */
+@Composable
+private fun CollectionSeeAllTile(
+    posterCardStyle: PosterCardStyle,
+    onClick: () -> Unit,
+    onFocused: () -> Unit,
+    focusRequester: FocusRequester
+) {
+    val shape = RoundedCornerShape(posterCardStyle.cornerRadius)
+    val cardDepthStyle = LocalCardDepthStyle.current
+    Card(
+        onClick = onClick,
+        modifier = Modifier
+            .width(posterCardStyle.width)
+            .height(posterCardStyle.width)
+            .focusRequester(focusRequester)
+            .onFocusChanged { if (it.isFocused) onFocused() },
+        shape = CardDefaults.shape(shape = shape),
+        colors = CardDefaults.colors(
+            containerColor = NuvioTheme.colors.BackgroundCard,
+            focusedContainerColor = NuvioTheme.colors.BackgroundCard
+        ),
+        border = CardDefaults.border(
+            focusedBorder = Border(
+                border = NuvioTheme.focusRing.border(posterCardStyle.focusedBorderWidth),
+                shape = shape
+            )
+        ),
+        scale = CardDefaults.scale(focusedScale = posterCardStyle.focusedScale)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(shape)
+                .nuvioCardDepth(
+                    shape = shape,
+                    surface = CardDepthSurface.POSTERS,
+                    style = cardDepthStyle
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                    contentDescription = null,
+                    modifier = Modifier.size(NuvioTheme.spacing.xxl),
+                    tint = NuvioTheme.colors.TextSecondary
+                )
+                Spacer(modifier = Modifier.height(NuvioTheme.spacing.sm))
+                Text(
+                    text = stringResource(R.string.action_see_all),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = NuvioTheme.colors.TextSecondary
+                )
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun FolderCard(
+internal fun FolderCard(
     folder: CollectionFolder,
     collection: Collection,
     posterCardStyle: PosterCardStyle,
