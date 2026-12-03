@@ -548,6 +548,37 @@ class PlaybackStateMachineTest {
     }
 
     @Test
+    fun `a catch-up tuned during a live reconnect supersedes the reconnect work`() {
+        // F-3 (sim pass 2026-12-03): on the phone a replay started while the dead live channel was reconnecting was
+        // torn down by the live channel's backoff ~14 s later. TV fences the loop by generation; pin that here.
+        val playing = playingState(ContentType.LIVE)
+        val liveGeneration = playing.snapshot.generation
+        val reconnecting = PlaybackStateMachine.reduce(
+            playing,
+            PlaybackEvent.PlaybackEnded(liveGeneration, PlaybackEndReason.EOF),
+        ).state
+        assertEquals(PlaybackState.LIVE_RECONNECTING, reconnecting.snapshot.state)
+
+        val catchUp = PlaybackRequest("https://example.invalid/timeshift/9.ts", contentType = ContentType.CATCH_UP)
+        val tuned = PlaybackStateMachine.reduce(
+            reconnecting,
+            PlaybackCommand.Tune(catchUp, SessionProfile.FULLSCREEN),
+        ).state
+        assertTrue("the catch-up must own a new generation", tuned.snapshot.generation > liveGeneration)
+
+        // The live channel's reconnect loop and its late engine events belong to the old generation: inert.
+        val lateAttempt = PlaybackStateMachine.reduce(
+            tuned,
+            PlaybackReducerInput.LiveReconnectAttemptStarted(liveGeneration, attempt = 3, maxAttempts = 5, cause = null),
+        )
+        assertEquals("a stale reconnect attempt must not touch the catch-up", tuned, lateAttempt.state)
+        assertTrue(lateAttempt.actions.isEmpty())
+        val lateEnd = PlaybackStateMachine.reduce(tuned, PlaybackEvent.PlaybackEnded(liveGeneration, PlaybackEndReason.EOF))
+        assertEquals("a stale live EOF must not touch the catch-up", tuned, lateEnd.state)
+        assertTrue(lateEnd.actions.isEmpty())
+    }
+
+    @Test
     fun `empty teardown track list cannot reuse old audio to cancel live reconnect`() {
         var playing = playingState(ContentType.LIVE)
         playing = PlaybackStateMachine.reduce(playing,
