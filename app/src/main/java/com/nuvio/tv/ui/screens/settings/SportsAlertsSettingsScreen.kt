@@ -6,6 +6,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.focus.FocusRequester
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -31,7 +32,12 @@ fun SportsAlertsSettingsScreen(onBackPress: () -> Unit) {
     BackHandler { onBackPress() }
     LaunchedEffect(Unit) {
         delay(160L)
-        runCatching { initialFocusRequester.requestFocus() }
+        // The entry row (SportsAlertsEntryFocusPolicy) may attach a few frames late, or move once the stored settings
+        // arrive: ask once per frame until focus lands, bounded, instead of one ask that can silently miss.
+        for (attempt in 1..30) {
+            if (runCatching { initialFocusRequester.requestFocus() }.getOrDefault(false)) break
+            withFrameNanos { }
+        }
     }
     SettingsStandaloneScaffold(title = "Sports alerts", subtitle = "", classicContainer = false) {
         ui.SettingsContent(initialFocusRequester)

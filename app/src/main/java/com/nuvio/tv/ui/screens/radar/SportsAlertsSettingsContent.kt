@@ -31,6 +31,18 @@ import com.nuvio.tv.ui.screens.settings.SettingsToggleRow
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 internal const val ALERTS_TITLE = "Sports alerts"
+
+/**
+ * Where focus starts on the Sports alerts page. A device pass found focus starting on the "Alerts" toggle, so one stray
+ * OK switched every alert off. The heading cannot take focus (read-only, DR-12), so entry goes to "Teams you follow",
+ * the first row that does not switch anything on or off. A disabled row cannot take focus, so with alerts off the
+ * toggle is the only row there is, and entry stays on it.
+ */
+internal object SportsAlertsEntryFocusPolicy {
+    enum class Row { ALERTS_TOGGLE, TEAMS_LEVEL }
+
+    fun entryRow(alertsEnabled: Boolean): Row = if (alertsEnabled) Row.TEAMS_LEVEL else Row.ALERTS_TOGGLE
+}
 internal const val ALERTS_SUBTITLE = "Kick-offs, goals and full time for the games you follow, while the app is open."
 
 /**
@@ -46,7 +58,9 @@ fun SportsAlertsSettingsContent(
     val ui by viewModel.state.collectAsStateWithLifecycle()
     val s = ui.settings
     val listState = rememberLazyListState()
-    fun first(): Modifier = if (initialFocusRequester != null) Modifier.focusRequester(initialFocusRequester) else Modifier
+    val entryRow = SportsAlertsEntryFocusPolicy.entryRow(s.enabled)
+    fun entry(row: SportsAlertsEntryFocusPolicy.Row): Modifier =
+        if (initialFocusRequester != null && row == entryRow) Modifier.focusRequester(initialFocusRequester) else Modifier
 
     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         SettingsDetailHeader(
@@ -67,7 +81,7 @@ fun SportsAlertsSettingsContent(
                             subtitle = if (s.enabled) "On for the teams and leagues you follow" else "Off: no banners",
                             checked = s.enabled,
                             onToggle = { viewModel.update { it.copy(enabled = !it.enabled) } },
-                            modifier = first(),
+                            modifier = entry(SportsAlertsEntryFocusPolicy.Row.ALERTS_TOGGLE),
                         )
                         SettingsActionRow(
                             title = "Teams you follow",
@@ -76,6 +90,7 @@ fun SportsAlertsSettingsContent(
                             leadingIcon = Icons.Default.NotificationsActive,
                             enabled = s.enabled,
                             onClick = { viewModel.update { it.copy(teamLevel = AlertLevel.next(it.teamLevel)) } },
+                            modifier = entry(SportsAlertsEntryFocusPolicy.Row.TEAMS_LEVEL),
                         )
                         SettingsActionRow(
                             title = "Leagues you follow",
