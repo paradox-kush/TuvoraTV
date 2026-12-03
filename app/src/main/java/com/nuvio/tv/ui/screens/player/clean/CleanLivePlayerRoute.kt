@@ -3,6 +3,7 @@ package com.nuvio.tv.ui.screens.player.clean
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -37,7 +38,10 @@ internal fun CleanLivePlayerRoute(
     onReleasedExit: () -> Unit,
     /** Multiview with the playing channel as tile 0; called once the player has released. Null = no Multiview button. */
     onOpenMultiview: ((contentId: String) -> Unit)? = null,
+    /** S1b: the game page for the game the channel is showing; called once the player has released. Null = no Game button. */
+    onOpenGame: ((gameId: String) -> Unit)? = null,
     viewModel: CleanLivePlayerViewModel = hiltViewModel(),
+    gameViewModel: LiveNowShowingViewModel = hiltViewModel(),
 ) {
     val routeState by viewModel.routeState.collectAsStateWithLifecycle()
     val picture by viewModel.picture.collectAsStateWithLifecycle()
@@ -79,6 +83,18 @@ internal fun CleanLivePlayerRoute(
     }
 
     val ready = routeState as? CleanLivePlayerRouteState.Ready
+    // S1b: which Sports game this channel shows. Asked while the player is RESUMED only (lifecycle-bound), keyed on the
+    // channel (a zap is a new channel); the lookup reads the guide at most once per programme.
+    val gameId by gameViewModel.gameId.collectAsStateWithLifecycle()
+    val playingTitle = ready?.metadata?.title
+    LaunchedEffect(playingTitle, lifecycle) {
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            while (true) {
+                gameViewModel.check(viewModel.currentContentKey, playingTitle)
+                kotlinx.coroutines.delay(LiveNowShowingViewModel.RECHECK_MS)
+            }
+        }
+    }
     val releaseFailed = (routeState as? CleanLivePlayerRouteState.Rejected)?.reason ==
         CleanLivePlayerRejection.RELEASE_FAILED
     val uiState = when {
@@ -117,6 +133,14 @@ internal fun CleanLivePlayerRoute(
             if (!exitGate.isStarted()) viewModel.requestZap(LiveZapDirection.NEXT)
         },
         onExitRequested = { requestReleaseAndExit() },
+        onOpenGame = onOpenGame?.let { open ->
+            gameId?.let { id ->
+                {
+                    // Released first, as for Multiview: the game page's own Play opens the channel again.
+                    if (!exitGate.isStarted()) requestReleaseAndExit { open(id) }
+                }
+            }
+        },
         onMultiview = onOpenMultiview?.let { open ->
             {
                 // The player must be fully released first: Multiview opens its own tiles, and a second live

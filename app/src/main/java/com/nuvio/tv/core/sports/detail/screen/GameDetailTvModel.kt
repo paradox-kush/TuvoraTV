@@ -73,6 +73,22 @@ data class TvWinChance(
     val staleLabel: String?,
 )
 
+/**
+ * The game's highlights (S4), as Mobile's "Watch highlights" row. [kind] decides what the button does: a media file plays in
+ * the app's player; a YouTube link goes to the YouTube app when one is installed; anything else shows [notice] — the TV
+ * never offers a button that silently does nothing.
+ */
+data class TvHighlights(val url: String, val thumbnail: String?, val kind: HighlightsLinkPolicy.Kind) {
+    val notice: String? get() = HighlightsLinkPolicy.tvNotice(kind)
+
+    companion object {
+        fun of(block: GameBlock.Highlights?): TvHighlights? {
+            val url = block?.url?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            return TvHighlights(url, block.thumbnail?.takeIf { it.isNotBlank() }, HighlightsLinkPolicy.kind(url))
+        }
+    }
+}
+
 data class GameDetailTvModel(
     val title: String,
     val subtitle: String?,
@@ -111,6 +127,8 @@ data class GameDetailTvModel(
     val venue: String?,
     val updatedLabel: String?,
     val shownBlocks: Set<BlockType>,
+    /** S4: Mobile's "Watch highlights"; null when the feed has none for this game state. */
+    val highlights: TvHighlights? = null,
 ) {
     companion object {
         /** Spec 02: ONE chip "Leaders | Lineups". A game with both shows Leaders; Lineups appears when there are no leaders (soccer). */
@@ -230,6 +248,7 @@ data class GameDetailTvModel(
                 kickoffLabel = if (d.state == GameState.UPCOMING && d.startsAtMs > 0) kickoff(d.startsAtMs, zone, locale) else null,
                 venue = d.venue ?: (d.header as? GameHeader.Event)?.venue,
                 updatedLabel = updatedLabel(d, nowMs),
+                highlights = TvHighlights.of(d.block(BlockType.HIGHLIGHTS) as? GameBlock.Highlights),
                 shownBlocks = buildSet {
                     if (situation != null) add(BlockType.SITUATION)
                     if (win != null) add(BlockType.WIN_PROBABILITY)

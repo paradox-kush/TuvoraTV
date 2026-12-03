@@ -899,6 +899,14 @@ private fun PlaybackNavHost(
                         navController.popBackStack()
                     }
                 },
+                // S1b: the game this channel is showing. The player is released first (as for Multiview), so Back from the
+                // game page returns to where the player was opened from; the page's Play opens the channel again.
+                onOpenGame = { gameId ->
+                    if (navController.currentBackStackEntry == backStackEntry) {
+                        navController.popBackStack()
+                        navController.navigate(Screen.GameDetail.createRoute(gameId)) { launchSingleTop = true }
+                    }
+                },
                 // Hand the playing channel on to Multiview: this player is gone first, so Back from Multiview
                 // returns to where the player was opened from.
                 onOpenMultiview = { contentId ->
@@ -1785,6 +1793,10 @@ private fun PlaybackNavHost(
                             isCatchUp = true, catchUpStartMs = startMs, catchUpEndMs = endMs,
                         )
                     )
+                },
+                // S4: a highlights media file in the regular player: no catalog identity, so no watch progress is kept.
+                onPlayHighlights = { url, title ->
+                    navController.navigate(Screen.Player.createRoute(streamUrl = url, title = title, startFromBeginning = true))
                 },
             )
         }

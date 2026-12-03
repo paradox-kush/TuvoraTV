@@ -2,6 +2,8 @@ package com.nuvio.tv.core.sports.detail.screen
 
 enum class FocusKey {
     PRIMARY, CHANNELS, RETRY, PREVIEW,
+    /** S4: "Watch highlights", the last button of the left column's source row. */
+    HIGHLIGHTS,
     /** The section chips of the right column; one stable key per section so focus survives a refresh by id. */
     SECTION_PLAYS, SECTION_STATS, SECTION_LEADERS, SECTION_LINEUPS, SECTION_STANDINGS;
 
@@ -25,12 +27,18 @@ enum class FocusDir { LEFT, RIGHT, UP, DOWN }
 /** Pure focus plan: which control takes focus first, and where focus goes when its control disappears. */
 object GameDetailFocus {
     private val chips = listOf(FocusKey.SECTION_PLAYS, FocusKey.SECTION_STATS, FocusKey.SECTION_LEADERS, FocusKey.SECTION_LINEUPS, FocusKey.SECTION_STANDINGS)
-    private val order = listOf(FocusKey.PRIMARY, FocusKey.CHANNELS) + chips + listOf(FocusKey.PREVIEW, FocusKey.RETRY)
+    /** The left column's row, in D-pad order. */
+    private val row = listOf(FocusKey.PRIMARY, FocusKey.CHANNELS, FocusKey.HIGHLIGHTS)
+    private val order = row + chips + listOf(FocusKey.PREVIEW, FocusKey.RETRY)
 
-    fun controls(state: GameDetailUiState, watch: WatchUi, preview: PreviewSlot = PreviewSlot.Hidden, sections: List<GameSection> = emptyList()): Set<FocusKey> = when (state) {
+    fun controls(
+        state: GameDetailUiState, watch: WatchUi, preview: PreviewSlot = PreviewSlot.Hidden, sections: List<GameSection> = emptyList(),
+        highlights: Boolean = false,
+    ): Set<FocusKey> = when (state) {
         is GameDetailUiState.Loaded -> buildSet {
             if (watch.primary != PrimaryAction.None) add(FocusKey.PRIMARY)
             if (watch.showChannels) add(FocusKey.CHANNELS)
+            if (highlights) add(FocusKey.HIGHLIGHTS)
             sections.mapNotNullTo(this) { FocusKey.of(it) }
         }
         is GameDetailUiState.Failed -> setOf(FocusKey.RETRY)
@@ -63,20 +71,19 @@ object GameDetailFocus {
     fun move(from: FocusKey, dir: FocusDir, available: Set<FocusKey>, selected: FocusKey?): FocusKey? {
         val shown = chips.filter { it in available }
         val entry = selected?.takeIf { it in shown } ?: shown.firstOrNull()
-        val left = listOf(FocusKey.PRIMARY, FocusKey.CHANNELS).filter { it in available }
+        val left = row.filter { it in available }
         return when (dir) {
             FocusDir.RIGHT -> when (from) {
-                FocusKey.PRIMARY -> if (FocusKey.CHANNELS in available) FocusKey.CHANNELS else entry
-                FocusKey.CHANNELS -> entry
+                in left -> left.getOrNull(left.indexOf(from) + 1) ?: entry
                 in chips -> shown.getOrNull(shown.indexOf(from) + 1)
                 else -> null
             }
             FocusDir.LEFT -> when (from) {
-                FocusKey.CHANNELS -> FocusKey.PRIMARY.takeIf { it in available }
+                in left -> left.getOrNull(left.indexOf(from) - 1)
                 in chips -> shown.getOrNull(shown.indexOf(from) - 1) ?: left.lastOrNull()
                 else -> null
             }
-            FocusDir.UP -> if (from == FocusKey.PRIMARY || from == FocusKey.CHANNELS) entry else null
+            FocusDir.UP -> if (from in left) entry else null
             FocusDir.DOWN -> if (from in chips) left.firstOrNull() else null
         }
     }

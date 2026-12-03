@@ -6,6 +6,9 @@
     <string name="clean_live_action_retry">Retry playback</string>
     <!-- UX341: the visible label on the live Retry button (the content description stays the longer one). -->
     <string name="clean_live_action_retry_label">Retry</string>
+    <!-- S1b: the live player's Game control (the channel is showing a known Sports game). -->
+    <string name="clean_live_action_game_label">Game</string>
+    <string name="clean_live_action_game">Open the game page for what this channel is showing</string>
     <string name="clean_live_action_next_channel">Next channel</string>
     <string name="clean_live_action_exit">Exit live TV</string>
 

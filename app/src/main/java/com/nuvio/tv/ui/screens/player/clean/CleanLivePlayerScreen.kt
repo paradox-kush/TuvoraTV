@@ -112,6 +112,8 @@ internal fun CleanLivePlayerScreen(
     onClearReport: () -> Unit = {},
     /** Opens Multiview with this channel as tile 0; null = not offered. */
     onMultiview: (() -> Unit)? = null,
+    /** S1b: the Game control (this channel is confidently showing a known Sports game); null = no button. */
+    onOpenGame: (() -> Unit)? = null,
 ) {
     val chrome = CleanLivePlayerUiPolicy.present(uiState)
     val latestSurfaceOwnerReady by rememberUpdatedState(onSurfaceOwnerReady)
@@ -332,6 +334,7 @@ internal fun CleanLivePlayerScreen(
                     onSeekWindow = onSeekInWindow.takeIf { scrubbable },
                     onGoLive = onGoLive.takeIf { pauseOn },
                     onMultiview = onMultiview,
+                    onOpenGame = onOpenGame,
                     onSendReport = onSendReport?.let { send ->
                         {
                             revealTick++
