@@ -39,6 +39,7 @@ fun EssentialPlaybackSettingsContent(
     var showAudioLanguageDialog by remember { mutableStateOf(false) }
     var showDecoderPriorityDialog by remember { mutableStateOf(false) }
     var showP2pConsentDialog by remember { mutableStateOf(false) }
+    var showLiveFrameRateDialog by remember { mutableStateOf(false) }
     val settings = playerSettings
 
     val listState = rememberLazyListState()
@@ -108,6 +109,15 @@ fun EssentialPlaybackSettingsContent(
                             }
                         },
                         enabled = torrentSettings != null
+                    )
+                    // B316: the fix for the Android 11 refresh-rate blackout must not hide behind Advanced:
+                    // the same row, picker and setting as Advanced > Playback > Video.
+                    SettingsActionRow(
+                        title = stringResource(R.string.playback_live_afr_mode),
+                        subtitle = stringResource(R.string.playback_live_afr_mode_sub),
+                        value = settings?.let { liveFrameRateLabel(it.liveFrameRateMode) },
+                        onClick = { showLiveFrameRateDialog = true },
+                        enabled = settings != null
                     )
                 }
             }
@@ -189,6 +199,16 @@ fun EssentialPlaybackSettingsContent(
                 showDecoderPriorityDialog = false
             },
             onDismiss = { showDecoderPriorityDialog = false }
+        )
+    }
+    if (showLiveFrameRateDialog && settings != null) {
+        LiveFrameRateDialog(
+            selected = settings.liveFrameRateMode,
+            onSelected = { mode ->
+                coroutineScope.launch { viewModel.setLiveFrameRateMode(mode) }
+                showLiveFrameRateDialog = false
+            },
+            onDismiss = { showLiveFrameRateDialog = false }
         )
     }
     if (showP2pConsentDialog) {

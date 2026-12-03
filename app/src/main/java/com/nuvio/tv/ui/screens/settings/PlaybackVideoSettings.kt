@@ -375,7 +375,7 @@ private fun FrameRateMatchingDialog(
 }
 
 @Composable
-private fun liveFrameRateLabel(mode: LiveFrameRateSetting): String = when (mode) {
+internal fun liveFrameRateLabel(mode: LiveFrameRateSetting): String = when (mode) {
     LiveFrameRateSetting.FOLLOW_DEVICE -> stringResource(R.string.playback_live_afr_follow)
     LiveFrameRateSetting.OFF -> stringResource(R.string.playback_afr_off)
     LiveFrameRateSetting.ON_START -> stringResource(R.string.playback_live_afr_on_start)
@@ -383,7 +383,7 @@ private fun liveFrameRateLabel(mode: LiveFrameRateSetting): String = when (mode)
 }
 
 @Composable
-private fun LiveFrameRateDialog(
+internal fun LiveFrameRateDialog(
     selected: LiveFrameRateSetting,
     onSelected: (LiveFrameRateSetting) -> Unit,
     onDismiss: () -> Unit
