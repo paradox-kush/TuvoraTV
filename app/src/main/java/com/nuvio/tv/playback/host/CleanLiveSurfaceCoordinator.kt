@@ -4,6 +4,8 @@ import com.nuvio.tv.core.picture.AspectMode
 import com.nuvio.tv.core.picture.VideoZoom
 import android.graphics.Bitmap
 import android.graphics.SurfaceTexture
+import android.os.Handler
+import android.os.Looper
 import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
@@ -56,7 +58,11 @@ internal class CleanLiveSurfaceCoordinator(
     secureMedia3SurfaceViewSupported: Boolean,
     private val mainDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
     private val surfaceWaitTimeoutMs: Long = SurfaceAttachmentBudget.WAIT_MS,
-    private val awaitSurfaceValidity: suspend (View, Long) -> Boolean = ::awaitAndroidSurfaceValidity,
+    /** Runs work handed out of a framework surface callback; see [SurfaceCallbackHandoff]. */
+    private val postFromSurfaceCallback: (Runnable) -> Unit = SurfaceCallbackHandoff::post,
+    private val awaitSurfaceValidity: suspend (View, Long) -> Boolean = { view, timeoutMs ->
+        awaitAndroidSurfaceValidity(view, timeoutMs, postFromSurfaceCallback)
+    },
     private val mpvSurfaceFactory: (View) -> Surface? = ::androidMpvSurface,
     private val frameCapturer: SurfaceFrameCapturer = PixelCopyFrameCapturer,
     /** Opt-in comparison path; production rollout follows native transition validation. */
@@ -589,7 +595,10 @@ internal class CleanLiveSurfaceCoordinator(
     private fun enqueueAvailability(token: Long, available: Boolean) {
         if (token != currentToken || token == controlledRemovalToken || !hosting) return
         if (!available) current?.takeIf { it.token == token }?.unexpectedlyLost = true
-        callbackScope.launch { notifyAvailability(available, token) }
+        // Never notify from inside the framework callback: on Main.immediate the controller would
+        // react in place, inside SurfaceView.updateWindow (see SurfaceCallbackHandoff).
+        // notifyAvailability re-checks the token, so a slot replaced meanwhile is ignored.
+        postFromSurfaceCallback { callbackScope.launch { notifyAvailability(available, token) } }
     }
 
     private suspend fun notifyAvailability(available: Boolean, token: Long?) {
@@ -699,7 +708,34 @@ internal class CleanLiveSurfaceCoordinator(
     private enum class MpvLeaseState { ACQUIRED, ATTACHED, DETACHED, CORE_DESTROYED, RELEASED }
 }
 
-private suspend fun awaitAndroidSurfaceValidity(view: View, timeoutMs: Long): Boolean {
+/**
+ * Fire TV Stick 4K crash (Android 7.1.2, TV 1.22–1.26.1): on Android 6 and 7, SurfaceView calls its
+ * SurfaceHolder callbacks from inside `updateWindow`, then calls `mSession.finishDrawing(...)`;
+ * removing the view from the window (`onDetachedFromWindow`) sets `mSession` to null, so a view
+ * removed during one of its own callbacks crashes the app with a NullPointerException
+ * (AOSP android-7.1.2_r36 SurfaceView.java:652; android-8.0 rewrote SurfaceView without mSession).
+ *
+ * Our callbacks used to resume coroutines in place: `Dispatchers.Main.immediate` does not dispatch
+ * on the main looper, so the surface wait, the engine attach and a release barrier's cleanup
+ * (which removes the view) all ran inside `updateWindow`. Seen on a libmpv -> Media3 handoff.
+ *
+ * Rule: a surface callback only records what happened and posts the follow-up to the next
+ * main-looper turn. The main [Handler] is used, not `View.post`, because a detached view's posts
+ * wait for a re-attach that may never come.
+ */
+internal object SurfaceCallbackHandoff {
+    private val main by lazy { Handler(Looper.getMainLooper()) }
+
+    fun post(work: Runnable) {
+        main.post(work)
+    }
+}
+
+internal suspend fun awaitAndroidSurfaceValidity(
+    view: View,
+    timeoutMs: Long,
+    postFromSurfaceCallback: (Runnable) -> Unit = SurfaceCallbackHandoff::post,
+): Boolean {
     if (view.hasValidSurface()) return true
     return when (view) {
         // SurfaceHolder supports multiple callbacks, so we can suspend on the platform's own
@@ -709,7 +745,10 @@ private suspend fun awaitAndroidSurfaceValidity(view: View, timeoutMs: Long): Bo
                 val callback = object : android.view.SurfaceHolder.Callback {
                     override fun surfaceCreated(holder: android.view.SurfaceHolder) {
                         view.holder.removeCallback(this)
-                        if (continuation.isActive) continuation.resume(Unit) {}
+                        // Resume on the next main-looper turn, never inside updateWindow.
+                        postFromSurfaceCallback {
+                            if (continuation.isActive) continuation.resume(Unit) {}
+                        }
                     }
 
                     override fun surfaceChanged(
@@ -743,7 +782,7 @@ private suspend fun awaitAndroidSurfaceValidity(view: View, timeoutMs: Long): Bo
 }
 
 private fun View.hasValidSurface(): Boolean = when (this) {
-    is SurfaceView -> holder.surface.isValid
+    is SurfaceView -> holder.surface?.isValid == true
     is TextureView -> isAvailable && surfaceTexture != null
     else -> false
 }
