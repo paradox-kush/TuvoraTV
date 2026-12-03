@@ -134,4 +134,21 @@ class LivePlaybackUiPolicyTest {
         assertFalse(next.grew)
         assertEquals(2_700_000L, next.firstDurationMs)
     }
+
+    // Lab run 20261203T181551Z (LPC2): a catch-up replay of a finished programme showed "LIVE 0:21" and no
+    // progress bar, because the replay's stream reports itself live. A replay with a programme bar is a replay.
+    @Test
+    fun `a catch-up replay with a programme bar reads as a replay not the live clock`() {
+        assertFalse(
+            "replay of a 30-min programme must show its position and bar",
+            LivePlaybackUiPolicy.showsLiveClock(isLive = true, programmeLengthMs = 1_800_000L),
+        )
+    }
+
+    @Test
+    fun `live tv and live hls keep the live clock`() {
+        assertTrue("live channel", LivePlaybackUiPolicy.showsLiveClock(isLive = true, programmeLengthMs = null))
+        assertFalse("vod", LivePlaybackUiPolicy.showsLiveClock(isLive = false, programmeLengthMs = null))
+        assertFalse("vod with a bar", LivePlaybackUiPolicy.showsLiveClock(isLive = false, programmeLengthMs = 1_800_000L))
+    }
 }

@@ -54,6 +54,13 @@ object LivePlaybackUiPolicy {
             playerReportsLive ||
             isLiveContentType(contentType)
     }
+
+    /**
+     * Whether the player shows the live clock ("LIVE  0:21", no progress bar) instead of position / length
+     * and the bar. A catch-up replay's stream can report itself live, but once it has a re-based programme
+     * bar ([programmeLengthMs]) it is a replay of something finished: show where in the programme the viewer is.
+     */
+    fun showsLiveClock(isLive: Boolean, programmeLengthMs: Long?): Boolean = isLive && programmeLengthMs == null
 }
 
 /** Accumulates wall-clock time spent actually playing a live stream. */

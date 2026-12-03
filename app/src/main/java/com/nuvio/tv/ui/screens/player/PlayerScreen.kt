@@ -2850,7 +2850,8 @@ private fun PlayerControlsOverlay(
     val customEpisodesPainter = rememberRawSvgPainter(R.raw.ic_player_episodes)
     var showEngineSwitchConfirm by remember { mutableStateOf(false) }
     val playbackTimeline by viewModel.playbackTimeline.collectAsState()
-    val isLivePlayback = playbackTimeline.isLive
+    // A catch-up replay with a programme bar shows its position and bar, not the live clock (LPC2 lab run 20261203T181551Z).
+    val isLivePlayback = LivePlaybackUiPolicy.showsLiveClock(playbackTimeline.isLive, playbackTimeline.programmeLengthMs)
     val progressUpTarget = if (isLivePlayback) {
         progressBarUpFocusRequester ?: playPauseFocusRequester
     } else {
@@ -3294,7 +3295,7 @@ private fun PlayerControlsProgressBarHost(
 @Composable
 private fun PlayerControlsTimeTextHost(viewModel: PlayerViewModel) {
     val playbackTimeline by viewModel.playbackTimeline.collectAsState()
-    val timeText = if (playbackTimeline.isLive) {
+    val timeText = if (LivePlaybackUiPolicy.showsLiveClock(playbackTimeline.isLive, playbackTimeline.programmeLengthMs)) {
         stringResource(R.string.player_live_watched, formatTime(playbackTimeline.watchedDurationMs))
     } else {
         "${formatTime(playbackTimeline.currentPosition)} / ${formatTime(playbackTimeline.duration)}"
