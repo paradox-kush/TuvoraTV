@@ -91,8 +91,8 @@ class CleanLiveGuideCutoverArchitectureTest {
 
     @Test
     fun `catalog publishes the profile-bound URL-free lineup before exposing channels`() {
-        val networkCommit = catalogFlat.indexOf(squash("publishPlaybackLineup(acc.id, token, channels)"))
-        val stateCommit = catalogFlat.indexOf(squash("_uiState.update { it.copy(channels = channels, channelsLoad ="),
+        val networkCommit = catalogFlat.indexOf(squash("publishPlaybackLineup(acc.id, token, shownChannels)"))
+        val stateCommit = catalogFlat.indexOf(squash("_uiState.update { it.copy( channels = shownChannels, channelsLoad ="),
             startIndex = networkCommit,
         )
         assertTrue(networkCommit >= 0)
@@ -115,13 +115,13 @@ class CleanLiveGuideCutoverArchitectureTest {
         val channelFence = catalogFlat.indexOf(squash("if (!isCurrentAccount(token)) return@launch"),
             startIndex = categoryFence,
         )
-        val publish = catalogFlat.indexOf(squash("if (!publishPlaybackLineup(acc.id, token, channels))"),
+        val publish = catalogFlat.indexOf(squash("if (!publishPlaybackLineup(acc.id, token, shownChannels))"),
             startIndex = channelFence,
         )
-        val expose = catalogFlat.indexOf(squash("_uiState.update { it.copy(channels = channels, channelsLoad ="),
+        val expose = catalogFlat.indexOf(squash("_uiState.update { it.copy( channels = shownChannels, channelsLoad ="),
             startIndex = publish,
         )
-        val epg = catalogFlat.indexOf(squash("primeEpgFor(channels)"), startIndex = expose)
+        val epg = catalogFlat.indexOf(squash("if (isCurrentAccount(token)) primeEpgFor(shownChannels)"), startIndex = expose)
 
         assertTrue(cancelCategories > switch)
         assertTrue(cancelChannels > cancelCategories)
