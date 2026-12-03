@@ -82,6 +82,7 @@ data class SupabaseIptvPlaylist(
     val signature: String? = null,
     @SerialName("stb_model") val stbModel: String? = null,
     @SerialName("hw_version") val hwVersion: String? = null,
+    @SerialName("device_id_mode") val deviceIdMode: String? = null,   // F76; absent = auto
     @SerialName("created_at") val createdAt: String? = null,
     @SerialName("updated_at") val updatedAt: String? = null
 )

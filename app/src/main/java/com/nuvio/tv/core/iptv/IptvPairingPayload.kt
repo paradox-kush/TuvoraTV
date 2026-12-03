@@ -1,5 +1,6 @@
 package com.nuvio.tv.core.iptv
 
+import com.nuvio.tv.core.iptv.stalker.StalkerDeviceIdMode
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -140,7 +141,9 @@ fun pairingPayloadToXtreamAccount(payload: JsonElement?): XtreamAccount? {
                 deviceId2 = obj.stringField("device_id2")?.trim().orEmpty(),
                 signature = obj.stringField("signature")?.trim().orEmpty(),
                 stbModel = obj.stringField("stb_model")?.trim().orEmpty(),
-                hwVersion = obj.stringField("hw_version")?.trim().orEmpty()
+                hwVersion = obj.stringField("hw_version")?.trim().orEmpty(),
+                // F76: absent = Automatic (pairing payloads from older web builds).
+                deviceIdMode = StalkerDeviceIdMode.fromWire(obj.stringField("device_id_mode")).wire
             )
         }
 

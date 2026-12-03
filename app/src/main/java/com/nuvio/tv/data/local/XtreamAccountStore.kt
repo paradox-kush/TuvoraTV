@@ -403,6 +403,8 @@ private fun XtreamAccount.withDecodeDefaults(
     signature = signature ?: "",
     stbModel = stbModel ?: "",
     hwVersion = hwVersion ?: "",
+    // F76: missing in pre-F76 JSON -> null; Automatic is today's behaviour.
+    deviceIdMode = deviceIdMode ?: "auto",
     // sendDeviceId is a primitive boolean: Gson can't tell missing from an explicit false. Present ->
     // keep the stored value (incl. a deliberate false); missing (pre-P4 JSON) -> the `true` default.
     sendDeviceId = if (hadSendDeviceId) sendDeviceId else true,

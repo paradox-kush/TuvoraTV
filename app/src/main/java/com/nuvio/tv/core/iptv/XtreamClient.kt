@@ -108,6 +108,9 @@ data class XtreamAccount(
     /** STB model sent as stb_type + in X-User-Agent, e.g. MAG254. */
     val stbModel: String = "",
     val hwVersion: String = "",
+    // F76 — what get_profile sends as device_id / device_id2: "auto" (today: derived or typed),
+    // "blank" (sent empty) or "omit" (left out). See StalkerDeviceIdPolicy.
+    val deviceIdMode: String = "auto",
     // --- Catch-up (tv_archive replay) preferences, per playlist. -------------------------------
     /**
      * Ask the panel for `.m3u8` catch-up first instead of `.ts`.
@@ -199,6 +202,7 @@ data class XtreamAccount(
             deviceId == other.deviceId &&
             sendDeviceId == other.sendDeviceId &&
             deviceId2 == other.deviceId2 &&
+            deviceIdMode == other.deviceIdMode &&
             signature == other.signature &&
             stbModel == other.stbModel &&
             hwVersion == other.hwVersion
