@@ -1555,6 +1555,23 @@ fun LiveGuide(
                     plan.scheduleId?.let { recordings.cancel(it, sheet.title) }
                 },
                 onClose = ::closeSheet,
+                moreRules = GuideRecordSheetPolicy.moreRules(plan, recordings.rulesAvailable),
+                onMoreRule = { choice ->
+                    closeSheet()
+                    when (choice) {
+                        GuideRecordSheetPolicy.MoreRule.SERIES_NEW_ONLY -> recordings.recordSeries(
+                            account, sheetChannel, sheet, uiState.epg[sheetChannel.streamId]?.programmes.orEmpty(), onlyNew = true,
+                        )
+                        GuideRecordSheetPolicy.MoreRule.DAILY ->
+                            recordings.recordSlot(account, sheetChannel, sheet, com.nuvio.tv.core.recordings.api.RepeatCadence.DAILY)
+                        GuideRecordSheetPolicy.MoreRule.WEEKDAYS ->
+                            recordings.recordSlot(account, sheetChannel, sheet, com.nuvio.tv.core.recordings.api.RepeatCadence.WEEKDAYS)
+                        GuideRecordSheetPolicy.MoreRule.WEEKLY ->
+                            recordings.recordSlot(account, sheetChannel, sheet, com.nuvio.tv.core.recordings.api.RepeatCadence.WEEKLY)
+                        GuideRecordSheetPolicy.MoreRule.TITLE_THIS_CHANNEL -> recordings.recordKeyword(account, sheetChannel, sheet)
+                        GuideRecordSheetPolicy.MoreRule.TITLE_ANY_CHANNEL -> recordings.recordKeyword(account, null, sheet)
+                    }
+                },
             )
         }
 

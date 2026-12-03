@@ -104,13 +104,20 @@ data class RecordingSchedule(
     val nextTryMs: Long = 0L,
 )
 
-/** "Record series": every airing of [title] on [channel]. [keepLast] 0 keeps them all. */
+/**
+ * "Record series": every airing of [title] on [channel]. [keepLast] 0 keeps them all. [onlyNew] skips airings the
+ * guide marks as repeats (an episode already recorded or scheduled is skipped either way). [skipped] holds the
+ * airings the viewer skipped ([com.nuvio.tv.core.recordings.internal.RecordingRuleIds.occurrence]) so a guide
+ * refresh does not schedule them again.
+ */
 @Serializable
 data class SeriesRule(
     val id: String,
     val channel: RecordingChannel,
     val title: String,
     val keepLast: Int = 0,
+    val onlyNew: Boolean = false,
+    val skipped: List<String> = emptyList(),
 )
 
 @Serializable

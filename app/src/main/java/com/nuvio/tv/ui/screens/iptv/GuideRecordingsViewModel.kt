@@ -12,6 +12,10 @@ import com.nuvio.tv.core.recordings.api.ListingInfo
 import com.nuvio.tv.core.recordings.api.ProgrammeRecordPolicy
 import com.nuvio.tv.core.recordings.api.RecordingChannel
 import com.nuvio.tv.core.recordings.api.RecordingGuideKeys
+import com.nuvio.tv.core.recordings.api.RecordingRule
+import com.nuvio.tv.core.recordings.api.RecordingRuleFactory
+import com.nuvio.tv.core.recordings.api.RecordingRulesPort
+import com.nuvio.tv.core.recordings.api.RepeatCadence
 import com.nuvio.tv.core.recordings.api.RecordingsAndroid
 import com.nuvio.tv.core.recordings.api.RecordingsPort
 import com.nuvio.tv.core.recordings.api.RecordingsState
@@ -48,6 +52,9 @@ sealed interface GuideRecordNotice {
     data class Cancelled(override val title: String) : GuideRecordNotice
     data class SeriesStopped(override val title: String) : GuideRecordNotice
     data class Failed(override val title: String) : GuideRecordNotice
+
+    /** A repeating or keyword rule was saved; the rules runner schedules its airings now and on every guide change. */
+    data class RuleSaved(override val title: String) : GuideRecordNotice
 }
 
 /**
@@ -60,7 +67,11 @@ class GuideRecordingsViewModel @Inject constructor(
     private val port: RecordingsPort,
     private val catchUp: CatchUpPlaybackCoordinator,
     @ApplicationContext private val context: Context,
+    private val rules: RecordingRulesPort,
 ) : ViewModel() {
+
+    /** Whether the sheet offers repeating and keyword rules (the runner is built with the port; always here). */
+    val rulesAvailable: Boolean get() = port.capabilities.canRecordLive || port.capabilities.canSaveCatchUp
 
     val capabilities get() = port.capabilities
 
@@ -119,7 +130,13 @@ class GuideRecordingsViewModel @Inject constructor(
     }
 
     /** [listings] are the airings of this channel the guide already holds; later airings are added by [expandSeriesFor]. */
-    fun recordSeries(account: XtreamAccount, channel: GuideChannel, programme: XtreamProgram, listings: List<XtreamProgram>) {
+    fun recordSeries(
+        account: XtreamAccount,
+        channel: GuideChannel,
+        programme: XtreamProgram,
+        listings: List<XtreamProgram>,
+        onlyNew: Boolean = false,
+    ) {
         viewModelScope.launch {
             val created = guarded {
                 port.addSeriesRule(
@@ -128,8 +145,11 @@ class GuideRecordingsViewModel @Inject constructor(
                     keepLast = 0,
                     listings = listings.map { ListingInfo(it.title, it.description.ifBlank { null }, it.startMs, it.endMs) },
                     nowMs = System.currentTimeMillis(),
+                    onlyNew = onlyNew,
                 )
             }
+            // The stored guide may hold more airings than the grid has loaded: the runner adds them (local reads).
+            if (created != null) rules.evaluateSoon()
             _notice.value = if (created == null) {
                 GuideRecordNotice.Failed(programme.title)
             } else {
@@ -142,6 +162,41 @@ class GuideRecordingsViewModel @Inject constructor(
                     isSeries = true,
                 )
             }
+        }
+    }
+
+    /** "Every day / weekday / week at this time on this channel" from [programme]. */
+    fun recordSlot(account: XtreamAccount, channel: GuideChannel, programme: XtreamProgram, cadence: RepeatCadence) {
+        viewModelScope.launch {
+            val snapshot = guarded { channelFor(account, channel) }
+            if (snapshot == null) {
+                _notice.value = GuideRecordNotice.Failed(programme.title)
+                return@launch
+            }
+            saveRule(programme.title, RecordingRuleFactory.repeating(snapshot, programme.title, programme.startMs, programme.endMs, cadence))
+        }
+    }
+
+    /** "Anything called this": on [channel] only, or on any channel when [channel] is null. */
+    fun recordKeyword(account: XtreamAccount, channel: GuideChannel?, programme: XtreamProgram) {
+        viewModelScope.launch {
+            val channels = if (channel == null) emptyList() else listOfNotNull(guarded { channelFor(account, channel) })
+            val rule = if (channel != null && channels.isEmpty()) null
+            else RecordingRuleFactory.keyword(programme.title, channels, onlyNew = false)
+            if (rule == null) {
+                _notice.value = GuideRecordNotice.Failed(programme.title)
+                return@launch
+            }
+            saveRule(programme.title, rule)
+        }
+    }
+
+    private suspend fun saveRule(title: String, rule: RecordingRule) {
+        _notice.value = if (guarded { port.saveRule(rule) } != null) {
+            rules.evaluateSoon(rule.id)
+            GuideRecordNotice.RuleSaved(title)
+        } else {
+            GuideRecordNotice.Failed(title)
         }
     }
 

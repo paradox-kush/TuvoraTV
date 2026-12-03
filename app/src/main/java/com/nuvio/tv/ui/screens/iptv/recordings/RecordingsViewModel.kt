@@ -4,6 +4,9 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.nuvio.tv.core.recordings.api.RecordingRow
+import com.nuvio.tv.core.recordings.api.RecordingRulesPagePolicy
+import com.nuvio.tv.core.recordings.api.RecordingRulesPort
+import com.nuvio.tv.core.recordings.api.RuleRow
 import com.nuvio.tv.core.recordings.api.RecordingStatus
 import com.nuvio.tv.core.recordings.api.RecordingsLoadAttempt
 import com.nuvio.tv.core.recordings.api.RecordingsPageModel
@@ -37,6 +40,8 @@ data class RecordingsUiState(
     /** recording id -> `file://` URI, for DONE rows whose file is on disk. */
     val playable: Map<String, String> = emptyMap(),
     val exactAllowed: Boolean = true,
+    /** Recording rules (series, repeating, keyword), each with its upcoming count and last evaluation. */
+    val rules: List<RuleRow> = emptyList(),
 )
 
 sealed interface RecordingsEvent {
@@ -49,6 +54,7 @@ sealed interface RecordingsEvent {
 @HiltViewModel
 class RecordingsViewModel @Inject constructor(
     private val port: RecordingsPort,
+    private val rules: RecordingRulesPort,
 ) : ViewModel() {
 
     private val attempt = MutableStateFlow(RecordingsLoadAttempt(startedAtMs = System.currentTimeMillis()))
@@ -66,13 +72,14 @@ class RecordingsViewModel @Inject constructor(
     @OptIn(FlowPreview::class)
     private val progress = port.progress.sample(PROGRESS_TICK_MS).onStart { emit(port.progress.value) }
 
-    val uiState: StateFlow<RecordingsUiState> = combine(port.state, progress, playable, attempt) { state, progress, playable, attempt ->
+    val uiState: StateFlow<RecordingsUiState> = combine(port.state, progress, playable, attempt, rules.results) { state, progress, playable, attempt, results ->
         RecordingsUiState(
             loaded = state.loaded,
             attempt = attempt,
             page = RecordingsPagePolicy.build(state, progress),
             playable = playable,
             exactAllowed = state.exactAllowed,
+            rules = RecordingRulesPagePolicy.rows(state, results, System.currentTimeMillis()),
         )
     }
         .flowOn(Dispatchers.Default)
@@ -105,6 +112,12 @@ class RecordingsViewModel @Inject constructor(
     }
 
     fun cancel(scheduleId: String) = act { port.cancel(scheduleId) }
+
+    /** Skips one airing a rule made: remembered on the rule, so the next guide refresh does not bring it back. */
+    fun skip(scheduleId: String) = act { port.skip(scheduleId) }
+
+    /** Removes a rule of any kind and its waiting airings; saved recordings stay. */
+    fun removeRule(ruleId: String) = act { port.removeSeriesRule(ruleId) }
     fun delete(recordingId: String) = act { port.deleteRecording(recordingId) }
     fun retry(recordingId: String) = act { port.retry(recordingId, System.currentTimeMillis()) }
 
