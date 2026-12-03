@@ -11,6 +11,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DownloadSourcePolicyTest {
+    @Test
+    fun `stalker accounts are single-use sources and others are not`() {
+        assertTrue("stalker", P.isSingleUseSourceType("stalker"))
+        assertFalse("xtream", P.isSingleUseSourceType("xtream"))
+        assertFalse("no account", P.isSingleUseSourceType(null))
+    }
+
+    @Test
+    fun `the stalker value matches the iptv account constant`() {
+        // Test-side only: production downloads code never names the fork's account type.
+        assertEquals("pinned", com.nuvio.tv.core.iptv.XtreamAccount.SOURCE_STALKER, P.STALKER_SOURCE_TYPE)
+    }
+
 
     private fun reject(f: Facts) = (P.decide(f) as? Decision.Reject)?.result
     private fun accept(f: Facts) = P.decide(f) as? Decision.Accept

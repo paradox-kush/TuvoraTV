@@ -21,7 +21,8 @@ import kotlinx.coroutines.SupervisorJob
 
 /**
  * The Android composition of downloads on TV. Hilt builds the one port ([create], from DownloadsModule);
- * NuvioApplication publishes it to [DownloadsAccess] and calls [installAppStartHook].
+ * NuvioApplication publishes it to [DownloadsAccess] off Main (StartupTask.DOWNLOADS_PORT) and calls
+ * [installAppStartHook] on a UI start (StartupTask.DOWNLOADS_RESUME).
  */
 object DownloadsAndroid {
     /** Cheap (no I/O). [mint] turns a deferred source link (a Stalker edition) into a fresh real link, or null. */
@@ -52,11 +53,11 @@ object DownloadsAndroid {
      * Once per process, when the first Activity starts: a visible app may schedule a user-initiated job
      * or a foreground worker, so this is where interrupted downloads resume.
      */
-    fun installAppStartHook(app: Application, port: DownloadsPort) {
+    fun installAppStartHook(app: Application, port: () -> DownloadsPort) {
         val done = AtomicBoolean(false)
         app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             override fun onActivityStarted(activity: Activity) {
-                if (done.compareAndSet(false, true)) (port as? DownloadsRepository)?.start()
+                if (done.compareAndSet(false, true)) (port() as? DownloadsRepository)?.start()
             }
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
             override fun onActivityResumed(activity: Activity) = Unit

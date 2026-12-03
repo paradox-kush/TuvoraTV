@@ -9,7 +9,6 @@ import com.nuvio.tv.core.downloads.api.DownloadStatus
 import com.nuvio.tv.core.downloads.api.DownloadStoragePolicy
 import com.nuvio.tv.core.downloads.api.DownloadsPort
 import com.nuvio.tv.core.downloads.api.DownloadsSnapshot
-import com.nuvio.tv.core.recordings.api.RecordingFileUri
 import java.io.File
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineScope
@@ -166,7 +165,7 @@ internal class DownloadsRepository(
         val mountedIds = mounted.value.map { it.volume.id }.toSet()
         if (!DownloadStoragePolicy.reachable(item.volumeId, mountedIds)) return null
         val path = item.localPath?.takeIf { File(it).isFile } ?: return null
-        return RecordingFileUri.fromPath(path)
+        return com.nuvio.tv.core.downloads.api.DownloadFileUri.fromPath(path)
     }
 
     private companion object {

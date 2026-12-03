@@ -43,6 +43,15 @@ object DownloadSourcePolicy {
         return Decision.Accept(kind, renewUrl = null)
     }
 
+    /**
+     * Whether an IPTV account's source type hands out single-use play links (Stalker portals mint a link per play).
+     * Compared by value so upstream-aligned callers need not name the fork's account type.
+     */
+    fun isSingleUseSourceType(sourceType: String?): Boolean = sourceType.equals(STALKER_SOURCE_TYPE, ignoreCase = true)
+
+    /** Mirrors the IPTV account's Stalker source-type value (`"stalker"`), pinned by a test. */
+    const val STALKER_SOURCE_TYPE = "stalker"
+
     fun isSupportedUrl(url: String): Boolean {
         val u = url.trim().lowercase()
         val path = u.substringBefore('?').substringBefore('#')

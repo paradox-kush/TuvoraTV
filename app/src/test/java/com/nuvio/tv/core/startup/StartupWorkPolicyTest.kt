@@ -24,6 +24,7 @@ class StartupWorkPolicyTest {
             StartupTask.STARTUP_SYNC, StartupTask.REALTIME_SYNC, StartupTask.DEVICE_CLAIM,
             StartupTask.XTREAM_MATCH_WARMUP, StartupTask.REC_EVENT_LOGGER, StartupTask.M3U_REKEY,
             StartupTask.SERVER_USER_STATE, StartupTask.TV_CHANNEL_SYNC, StartupTask.CALENDAR_HOME_ROW,
+            StartupTask.DOWNLOADS_RESUME,
         ).forEach { assertTrue("$it must wait for a UI start", it in firstUi) }
     }
 
@@ -32,7 +33,7 @@ class StartupWorkPolicyTest {
         val atStart = StartupWorkPolicy.tasksFor(StartupTrigger.PROCESS_START)
         listOf(
             StartupTask.IPTV_PANEL_HOSTS, StartupTask.LIVE_ENGINE_MEMORY,
-            StartupTask.PLAYLIST_DNS, StartupTask.IPTV_REFRESH_SCHEDULER,
+            StartupTask.PLAYLIST_DNS, StartupTask.IPTV_REFRESH_SCHEDULER, StartupTask.DOWNLOADS_PORT,
         ).forEach { assertTrue("$it must run at process start", it in atStart) }
     }
 

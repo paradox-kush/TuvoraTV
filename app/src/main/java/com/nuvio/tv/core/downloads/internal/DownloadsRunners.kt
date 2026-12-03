@@ -73,7 +73,7 @@ class DownloadsJobService : JobService() {
 
     @OptIn(FlowPreview::class)
     override fun onStartJob(params: JobParameters): Boolean {
-        val runtime = DownloadsRuntime.current ?: return false
+        val runtime = DownloadsRuntime.obtain(this) ?: return false
         setNotification(
             params, DownloadsNotifications.ONGOING_ID,
             DownloadsNotifications.ongoing(this, runtime.store.items.value), JOB_END_NOTIFICATION_POLICY_REMOVE,
@@ -91,7 +91,9 @@ class DownloadsJobService : JobService() {
         run?.cancel()
         // The viewer stopped it from the system's task manager: that is a pause, not a reason to come back.
         if (params.stopReason == JobParameters.STOP_REASON_USER) {
-            com.nuvio.tv.core.downloads.api.DownloadsAccess.current()?.pauseAll()
+            (com.nuvio.tv.core.downloads.api.DownloadsAccess.current() ?: runCatching {
+                dagger.hilt.android.EntryPointAccessors.fromApplication(applicationContext, DownloadsEntryPoint::class.java).downloadsPort()
+            }.getOrNull())?.pauseAll()
             return false
         }
         return true
@@ -107,7 +109,7 @@ class DownloadsJobService : JobService() {
 class DownloadsWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     @OptIn(FlowPreview::class)
     override suspend fun doWork(): Result {
-        val runtime = DownloadsRuntime.current ?: return Result.retry()
+        val runtime = DownloadsRuntime.obtain(applicationContext) ?: return Result.retry()
         setForeground(foregroundInfo(runtime))
         val result = kotlinx.coroutines.coroutineScope {
             val notifier = launch { runtime.store.items.sample(2_000).collect { DownloadsNotifications.update(applicationContext, it) } }
@@ -116,7 +118,7 @@ class DownloadsWorker(context: Context, params: WorkerParameters) : CoroutineWor
         return if (result == DrainResult.NEEDS_NETWORK) Result.retry() else Result.success()
     }
 
-    override suspend fun getForegroundInfo(): ForegroundInfo = foregroundInfo(DownloadsRuntime.current)
+    override suspend fun getForegroundInfo(): ForegroundInfo = foregroundInfo(DownloadsRuntime.obtain(applicationContext))
 
     private fun foregroundInfo(runtime: DownloadsRuntime?): ForegroundInfo {
         val notification = DownloadsNotifications.ongoing(applicationContext, runtime?.store?.items?.value.orEmpty())

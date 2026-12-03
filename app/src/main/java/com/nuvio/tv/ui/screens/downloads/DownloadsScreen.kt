@@ -59,8 +59,8 @@ import com.nuvio.tv.core.downloads.api.DownloadsScreenPolicy
 import com.nuvio.tv.core.downloads.api.DownloadsSnapshot
 import com.nuvio.tv.ui.components.LoadingIndicator
 import com.nuvio.tv.ui.components.NuvioDialog
-import com.nuvio.tv.ui.screens.iptv.GuideFocusRequestLoop
-import com.nuvio.tv.ui.screens.iptv.requestFocusOrFalse
+import com.nuvio.tv.ui.util.FocusRequestLoop
+import com.nuvio.tv.ui.util.requestFocusLanded
 import com.nuvio.tv.ui.theme.NuvioTheme
 import kotlinx.coroutines.delay
 
@@ -121,7 +121,7 @@ fun DownloadsScreen(
         val index = entries.indexOfFirst { it is Entry.Row && it.item.id == id }
         if (index < 0) return false
         listState.scrollToItem(index)
-        return GuideFocusRequestLoop.requestUntilLanded { requesterFor(id).requestFocusOrFalse() }
+        return FocusRequestLoop.requestUntilLanded { requesterFor(id).requestFocusLanded() }
     }
 
     var openId by remember { mutableStateOf<String?>(null) }
@@ -132,9 +132,9 @@ fun DownloadsScreen(
     LaunchedEffect(view, ids.isEmpty(), entered) {
         if (entered) return@LaunchedEffect
         val landed = when {
-            view == DownloadsScreenPolicy.View.LOADING -> GuideFocusRequestLoop.requestUntilLanded { holder.requestFocusOrFalse() }.let { false }
+            view == DownloadsScreenPolicy.View.LOADING -> FocusRequestLoop.requestUntilLanded { holder.requestFocusLanded() }.let { false }
             view == DownloadsScreenPolicy.View.READY && ids.isNotEmpty() -> focusRow(lastId?.takeIf { it in ids } ?: ids.first())
-            else -> GuideFocusRequestLoop.requestUntilLanded { messageFocus.requestFocusOrFalse() }
+            else -> FocusRequestLoop.requestUntilLanded { messageFocus.requestFocusLanded() }
         }
         if (landed) entered = true
     }
@@ -144,8 +144,8 @@ fun DownloadsScreen(
         if (removedId in ids) return@LaunchedEffect
         removal = null
         val target = DownloadsScreenPolicy.afterRemoval(before, removedId, ids)
-        if (target != null) focusRow(target) else GuideFocusRequestLoop.requestUntilLanded {
-            (if (ids.isEmpty()) messageFocus else saveToFocus).requestFocusOrFalse()
+        if (target != null) focusRow(target) else FocusRequestLoop.requestUntilLanded {
+            (if (ids.isEmpty()) messageFocus else saveToFocus).requestFocusLanded()
         }
     }
 
@@ -434,7 +434,7 @@ private fun DownloadSheet(item: DownloadItem, reachable: Boolean, onAction: (Dow
     val first = remember { FocusRequester() }
     val keep = remember { FocusRequester() }
     LaunchedEffect(confirm) {
-        GuideFocusRequestLoop.requestUntilLanded(minimumAsks = 2) { (if (confirm != null) keep else first).requestFocusOrFalse() }
+        FocusRequestLoop.requestUntilLanded(minimumAsks = 2) { (if (confirm != null) keep else first).requestFocusLanded() }
     }
     NuvioDialog(
         onDismiss = onDismiss,
@@ -499,7 +499,7 @@ private fun actionLabel(action: DownloadAction): String = stringResource(
 @Composable
 private fun StoragePicker(snapshot: DownloadsSnapshot, onPick: (String) -> Unit, onDismiss: () -> Unit) {
     val current = remember { FocusRequester() }
-    LaunchedEffect(Unit) { GuideFocusRequestLoop.requestUntilLanded(minimumAsks = 2) { current.requestFocusOrFalse() } }
+    LaunchedEffect(Unit) { FocusRequestLoop.requestUntilLanded(minimumAsks = 2) { current.requestFocusLanded() } }
     NuvioDialog(onDismiss = onDismiss, title = stringResource(R.string.downloads_save_to_title), width = 560.dp, scrollable = true) {
         snapshot.volumes.forEach { volume ->
             val selected = volume.id == snapshot.selectedVolumeId
