@@ -70,7 +70,7 @@ class McpGoldenListTitlesCollectionTest {
         val pushed = dataStore.mergeOntoStored(GOLDEN, listOf(golden()))
         assertNotNull("merged blob", pushed)
         fun sources(e: JsonElement) = e.asJsonArray[0].asJsonObject["folders"].asJsonArray
-            .map { f -> f.asJsonObject["sources"].asJsonArray.map { CollectionsJsonMerge.stripNulls(it) } }
+            .map { f -> f.asJsonObject["sources"].asJsonArray.map { dropEmptyFilters(CollectionsJsonMerge.stripNulls(it)) } }
         assertEquals("sources unchanged", sources(JsonParser.parseString(GOLDEN)), sources(JsonParser.parseString(pushed!!)))
     }
 
@@ -124,5 +124,14 @@ class McpGoldenListTitlesCollectionTest {
   }
 ]
 """
+    }
+
+    /** TV writes `"filters": {}` on every TMDB source it pushes (its own editor does too); the apps read it as no filters. */
+    private fun dropEmptyFilters(e: JsonElement): JsonElement {
+        if (!e.isJsonObject) return e
+        val o = e.asJsonObject.deepCopy()
+        val f = o.get("filters")
+        if (f != null && f.isJsonObject && f.asJsonObject.size() == 0) o.remove("filters")
+        return o
     }
 }
