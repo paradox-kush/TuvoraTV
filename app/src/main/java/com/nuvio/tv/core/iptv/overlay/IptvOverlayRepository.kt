@@ -158,6 +158,31 @@ class IptvOverlayRepository @Inject constructor(
         }
     }
 
+    // ---- F32 / F3 list preferences ----------------------------------------------------------------
+
+    /** The profile's Live TV sort modes + quick filters; written locally, then pushed like any edit. */
+    fun setListPrefs(prefs: LiveListPrefs) {
+        if (_uiState.value.listPrefs == prefs) return
+        val p = profile()
+        _uiState.value = _uiState.value.copy(listPrefs = prefs) // the guide re-sorts at once, before the DB write lands
+        launchSafely("setListPrefs") {
+            db.setListPrefs(p, ChannelOrderPolicy.LIVE_SCOPE, prefs, now())
+            _uiState.value = db.snapshot(p)
+            push(p)
+        }
+    }
+
+    fun setChannelSort(mode: ChannelSortMode) = setListPrefs(_uiState.value.listPrefs.copy(channelSort = mode))
+
+    fun setCategorySort(mode: ChannelSortMode) = setListPrefs(_uiState.value.listPrefs.copy(categorySort = mode))
+
+    fun toggleQuickFilter(filter: ChannelQuickFilter) {
+        val cur = _uiState.value.listPrefs
+        setListPrefs(cur.copy(filters = if (filter in cur.filters) cur.filters - filter else cur.filters + filter))
+    }
+
+    fun clearQuickFilters() = setListPrefs(_uiState.value.listPrefs.copy(filters = emptySet()))
+
     /** After a playlist is removed, drop its channel/category overlay (twin of Mobile's onPlaylistRemoved). */
     suspend fun onPlaylistRemoved(playlistId: String) {
         val p = profile()
@@ -205,6 +230,8 @@ class IptvOverlayRepository @Inject constructor(
                     "category" -> db.setCategory(profileId, r.playlistId ?: continue, v.strOrNull("content_type") ?: "live", r.okey, CategoryOverlay(v.bool("hidden"), v.bool("pinned"), v.intOrNull("position"), v.strOrNull("rename")), r.updatedAt, deletedOverride = deleted)
                     "group" -> db.applyRemoteGroup(profileId, r.okey, r.playlistId, v.strOrNull("content_type") ?: "live", v.strOrNull("name") ?: "", v.intOrNull("position") ?: 0, r.updatedAt, deleted)
                     "member" -> r.okey.split("|", limit = 2).takeIf { it.size == 2 }?.let { db.applyRemoteMember(profileId, it[0], it[1], v.intOrNull("position") ?: 0, r.updatedAt, deleted) }
+                    // F32/F3: the Live TV sort modes + quick filters chosen on another device.
+                    ChannelOrderPolicy.SORT_KIND -> db.applyRemoteListPrefs(profileId, r.okey, r.value.toString(), r.updatedAt, deleted)
                     // F14 (lane G): a manual guide-channel pick made on another device / the web.
                     IptvOverlayDb.EPG_KIND -> {
                         db.applyRemoteEpg(profileId, r.okey, r.playlistId, v.strOrNull("guide_id"), v.strOrNull("guide_name"), r.updatedAt, deleted)

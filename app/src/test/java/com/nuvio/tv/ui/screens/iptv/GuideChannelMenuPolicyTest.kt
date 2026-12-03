@@ -56,4 +56,14 @@ class GuideChannelMenuPolicyTest {
         assertEquals("move up stays on the moved row", true, GuideChannelMenuPolicy.focusReturnsToRow(Action.MOVE_UP))
         assertEquals("move down stays on the moved row", true, GuideChannelMenuPolicy.focusReturnsToRow(Action.MOVE_DOWN))
     }
+
+    @Test
+    fun `F32 custom sort lets an unpinned channel move up and down before Hide`() {
+        assertEquals("middle", listOf(Action.MOVE_UP, Action.MOVE_DOWN, Action.HIDE),
+            GuideChannelMenuPolicy.menu(GuideSpecial.ALL, isPinned = false, indexInList = 3, listSize = 10, customUp = true, customDown = true))
+        assertEquals("top of the unpinned run", listOf(Action.MOVE_DOWN, Action.HIDE),
+            GuideChannelMenuPolicy.menu(null, isPinned = false, indexInList = 2, listSize = 10, customUp = false, customDown = true))
+        assertEquals("A-Z or Playlist order: no moves", listOf(Action.HIDE),
+            GuideChannelMenuPolicy.menu(null, isPinned = false, indexInList = 3, listSize = 10))
+    }
 }

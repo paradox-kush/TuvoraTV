@@ -49,7 +49,10 @@ data class OverlaySnapshot(
     val channels: Map<String, ChannelOverlay> = emptyMap(),      // entityId -> edit
     val categories: Map<String, CategoryOverlay> = emptyMap(),   // categoryKey -> edit
     val groups: List<CustomGroup> = emptyList(),
+    /** F32/F3: the profile's Live TV sort modes + quick filters (synced as overlay kind "sort"). */
+    val listPrefs: LiveListPrefs = LiveListPrefs.DEFAULT,
 ) {
+    /** No per-entity edits. [listPrefs] is not an edit of any row, so it does not count here. */
     val isEmpty: Boolean get() = channels.isEmpty() && categories.isEmpty() && groups.isEmpty()
 
     companion object {

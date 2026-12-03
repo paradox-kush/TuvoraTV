@@ -22,12 +22,21 @@ object GuideChannelMenuPolicy {
         isPinned: Boolean,
         indexInList: Int,
         listSize: Int,
+        /** F32: with the Custom sort, an unpinned channel can move up / down (ChannelOrderPolicy.customMove). */
+        customUp: Boolean = false,
+        customDown: Boolean = false,
     ): List<Action> {
         val favouritesView = special == GuideSpecial.FAVORITES || special == GuideSpecial.ALL_FAVORITES
         val pinnedInProviderView = isPinned && (special == null || special == GuideSpecial.ALL)
         // Unpin: a pinned channel can be unpinned where the pin shows (pins come from "Pin all" or the website).
         val unpin = pinnedInProviderView
-        if (!favouritesView && !pinnedInProviderView) return listOf(Action.HIDE)
+        if (!favouritesView && !pinnedInProviderView) {
+            return buildList {
+                if (customUp) add(Action.MOVE_UP)
+                if (customDown) add(Action.MOVE_DOWN)
+                add(Action.HIDE)
+            }
+        }
         return buildList {
             if (indexInList > 0) add(Action.MOVE_UP)
             if (indexInList in 0 until listSize - 1) add(Action.MOVE_DOWN)

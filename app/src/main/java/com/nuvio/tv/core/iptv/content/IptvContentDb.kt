@@ -1159,6 +1159,17 @@ class IptvContentDb internal constructor(context: Context, dbName: String) {
         }
     }
 
+    /**
+     * F3 "Has guide": the stored guide keys that still have a programme ending after [nowMs], in one read
+     * over the `epg_prune (playlist_id, end_ms)` index. Empty = no stored guide for this partition.
+     */
+    suspend fun epgKeysWithListings(playlistId: String, nowMs: Long): Set<String> = withContext(Dispatchers.IO) {
+        db.rawQuery(
+            "SELECT DISTINCT channel_id FROM epg_programmes WHERE playlist_id = ? AND end_ms > ?",
+            arrayOf(playlistId, nowMs.toString()),
+        ).use { c -> buildSet { while (c.moveToNext()) add(c.getString(0)) } }
+    }
+
     /** F5: every lineup channel's matched stored guide key for one partition (sid → key), in one read. */
     suspend fun epgChannelMap(playlistId: String): Map<Int, String> = withContext(Dispatchers.IO) {
         db.rawQuery("SELECT sid, guide_key FROM epg_channel_map WHERE playlist_id = ?", arrayOf(playlistId)).use { c ->
