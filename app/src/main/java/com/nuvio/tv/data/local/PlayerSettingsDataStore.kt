@@ -383,6 +383,8 @@ data class PlayerSettings(
     val streamAutoPlaySelectedAddons: Set<String> = emptySet(),
     val streamAutoPlaySelectedPlugins: Set<String> = emptySet(),
     val streamAutoPlayRegex: String = "",
+    /** F100: IPTV (Xtream/Stalker/M3U VOD) source groups lead the stream list and autoplay order. */
+    val showIptvSourcesFirst: Boolean = false,
     val postPlayRecommendationsEnabled: Boolean = true,
     val postPlayMovieThresholdPercent: Int = DEFAULT_POST_PLAY_MOVIE_THRESHOLD_PERCENT,
     val streamAutoPlayNextEpisodeEnabled: Boolean = false,
@@ -744,6 +746,7 @@ class PlayerSettingsDataStore @Inject constructor(
         intPreferencesKey("stream_auto_play_fallback_startup_timeout_seconds")
     private val streamAutoPlayPreferBingeGroupForNextEpisodeKey = booleanPreferencesKey("stream_auto_play_prefer_bingegroup_next_episode")
     private val streamAutoPlayReuseBingeGroupKey = booleanPreferencesKey("stream_auto_play_reuse_binge_group")
+    private val showIptvSourcesFirstKey = booleanPreferencesKey("show_iptv_sources_first")
     private val streamAutoPlayTimeoutSecondsKey = intPreferencesKey("stream_auto_play_timeout_seconds")
     private val preloadNextEpisodeSourcesKey = booleanPreferencesKey("preload_next_episode_sources")
     private val stillWatchingEnabledKey = booleanPreferencesKey("still_watching_enabled")
@@ -1199,6 +1202,7 @@ class PlayerSettingsDataStore @Inject constructor(
                     prefs[streamAutoPlayPreferBingeGroupForNextEpisodeKey] ?: true,
                 streamAutoPlayReuseBingeGroup =
                     prefs[streamAutoPlayReuseBingeGroupKey] ?: false,
+                showIptvSourcesFirst = prefs[showIptvSourcesFirstKey] ?: false,
                 streamAutoPlayTimeoutSeconds = PlayerSettings.applyLegacyTimeoutSentinelMigration(
                     prefs[streamAutoPlayTimeoutSecondsKey]
                 ),
@@ -1646,6 +1650,12 @@ class PlayerSettingsDataStore @Inject constructor(
     suspend fun setStreamAutoPlayPreferBingeGroupForNextEpisode(enabled: Boolean) {
         store().edit { prefs ->
             prefs[streamAutoPlayPreferBingeGroupForNextEpisodeKey] = enabled
+        }
+    }
+
+    suspend fun setShowIptvSourcesFirst(enabled: Boolean) {
+        store().edit { prefs ->
+            prefs[showIptvSourcesFirstKey] = enabled
         }
     }
 

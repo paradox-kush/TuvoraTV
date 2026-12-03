@@ -87,6 +87,13 @@ internal fun PlaybackStreamSelectionSection(
         settings.streamAutoPlaySource
     }
 
+    SettingsToggleRow(
+        title = stringResource(R.string.show_iptv_sources_first),
+        subtitle = stringResource(R.string.show_iptv_sources_first_sub),
+        checked = settings.showIptvSourcesFirst,
+        onToggle = { onUpdate { setShowIptvSourcesFirst(!settings.showIptvSourcesFirst) } }
+    )
+
     SettingsActionRow(
         title = stringResource(R.string.autoplay_stream_selection),
         subtitle = null,

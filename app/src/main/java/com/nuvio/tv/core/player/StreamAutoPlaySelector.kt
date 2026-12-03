@@ -14,9 +14,15 @@ object StreamAutoPlaySelector {
     fun orderAddonStreams(
         streams: List<AddonStreams>,
         installedOrder: List<String>,
-        preferredNames: Set<String> = emptySet()
+        preferredNames: Set<String> = emptySet(),
+        iptvFirst: Boolean = false
     ): List<AddonStreams> {
         if (streams.isEmpty()) return streams
+        if (iptvFirst) {
+            // F100: IPTV match groups lead (arrival order kept); everything else keeps today's order.
+            val (iptv, rest) = streams.partition { it.isIptvGroup() }
+            return iptv + orderAddonStreams(rest, installedOrder, preferredNames)
+        }
         if (preferredNames.isNotEmpty()) {
             val (preferred, rest) = streams.partition { it.addonName in preferredNames }
             return preferred + orderAddonStreams(rest, installedOrder)
@@ -37,6 +43,15 @@ object StreamAutoPlaySelector {
         val orderedAddons = addonEntries.sortedBy { addonRankByName.getValue(it.addonName) }
         return directDebridEntries + orderedAddons + pluginEntries
     }
+
+    /**
+     * An IPTV source group: every Xtream, Stalker and M3U VOD match group is built from streams
+     * tagged `deviceSourceKind = "iptv"` (XtreamStreamSource / StreamRepositoryImpl). Media servers
+     * are tagged "media_server" and add-ons "addon", so neither is caught here.
+     */
+    fun AddonStreams.isIptvGroup(): Boolean = streams.any { it.deviceSourceKind == IPTV_SOURCE_KIND }
+
+    private const val IPTV_SOURCE_KIND = "iptv"
 
     private fun isPlayable(stream: Stream): Boolean {
         // External URL streams (e.g. error pages, web links) are not playable.
