@@ -112,6 +112,8 @@ class StreamScreenViewModel @Inject constructor(
     private val serverPlayback: ServerPlayback,
     party: com.nuvio.tv.core.party.PartyRepository,
     private val profileManager: com.nuvio.tv.core.profile.ProfileManager,
+    private val downloads: com.nuvio.tv.core.downloads.api.DownloadsPort,
+    private val xtreamAccounts: com.nuvio.tv.data.local.XtreamAccountStore,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
     private var autoPlayHandledForSession = false
@@ -1427,6 +1429,82 @@ class StreamScreenViewModel @Inject constructor(
     }
 
     fun abandonPendingUsenetPlayback() = pendingUsenetPlayback.release()
+
+    private val _downloadResults = kotlinx.coroutines.flow.MutableSharedFlow<com.nuvio.tv.core.downloads.api.DownloadEnqueueResult>(extraBufferCapacity = 4)
+    /** One result per "Download file" pick, for the screen's toast (Mobile's wording). */
+    val downloadResults: kotlinx.coroutines.flow.SharedFlow<com.nuvio.tv.core.downloads.api.DownloadEnqueueResult> = _downloadResults
+
+    /**
+     * "Download file" on a stream. The link is prepared the way playback prepares it, minus the overlay:
+     * a cached debrid torrent is resolved now (its link expires, so the download records that); a
+     * deferred Stalker edition is NOT minted here - the engine mints a fresh single-use link per attempt.
+     */
+    fun downloadStream(stream: Stream) {
+        viewModelScope.launch {
+            _downloadResults.emit(
+                try {
+                    enqueueDownload(stream)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    Log.w(TAG, "download enqueue failed: ${error.javaClass.simpleName}")
+                    com.nuvio.tv.core.downloads.api.DownloadEnqueueResult.LINK_UNAVAILABLE
+                }
+            )
+        }
+    }
+
+    private suspend fun enqueueDownload(stream: Stream): com.nuvio.tv.core.downloads.api.DownloadEnqueueResult {
+        val deferred = streamRepository.isDeferredIptvUrl(stream.url)
+        var url = stream.getStreamUrl()
+        var debridResolved = false
+        if (!deferred && stream.serverTarget == null && stream.isReadyForDebridPreparation()) {
+            when (val result = directDebridResolver.resolve(stream, season, episode)) {
+                is DirectDebridResolveResult.Success -> { url = result.url; debridResolved = true }
+                else -> return com.nuvio.tv.core.downloads.api.DownloadEnqueueResult.LINK_UNAVAILABLE
+            }
+        }
+        val account = stream.deviceSourceRef?.takeIf { stream.deviceSourceKind == "iptv" }
+            ?.let { ref -> xtreamAccounts.accounts.first().firstOrNull { it.id == ref } }
+        val decision = com.nuvio.tv.core.downloads.api.DownloadSourcePolicy.decide(
+            com.nuvio.tv.core.downloads.api.DownloadSourcePolicy.Facts(
+                url = url,
+                isTorrentOnly = stream.isTorrent() && !debridResolved,
+                isUsenet = stream.isUsenet(),
+                isExternal = stream.isExternal(),
+                // A media server link is minted per playback session; not offered for download yet.
+                isYouTubeOnly = stream.youTubeIdToResolve() != null || stream.serverTarget != null,
+                isDeferred = deferred,
+                singleUseProvider = account?.sourceType == com.nuvio.tv.core.iptv.XtreamAccount.SOURCE_STALKER,
+                debridResolved = debridResolved,
+            )
+        )
+        val accept = when (decision) {
+            is com.nuvio.tv.core.downloads.api.DownloadSourcePolicy.Decision.Reject -> return decision.result
+            is com.nuvio.tv.core.downloads.api.DownloadSourcePolicy.Decision.Accept -> decision
+        }
+        return downloads.enqueue(
+            com.nuvio.tv.core.downloads.api.DownloadRequest(
+                contentType = contentType,
+                contentId = contentId ?: videoId.substringBefore(":"),
+                videoId = videoId,
+                title = contentName ?: title,
+                poster = poster,
+                backdrop = backdrop,
+                logo = logo,
+                season = season,
+                episode = episode,
+                episodeTitle = episodeName,
+                streamName = stream.name ?: stream.addonName,
+                providerName = stream.addonName,
+                url = url.orEmpty(),
+                headers = if (debridResolved) emptyMap() else stream.behaviorHints?.proxyHeaders?.request.orEmpty(),
+                linkKind = accept.linkKind,
+                renewUrl = accept.renewUrl,
+                connectionGroup = account?.id,
+            )
+        )
+    }
 
     suspend fun resolveStreamForPlayback(
         stream: Stream,

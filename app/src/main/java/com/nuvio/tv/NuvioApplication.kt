@@ -103,6 +103,7 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory, Configurat
     @Inject lateinit var xtreamAccountStore: dagger.Lazy<com.nuvio.tv.data.local.XtreamAccountStore>
     @Inject lateinit var deviceClaimCoordinator: dagger.Lazy<com.nuvio.tv.core.iptv.DeviceClaimCoordinator>
     @Inject lateinit var recordingsPort: com.nuvio.tv.core.recordings.api.RecordingsPort
+    @Inject lateinit var downloadsPort: com.nuvio.tv.core.downloads.api.DownloadsPort
     @Inject lateinit var calendarComingUpContributor: dagger.Lazy<com.nuvio.tv.core.calendar.CalendarComingUpContributor>
 
     @Inject lateinit var plexArtworkSigner: dagger.Lazy<PlexArtworkSigner>
@@ -199,6 +200,9 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory, Configurat
         // Ledger recovery + handing overdue schedules to the service wait for the first visible Activity.
         com.nuvio.tv.core.recordings.api.RecordingsAccess.register(recordingsPort)
         com.nuvio.tv.core.recordings.api.RecordingsAndroid.installAppStartHook(this, recordingsPort)
+        // Downloads: the job / worker are not injected either; interrupted downloads resume once the app is visible.
+        com.nuvio.tv.core.downloads.api.DownloadsAccess.register(downloadsPort)
+        com.nuvio.tv.core.downloads.api.DownloadsAndroid.installAppStartHook(this, downloadsPort)
         // Own sources register into the plural source ports (id predicates, search) before anything asks.
         // The search provider is built on its first use, not here (its graph is the IPTV index + overlay).
         com.nuvio.tv.core.iptv.IptvSourceRegistrations.register(

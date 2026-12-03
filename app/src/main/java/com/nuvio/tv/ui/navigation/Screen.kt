@@ -195,6 +195,7 @@ sealed class Screen(val route: String) {
         }
     }
     data object Recordings : Screen("recordings")
+    data object Downloads : Screen("downloads")
 
     /** Several live channels on one screen. [START_ARGUMENT] is the channel to open as tile 0; no argument = the queued channels, else the last grid. */
     data object Multiview : Screen("multiview?start={start}") {

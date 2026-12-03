@@ -1528,6 +1528,34 @@ private fun PlaybackNavHost(
             )
         }
 
+        rootComposable(Screen.Downloads.route) {
+            com.nuvio.tv.ui.screens.downloads.DownloadsScreen(
+                onBack = { navController.popBackStack() },
+                // A finished download is a file in the app's own storage (or on its USB drive): the player opens
+                // the file:// URI directly. The content ids ride along, so watch progress lands on the title as usual.
+                onPlay = { item, uri ->
+                    navController.navigate(
+                        Screen.Player.createRoute(
+                            streamUrl = uri,
+                            title = item.title,
+                            streamName = item.streamName,
+                            contentId = item.contentId,
+                            contentType = item.contentType,
+                            contentName = item.title,
+                            poster = item.poster,
+                            backdrop = item.backdrop,
+                            logo = item.logo,
+                            videoId = item.videoId,
+                            season = item.season,
+                            episode = item.episode,
+                            episodeTitle = item.episodeTitle,
+                            addonName = item.providerName,
+                        )
+                    )
+                },
+            )
+        }
+
         rootComposable(Screen.Library.route) { backStackEntry ->
             LibraryScreen(
                 showBuiltInHeader = !hideBuiltInHeaders,
