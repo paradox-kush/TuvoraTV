@@ -71,6 +71,8 @@ enum class LoadSurface(val key: String, val stallMs: Long, val reportsEveryOutco
      * `http_<status>` or the exception type, never a host or message.
      */
     SERIES_INFO("series_info", 20_000L, reportsEveryOutcome = false),
+    /** F5 "Shows in the guide": a programme search of the stored guide (local reads only). Failures only. */
+    GUIDE_SEARCH("guide_search", 15_000L, reportsEveryOutcome = false),
     /**
      * B256: one live viewing's terminal outcome (a channel that played and then failed, or a wait the
      * session never ended). Not a [run] surface: the playback owner reports it through [BoundedLoad.report]

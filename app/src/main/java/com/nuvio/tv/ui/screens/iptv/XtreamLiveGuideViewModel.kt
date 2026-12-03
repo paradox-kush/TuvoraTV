@@ -708,8 +708,7 @@ class XtreamLiveGuideViewModel @Inject constructor(
      * Ranked matches for the current query from the whole lineup, without the channels the viewer hid
      * or those in a hidden group (F01). Blank query = nothing yet. Null = the lineup failed to load.
      */
-    private suspend fun searchResults(acc: XtreamAccount): List<GuideChannel>? {
-        val query = _uiState.value.searchQuery
+    private suspend fun searchResults(acc: XtreamAccount, query: String = _uiState.value.searchQuery): List<GuideChannel>? {
         if (query.isBlank()) return emptyList()
         val pool = lineupFor(acc) ?: return null
         return withContext(Dispatchers.Default) {
@@ -726,6 +725,111 @@ class XtreamLiveGuideViewModel @Inject constructor(
             ).take(SEARCH_CAP)
         }
     }
+
+    private val _searchChannelCount = MutableStateFlow<Int?>(null)
+    /** F5: how many channels the search box's text matches (null while unknown) — the "Channels (n)" tab. */
+    val searchChannelCount: StateFlow<Int?> = _searchChannelCount.asStateFlow()
+    private var channelCountJob: Job? = null
+
+    /**
+     * F5: the guide's search box text changed. Counts the channel matches and runs the programme search, both
+     * debounced; the channel list itself changes only when the viewer asks for it ([searchChannels]).
+     */
+    fun onSearchText(query: String) {
+        showSearch.onQuery(query)
+        channelCountJob?.cancel()
+        if (query.isBlank()) { _searchChannelCount.value = null; return }
+        channelCountJob = viewModelScope.launch {
+            delay(GuideShowSearchController.DEBOUNCE_MS)
+            val acc = account ?: return@launch
+            _searchChannelCount.value = runCatchingCancellable { searchResults(acc, query.trim())?.size }.getOrNull()
+        }
+    }
+
+    /** F5: the search box closed. */
+    fun onSearchClosed() {
+        channelCountJob?.cancel()
+        _searchChannelCount.value = null
+        showSearch.clear()
+    }
+
+    /** F5: the guide channels the last programme search mapped airings to, by content id (Replay / Record need them). */
+    @Volatile private var showSearchChannels: Map<String, GuideChannel> = emptyMap()
+
+    /**
+     * F5 "Shows in the guide": the search box also searches the stored guide for programmes. Debounced, bounded
+     * (BoundedLoad GUIDE_SEARCH), and run only on a typed query or Retry — never on a timer.
+     */
+    val showSearch = GuideShowSearchController(viewModelScope, { q -> searchGuideProgrammes(q) })
+
+    /** F5: the airing's channel as a guide row (the whole lineup, not only the shown category); null if it left. */
+    fun showSearchChannel(contentId: String): GuideChannel? = showSearchChannels[contentId]
+
+    /**
+     * Every stored airing whose title matches [query] on this playlist's lineup (hidden channels and hidden groups
+     * left out, as the channel search does), grouped by show — see [com.nuvio.tv.core.iptv.GuideProgrammeSearchPolicy].
+     * Local reads only, with the guide's own key ladder: the channel's catch-up table (`sid:<id>`), the XMLTV lane
+     * ([com.nuvio.tv.core.iptv.epg.XmltvClient.guideKeysBySid]) and a Stalker portal's bulk guide (keyed by its
+     * channel id). Throws when the store or the lineup cannot be read: the screen shows Failed with Retry, never
+     * "nothing in the guide".
+     */
+    private suspend fun searchGuideProgrammes(query: String): List<com.nuvio.tv.core.iptv.GuideProgrammeSearchPolicy.Group> {
+        val acc = account ?: return emptyList()
+        val tokens = com.nuvio.tv.core.iptv.GuideProgrammeSearchPolicy.queryTokens(query)
+        if (tokens.isEmpty()) return emptyList()
+        val pool = lineupFor(acc) ?: error("lineup unavailable")
+        val catchUpSupported = _uiState.value.catchUpSupported
+        return withContext(Dispatchers.Default) {
+            val overlay = overlayRepository.uiState.value
+            val hiddenIds = com.nuvio.tv.core.iptv.overlay.IptvHiddenItemsPolicy.hiddenCategoryIds(
+                playlistId = acc.id,
+                contentType = XtreamAccount.TYPE_LIVE,
+                categories = categoriesCache[acc.id].orEmpty().map { com.nuvio.tv.core.iptv.overlay.IptvHiddenItemsPolicy.NamedCategory(it.id, it.name) },
+                overlay = overlay.categories,
+            )
+            val channels = com.nuvio.tv.core.iptv.overlay.IptvHiddenItemsPolicy.visibleHits(
+                pool, hiddenIds, overlay.channels, categoryOf = { it.categoryId }, entityOf = { it.entityId },
+            )
+            showSearchChannels = channels.associateBy { it.contentId }
+            val mainPartition = acc.id
+            val xmltvPartition = xmltv.partitionOf(acc)
+            val guideKeys = xmltv.guideKeysBySid(acc)
+            // Keys are "<partition>|<channel_id>" so a numeric XMLTV id can never collide with a Stalker sid row.
+            fun k(partition: String, channelId: String) = "$partition|$channelId"
+            val byKey = HashMap<String, MutableList<com.nuvio.tv.core.iptv.GuideProgrammeSearchPolicy.Channel>>()
+            for (ch in channels) {
+                if (ch.streamId <= 0) continue
+                val c = com.nuvio.tv.core.iptv.GuideProgrammeSearchPolicy.Channel(
+                    contentId = ch.contentId,
+                    name = ch.name,
+                    logo = ch.logo,
+                    // A playlist that cannot build a catch-up link never offers Replay (the guide cell's own rule).
+                    hasArchive = ch.hasArchive && catchUpSupported,
+                    catchUpDays = ch.catchUpDays,
+                    replayNeedsProgrammeId = ch.replayNeedsProgrammeId,
+                )
+                byKey.getOrPut(k(mainPartition, epgChannelKey(ch.streamId))) { ArrayList() }.add(c)
+                guideKeys[ch.streamId]?.let { byKey.getOrPut(k(xmltvPartition, it)) { ArrayList() }.add(c) }
+                if (acc.sourceType == XtreamAccount.SOURCE_STALKER) {
+                    byKey.getOrPut(k(mainPartition, ch.streamId.toString())) { ArrayList() }.add(c)
+                }
+            }
+            val window = com.nuvio.tv.core.iptv.GuideProgrammeSearchPolicy.searchWindow(
+                System.currentTimeMillis(), channels.maxOfOrNull { it.catchUpDays } ?: 0,
+            )
+            val hits = listOf(mainPartition, xmltvPartition).distinct().flatMap { partition ->
+                contentDb.epgTitleSearch(partition, tokens, window.first, window.last, com.nuvio.tv.core.iptv.GuideProgrammeSearchPolicy.STORE_LIMIT)
+                    .map { com.nuvio.tv.core.iptv.GuideProgrammeSearchPolicy.Hit(k(partition, it.channelId), it.title, it.startMs, it.endMs, it.hasArchive && catchUpSupported, it.programmeId) }
+            }
+            com.nuvio.tv.core.iptv.GuideProgrammeSearchPolicy.search(
+                query, hits, byKey, System.currentTimeMillis(),
+                canRecord = recordsLive, canRemind = true,
+            )
+        }
+    }
+
+    /** F5: whether a future airing can be recorded on this device (Android TV records live: always true here). */
+    @Volatile var recordsLive: Boolean = true
 
     /**
      * F02: hide a provider category from the TV (MENU on the category column, confirmed first). Keyed on

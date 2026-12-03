@@ -258,6 +258,21 @@ private fun PlaybackNavHost(
             }
         }
     }
+    // F5: the programme-reminder card's Watch (mounted app-wide in MainActivity) plays its channel. Only this host
+    // collects the one-shot flow, so a Watch can never run twice.
+    val programmeReminderViewModel =
+        androidx.hilt.navigation.compose.hiltViewModel<com.nuvio.tv.ui.screens.reminders.ProgrammeReminderViewModel>()
+    LaunchedEffect(navController) {
+        programmeReminderViewModel.watchRequests.collect { contentId ->
+            val owner = navController.currentBackStackEntry ?: return@collect
+            dispatchLiveOrElse(
+                owner = owner,
+                contentId = contentId,
+                origin = CleanLiveLaunchOrigin.REMINDER,
+                onNonLive = {},
+            )
+        }
+    }
     fun openPartyMedia(media: PartyMedia) {
         if (navController.currentDestination?.route?.startsWith("player/") == true) navController.popBackStack()
         navController.navigate(

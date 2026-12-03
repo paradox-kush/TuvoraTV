@@ -16,6 +16,8 @@ enum class CleanLiveLaunchOrigin {
     FOLDER,
     CATALOG_SEE_ALL,
     HOME,
+    /** F5: the programme-reminder card's Watch (over any screen). */
+    REMINDER,
 }
 
 /** Display-only launch metadata. Transport-shaped labels are discarded before storage. */

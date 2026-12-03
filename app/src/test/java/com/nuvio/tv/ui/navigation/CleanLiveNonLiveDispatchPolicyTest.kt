@@ -34,6 +34,16 @@ class CleanLiveNonLiveDispatchPolicyTest {
     }
 
     @Test
+    fun `a programme reminder's Watch with a non-live id surfaces feedback`() {
+        // F5: the reminder card names a live channel; anything else is an unopenable request, never a silent no-op.
+        assertEquals(
+            "reminder non-live dispatch must surface feedback",
+            CleanLiveNonLiveOutcome.Feedback(CleanLiveIngressFeedback.INVALID_REQUEST),
+            CleanLiveNonLiveDispatchPolicy.outcome(CleanLiveLaunchOrigin.REMINDER),
+        )
+    }
+
+    @Test
     fun `content-card ingresses hand a non-live id to their native detail route`() {
         // These origins list mixed content: a non-live id is a movie/series/collection item, so
         // handing off to the caller's detail navigation is the correct, non-silent behaviour.
