@@ -1,7 +1,7 @@
 package com.nuvio.tv.ui.screens.player.clean
 
 import androidx.lifecycle.ViewModel
-import com.nuvio.tv.core.radar.LiveNowShowingGame
+import com.nuvio.tv.core.contracts.LiveGameLookup
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -11,11 +11,11 @@ import javax.inject.Inject
 
 /**
  * S1b: the live player's Game control state — the game route id for what the channel is showing now, or null. The route
- * asks [check] while the player is resumed; the decision is the shared [com.nuvio.tv.core.radar.NowShowingGamePolicy].
+ * asks [check] while the player is resumed; the answer comes through the neutral [LiveGameLookup] port.
  */
 @HiltViewModel
 class LiveNowShowingViewModel @Inject constructor(
-    private val lookup: LiveNowShowingGame,
+    private val lookup: LiveGameLookup,
 ) : ViewModel() {
     private val _gameId = MutableStateFlow<String?>(null)
     val gameId: StateFlow<String?> = _gameId.asStateFlow()
