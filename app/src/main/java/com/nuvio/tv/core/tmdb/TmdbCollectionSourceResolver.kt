@@ -15,12 +15,20 @@ import com.nuvio.tv.data.remote.api.TmdbPersonCreditCrew
 import com.nuvio.tv.domain.model.CatalogRow
 import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.MetaPreview
+import com.nuvio.tv.data.remote.api.TmdbDetailsResponse
+import com.nuvio.tv.domain.model.PickedTitle
+import com.nuvio.tv.domain.model.PickedTitlesCollectionSource
 import com.nuvio.tv.domain.model.PosterShape
 import com.nuvio.tv.domain.model.TmdbCollectionMediaType
 import com.nuvio.tv.domain.model.TmdbCollectionSort
 import com.nuvio.tv.domain.model.TmdbCollectionSource
 import com.nuvio.tv.domain.model.TmdbCollectionSourceType
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
@@ -63,6 +71,86 @@ class TmdbCollectionSourceResolver @Inject constructor(
         result.fold(
             onSuccess = { emit(NetworkResult.Success(it)) },
             onFailure = { emit(NetworkResult.Error(it.message ?: string(R.string.tmdb_error_load_source))) }
+        )
+    }
+
+    /**
+     * Picked-titles row: loads each chosen title from TMDB on the device (movie/{id} or tv/{id}),
+     * in the author's order, [PickedTitlesPolicy.PAGE_SIZE] per page. An id TMDB does not know is
+     * skipped; only when every id of the page fails does the row report not-found.
+     */
+    fun resolvePickedTitles(source: PickedTitlesCollectionSource, page: Int = 1): Flow<NetworkResult<CatalogRow>> = flow {
+        emit(NetworkResult.Loading)
+        val result = runCatching {
+            withContext(Dispatchers.IO) {
+                val language = tmdbSettingsDataStore.settings.first().language
+                val wanted = PickedTitlesPolicy.pageItems(source.items, page)
+                val gate = Semaphore(PickedTitlesPolicy.MAX_CONCURRENCY)
+                val previews = coroutineScope {
+                    wanted.map { pick -> async { gate.withPermit { loadPickedTitle(pick, language) } } }.awaitAll()
+                }
+                val items = PickedTitlesPolicy.keepResolved(previews)
+                if (items.isEmpty()) error(string(R.string.tmdb_error_titles_not_found))
+                val allTv = wanted.all { it.mediaType == TmdbCollectionMediaType.TV }
+                val rawType = if (allTv) "series" else "movie"
+                CatalogRow(
+                    addonId = "tmdb",
+                    addonName = "TMDB",
+                    addonBaseUrl = "",
+                    catalogId = "titles_" + source.items.joinToString("_") { "${it.mediaType.value}${it.tmdbId}" }.hashCode().toUInt().toString(16),
+                    catalogName = source.title,
+                    type = ContentType.fromString(rawType),
+                    rawType = rawType,
+                    items = items,
+                    isLoading = false,
+                    hasMore = PickedTitlesPolicy.hasMore(source.items, page),
+                    currentPage = page,
+                    supportsSkip = false,
+                    skipStep = PickedTitlesPolicy.PAGE_SIZE
+                )
+            }
+        }
+        result.fold(
+            onSuccess = { emit(NetworkResult.Success(it)) },
+            onFailure = { emit(NetworkResult.Error(it.message ?: string(R.string.tmdb_error_load_source))) }
+        )
+    }
+
+    private suspend fun loadPickedTitle(pick: PickedTitle, language: String): MetaPreview? = runCatching {
+        val response = when (PickedTitlesPolicy.endpointFor(pick.mediaType)) {
+            PickedTitlesPolicy.Endpoint.MOVIE_DETAILS -> tmdbApi.getMovieDetails(pick.tmdbId, BuildConfig.TMDB_API_KEY, language)
+            PickedTitlesPolicy.Endpoint.TV_DETAILS -> tmdbApi.getTvDetails(pick.tmdbId, BuildConfig.TMDB_API_KEY, language)
+        }
+        response.body()?.toPreview(pick.mediaType)
+    }.getOrNull()
+
+    private fun TmdbDetailsResponse.toPreview(mediaType: TmdbCollectionMediaType): MetaPreview? {
+        val title = title?.takeIf { it.isNotBlank() }
+            ?: name?.takeIf { it.isNotBlank() }
+            ?: originalTitle?.takeIf { it.isNotBlank() }
+            ?: originalName?.takeIf { it.isNotBlank() }
+            ?: return null
+        val contentType = if (mediaType == TmdbCollectionMediaType.TV) ContentType.SERIES else ContentType.MOVIE
+        val rawType = if (mediaType == TmdbCollectionMediaType.TV) "series" else "movie"
+        val date = when (mediaType) {
+            TmdbCollectionMediaType.MOVIE -> releaseDate
+            TmdbCollectionMediaType.TV -> firstAirDate
+        }
+        return MetaPreview(
+            id = "tmdb:$id",
+            type = contentType,
+            rawType = rawType,
+            name = title,
+            poster = imageUrl(posterPath, "w500") ?: imageUrl(backdropPath, "w780"),
+            posterShape = PosterShape.POSTER,
+            background = imageUrl(backdropPath, "w1280"),
+            logo = null,
+            description = overview?.takeIf { it.isNotBlank() },
+            releaseInfo = date?.take(4),
+            released = date?.takeIf { it.isNotBlank() },
+            imdbRating = voteAverage?.toFloat(),
+            voteCount = voteCount,
+            genres = emptyList()
         )
     }
 

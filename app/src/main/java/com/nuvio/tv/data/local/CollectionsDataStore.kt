@@ -18,6 +18,8 @@ import com.nuvio.tv.domain.model.CollectionCatalogSource
 import com.nuvio.tv.domain.model.CollectionFolder
 import com.nuvio.tv.domain.model.CollectionSource
 import com.nuvio.tv.domain.model.FolderViewMode
+import com.nuvio.tv.domain.model.PickedTitle
+import com.nuvio.tv.domain.model.PickedTitlesCollectionSource
 import com.nuvio.tv.domain.model.PosterShape
 import com.nuvio.tv.domain.model.TmdbCollectionFilters
 import com.nuvio.tv.domain.model.TmdbCollectionMediaType
@@ -196,11 +198,15 @@ class CollectionsDataStore @Inject constructor(
                         val isAddonSource = provider == null || provider == "addon"
                         val isTmdbSource = provider == "tmdb"
                         val isTraktSource = provider == "trakt"
+                        val isTitlesSource = provider == "titles"
                         if (isAddonSource && (source["addonId"] !is String || source["type"] !is String || source["catalogId"] !is String)) {
                             return ValidationResult(false, appContext.getString(com.nuvio.tv.R.string.collections_import_error_source_required_fields, title, folderTitle, k + 1))
                         }
                         if (isTmdbSource && source["tmdbSourceType"] !is String) {
                             return ValidationResult(false, appContext.getString(com.nuvio.tv.R.string.collections_import_error_missing_tmdb_type, title, folderTitle, k + 1))
+                        }
+                        if (isTitlesSource && (source["items"] as? List<*>).isNullOrEmpty()) {
+                            return ValidationResult(false, appContext.getString(com.nuvio.tv.R.string.collections_import_error_source_required_fields, title, folderTitle, k + 1))
                         }
                         if (isTraktSource && (source["traktListId"] as? Number)?.toLong() == null) {
                             return ValidationResult(false, appContext.getString(com.nuvio.tv.R.string.collections_import_error_missing_trakt_list_id, title, folderTitle, k + 1))
@@ -293,7 +299,15 @@ class CollectionsDataStore @Inject constructor(
         val mediaType: String? = null,
         val sortBy: String? = null,
         val sortHow: String? = null,
-        val filters: SerializableTmdbFilters? = null
+        val filters: SerializableTmdbFilters? = null,
+        val items: List<SerializablePickedTitle>? = null
+    )
+
+    @androidx.annotation.Keep
+    private data class SerializablePickedTitle(
+        val tmdbId: Int? = null,
+        val mediaType: String? = null,
+        val name: String? = null
     )
 
     @androidx.annotation.Keep
@@ -385,6 +399,13 @@ class CollectionsDataStore @Inject constructor(
                 mediaType = mediaType.name,
                 sortBy = sortBy,
                 sortHow = sortHow
+            )
+            is PickedTitlesCollectionSource -> SerializableSource(
+                provider = "titles",
+                title = title,
+                items = items.map {
+                    SerializablePickedTitle(tmdbId = it.tmdbId, mediaType = it.mediaType.name, name = it.name)
+                }
             )
         }
     }
@@ -481,6 +502,22 @@ class CollectionsDataStore @Inject constructor(
                     } ?: TmdbCollectionMediaType.MOVIE,
                     sortBy = TraktListSort.normalize(sortBy),
                     sortHow = TraktSortHow.normalize(sortHow)
+                )
+            }
+            "titles" -> {
+                val picked = items.orEmpty().mapNotNull { raw ->
+                    val id = raw.tmdbId?.takeIf { it > 0 } ?: return@mapNotNull null
+                    val media = when (raw.mediaType?.uppercase()) {
+                        "MOVIE" -> TmdbCollectionMediaType.MOVIE
+                        "TV" -> TmdbCollectionMediaType.TV
+                        else -> return@mapNotNull null
+                    }
+                    PickedTitle(tmdbId = id, mediaType = media, name = raw.name)
+                }
+                if (picked.isEmpty()) return null
+                PickedTitlesCollectionSource(
+                    title = title?.takeIf { it.isNotBlank() } ?: "Picks",
+                    items = picked
                 )
             }
             // Anything else (e.g. a future "mdblist") is not ours to interpret: null here means

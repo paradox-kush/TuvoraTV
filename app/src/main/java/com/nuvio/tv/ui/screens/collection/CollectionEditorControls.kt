@@ -333,6 +333,7 @@ fun collectionSourceKey(source: CollectionSource): String {
         is AddonCatalogCollectionSource -> "addon_${source.addonId}_${source.type}_${source.catalogId}_${source.genre.orEmpty()}"
         is TmdbCollectionSource -> "tmdb_${source.sourceType}_${source.tmdbId}_${source.mediaType}_${source.sortBy}_${source.title}_${source.filters.hashCode()}"
         is TraktCollectionSource -> "trakt_${source.traktListId}_${source.mediaType}_${source.sortBy}_${source.sortHow}_${source.title}"
+        is com.nuvio.tv.domain.model.PickedTitlesCollectionSource -> "titles_${source.title}_${source.items.joinToString(",") { "${it.mediaType}:${it.tmdbId}" }}"
     }
 }
 
@@ -361,6 +362,10 @@ fun tmdbSourceSubtitle(source: TmdbCollectionSource): String {
         TmdbCollectionSourceType.DISCOVER -> listOf(stringResource(R.string.collections_editor_tmdb_default_discover), media, sort).joinToString(" • ")
     }
 }
+
+@Composable
+fun pickedTitlesSourceSubtitle(source: com.nuvio.tv.domain.model.PickedTitlesCollectionSource): String =
+    androidx.compose.ui.res.pluralStringResource(R.plurals.collections_editor_titles_count, source.items.size, source.items.size)
 
 @Composable
 fun traktSourceSubtitle(source: TraktCollectionSource): String {

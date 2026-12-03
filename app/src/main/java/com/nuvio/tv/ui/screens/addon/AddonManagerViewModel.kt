@@ -1000,6 +1000,13 @@ class AddonManagerViewModel @Inject constructor(
                                     sortBy = source.sortBy,
                                     sortHow = source.sortHow
                                 )
+                                is com.nuvio.tv.domain.model.PickedTitlesCollectionSource -> CollectionSourceInfo(
+                                    provider = "titles",
+                                    title = source.title,
+                                    items = source.items.map {
+                                        com.nuvio.tv.core.server.PickedTitleInfo(it.tmdbId, it.mediaType.name, it.name)
+                                    }
+                                )
                             }
                         }
                     )
