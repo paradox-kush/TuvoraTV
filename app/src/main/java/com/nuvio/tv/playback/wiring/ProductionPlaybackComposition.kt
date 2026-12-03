@@ -86,7 +86,7 @@ internal data class ProductionPlaybackVersionFacts(
         )
 
         private const val MEDIA3_ENGINE_VERSION = "androidx-media3-1.11.0+nuvio-fork"
-        private const val LIBMPV_ENGINE_VERSION = "io.github.abdallahmehiz:mpv-android-lib:0.2.1"
+        private const val LIBMPV_ENGINE_VERSION = "io.github.abdallahmehiz:mpv-android-lib:0.2.2"
     }
 }
 

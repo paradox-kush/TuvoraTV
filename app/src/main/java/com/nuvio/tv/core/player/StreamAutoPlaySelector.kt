@@ -54,8 +54,12 @@ object StreamAutoPlaySelector {
     private const val IPTV_SOURCE_KIND = "iptv"
 
     private fun isPlayable(stream: Stream): Boolean {
-        // External URL streams (e.g. error pages, web links) are not playable.
-        if (stream.isExternal()) return false
+        // External URL streams (e.g. error pages, web links) are not playable,
+        // except in-app links (nuvio://, and the fork's tuvora:// - DeepLinkParser routes both), which open a page here.
+        if (stream.isExternal()) {
+            val url = stream.externalUrl ?: return false
+            return url.startsWith("nuvio://", ignoreCase = true) || url.startsWith("tuvora://", ignoreCase = true)
+        }
         if (stream.serverTarget != null) return true
         // Streams with a direct URL are always playable regardless of debrid cache status.
         if (stream.getStreamUrl() != null) return true

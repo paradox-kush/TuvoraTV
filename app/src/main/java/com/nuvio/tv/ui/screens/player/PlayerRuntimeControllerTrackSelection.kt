@@ -470,6 +470,10 @@ internal fun PlayerRuntimeController.selectAddonSubtitle(subtitle: Subtitle) {
                 file.absolutePath
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
+            } catch (e: com.nuvio.tv.core.player.SubtitleArchiveException) {
+                // mpv cannot open the archive either, so falling back to the URL would only fail again.
+                Log.w(PlayerRuntimeController.TAG, "Subtitle archive unusable for MPV: ${LogRedaction.text(e.message)}")
+                return@launch
             } catch (e: Exception) {
                 // No `sub-add <remote url>` fallback: mpv would send the STREAM's global
                 // http-header-fields to the subtitle host (B200). Fail like the ExoPlayer sidecar path.

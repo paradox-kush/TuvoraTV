@@ -470,6 +470,10 @@ class HomeEnrichmentRetryTest {
             simklRewatchWriter = mockk(relaxed = true),
             serverCatalog = mockk(relaxed = true),
             liveRecentsSource = mockk(relaxed = true),
+            calendarRepository = mockk(relaxed = true) {
+                every { premieres } returns kotlinx.coroutines.flow.flowOf(emptyList())
+                every { premiereRefreshIds } returns kotlinx.coroutines.flow.flowOf(emptySet())
+            },
             trailerPlayerPool = mockk(relaxed = true),
             backgroundTrailerController = mockk(relaxed = true)
         )

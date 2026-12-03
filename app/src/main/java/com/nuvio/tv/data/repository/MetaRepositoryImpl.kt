@@ -6,6 +6,7 @@ import android.util.Log
 import com.nuvio.tv.core.network.NetworkResult
 import com.nuvio.tv.core.iptv.match.toResult
 import com.nuvio.tv.data.mapper.toDomain
+import com.nuvio.tv.data.mapper.toEpisodeSchedule
 import com.nuvio.tv.data.mediaserver.ServerCatalog
 import com.nuvio.tv.data.mediaserver.ServerItemRef
 import com.nuvio.tv.data.mediaserver.messageRes
@@ -15,6 +16,7 @@ import com.nuvio.tv.domain.model.Addon
 import com.nuvio.tv.core.iptv.isXtream
 import com.nuvio.tv.core.iptv.rebuildFromId
 import com.nuvio.tv.core.iptv.toMeta
+import com.nuvio.tv.domain.model.EpisodeScheduleResult
 import com.nuvio.tv.domain.model.Meta
 import com.nuvio.tv.domain.model.AddonResource
 import com.nuvio.tv.domain.model.enabledAddons
@@ -28,6 +30,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.filter
@@ -396,47 +399,7 @@ class MetaRepositoryImpl @Inject constructor(
         val inferredType = inferCanonicalType(requestedType, id)
         val attemptedFailures = mutableListOf<MetaAttemptFailure>()
         val attemptedAddonNames = linkedSetOf<String>()
-        val metaResourceAddons = addons.filter { addon ->
-            addon.resources.any { it.name == "meta" }
-        }
-
-        // Priority order:
-        // 1) addons that explicitly support requested type AND support the ID prefix
-        // 2) addons that support inferred canonical type AND support the ID prefix
-        // 3) addons that support the type but have no idPrefixes (accept all IDs)
-        // 4) top addon in installed order that exposes meta resource
-        val prioritizedCandidates = linkedSetOf<Pair<Addon, String>>()
-        // First pass: addons that explicitly match type AND id prefix
-        addons.forEach { addon ->
-            if (addon.supportsMetaType(requestedType) && addon.supportsMetaId(id)) {
-                prioritizedCandidates.add(addon to requestedType)
-            }
-        }
-        if (!inferredType.equals(requestedType, ignoreCase = true)) {
-            addons.forEach { addon ->
-                if (addon.supportsMetaType(inferredType) && addon.supportsMetaId(id)) {
-                    prioritizedCandidates.add(addon to inferredType)
-                }
-            }
-        }
-        metaResourceAddons.firstOrNull { it.supportsMetaId(id) }?.let { topMetaAddon ->
-            topMetaAddon.supportedCandidateType(requestedType, inferredType)?.let { fallbackType ->
-                prioritizedCandidates.add(topMetaAddon to fallbackType)
-            }
-        }
-        // Fallback: if no ID-matching addons found, include addons without idPrefixes
-        if (prioritizedCandidates.isEmpty()) {
-            addons.forEach { addon ->
-                if (addon.supportsMetaType(requestedType) && addon.idPrefixes.isEmpty()) {
-                    prioritizedCandidates.add(addon to requestedType)
-                }
-            }
-            metaResourceAddons.firstOrNull { it.idPrefixes.isEmpty() }?.let { topMetaAddon ->
-                topMetaAddon.supportedCandidateType(requestedType, inferredType)?.let { fallbackType ->
-                    prioritizedCandidates.add(topMetaAddon to fallbackType)
-                }
-            }
-        }
+        val prioritizedCandidates = prioritizedMetaCandidates(addons, requestedType, inferredType, id)
 
         val topCandidateAddon = prioritizedCandidates.firstOrNull()?.first
         if (sourceAddonBaseUrl != null && topCandidateAddon != null &&
@@ -468,10 +431,7 @@ class MetaRepositoryImpl @Inject constructor(
 
         if (prioritizedCandidates.isEmpty()) {
             // Last resort: try addons that declare the raw type (legacy behavior).
-            val fallbackAddons = addons.filter { addon ->
-                addon.rawTypes.any { it.equals(requestedType, ignoreCase = true) } &&
-                    addon.resources.any { it.name == "meta" }
-            }
+            val fallbackAddons = legacyMetaAddons(addons, requestedType)
 
             for (addon in fallbackAddons) {
                 attemptedAddonNames += addon.displayName
@@ -739,6 +699,96 @@ class MetaRepositoryImpl @Inject constructor(
             )))
         }
     }
+
+    override suspend fun getEpisodeSchedule(type: String, id: String): EpisodeScheduleResult {
+        if (ServerItemRef.isServerId(id)) return EpisodeScheduleResult.Missing
+        // Own-source ids (IPTV playlists, media servers) resolve their own meta: never ask add-ons for them.
+        if (com.nuvio.tv.core.contracts.OwnSourcePolicy.isOwnContentId(id) ||
+            com.nuvio.tv.core.contracts.MetaSourceAccess.handlesId(id) ||
+            xtreamRegistry.isXtreamId(id)
+        ) return EpisodeScheduleResult.Missing
+        val addons = installedAddonsOrEmpty()
+        val requestedType = type.trim()
+        val inferredType = inferCanonicalType(requestedType, id)
+        val candidates: Collection<Pair<Addon, String>> =
+            prioritizedMetaCandidates(addons, requestedType, inferredType, id)
+                .ifEmpty { legacyMetaAddons(addons, requestedType).map { it to requestedType } }
+        var failed = false
+        for ((addon, candidateType) in candidates) {
+            try {
+                val response = api.getMetaSchedule(buildMetaUrl(addon.baseUrl, candidateType, id))
+                val meta = response.body()?.meta
+                if (response.isSuccessful && !meta?.name.isNullOrBlank()) {
+                    return EpisodeScheduleResult.Found(meta!!.toEpisodeSchedule())
+                }
+                if (!response.isSuccessful && response.code() != 404) failed = true
+            } catch (e: CancellationException) {
+                // Fork: a source disabled on this device (DeviceGuardedAddonApi) cancels only that call; skip it.
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                continue
+            } catch (e: Exception) {
+                Log.d(TAG, "Episode schedule fetch failed addonId=${addon.id} type=$candidateType id=$id: ${e.javaClass.simpleName}")
+                failed = true
+            }
+        }
+        return if (failed) EpisodeScheduleResult.Failed else EpisodeScheduleResult.Missing
+    }
+
+    private fun prioritizedMetaCandidates(
+        addons: List<Addon>,
+        requestedType: String,
+        inferredType: String,
+        id: String
+    ): LinkedHashSet<Pair<Addon, String>> {
+        val metaResourceAddons = addons.filter { addon ->
+            addon.resources.any { it.name == "meta" }
+        }
+
+        // Priority order:
+        // 1) addons that explicitly support requested type AND support the ID prefix
+        // 2) addons that support inferred canonical type AND support the ID prefix
+        // 3) addons that support the type but have no idPrefixes (accept all IDs)
+        // 4) top addon in installed order that exposes meta resource
+        val prioritizedCandidates = linkedSetOf<Pair<Addon, String>>()
+        // First pass: addons that explicitly match type AND id prefix
+        addons.forEach { addon ->
+            if (addon.supportsMetaType(requestedType) && addon.supportsMetaId(id)) {
+                prioritizedCandidates.add(addon to requestedType)
+            }
+        }
+        if (!inferredType.equals(requestedType, ignoreCase = true)) {
+            addons.forEach { addon ->
+                if (addon.supportsMetaType(inferredType) && addon.supportsMetaId(id)) {
+                    prioritizedCandidates.add(addon to inferredType)
+                }
+            }
+        }
+        metaResourceAddons.firstOrNull { it.supportsMetaId(id) }?.let { topMetaAddon ->
+            topMetaAddon.supportedCandidateType(requestedType, inferredType)?.let { fallbackType ->
+                prioritizedCandidates.add(topMetaAddon to fallbackType)
+            }
+        }
+        // Fallback: if no ID-matching addons found, include addons without idPrefixes
+        if (prioritizedCandidates.isEmpty()) {
+            addons.forEach { addon ->
+                if (addon.supportsMetaType(requestedType) && addon.idPrefixes.isEmpty()) {
+                    prioritizedCandidates.add(addon to requestedType)
+                }
+            }
+            metaResourceAddons.firstOrNull { it.idPrefixes.isEmpty() }?.let { topMetaAddon ->
+                topMetaAddon.supportedCandidateType(requestedType, inferredType)?.let { fallbackType ->
+                    prioritizedCandidates.add(topMetaAddon to fallbackType)
+                }
+            }
+        }
+        return prioritizedCandidates
+    }
+
+    private fun legacyMetaAddons(addons: List<Addon>, requestedType: String): List<Addon> =
+        addons.filter { addon ->
+            addon.rawTypes.any { it.equals(requestedType, ignoreCase = true) } &&
+                addon.resources.any { it.name == "meta" }
+        }
 
     /**
      * Splits an addon base URL into its path (trailing slashes trimmed) and

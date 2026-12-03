@@ -21,6 +21,7 @@ class DeviceGuardedAddonApi(
     override suspend fun getManifest(manifestUrl: String) = guarded(manifestUrl, installing = true) { delegate.getManifest(manifestUrl) }
     override suspend fun getCatalog(catalogUrl: String) = guarded(catalogUrl) { delegate.getCatalog(catalogUrl) }
     override suspend fun getMeta(metaUrl: String) = guarded(metaUrl) { delegate.getMeta(metaUrl) }
+    override suspend fun getMetaSchedule(metaUrl: String) = guarded(metaUrl) { delegate.getMetaSchedule(metaUrl) }
     override suspend fun getStreams(streamUrl: String) = guarded(streamUrl) { delegate.getStreams(streamUrl) }
     override suspend fun getSubtitles(subtitleUrl: String) = guarded(subtitleUrl) { delegate.getSubtitles(subtitleUrl) }
     // Tracking-addon events (player/library): a source disabled on this device never receives one.

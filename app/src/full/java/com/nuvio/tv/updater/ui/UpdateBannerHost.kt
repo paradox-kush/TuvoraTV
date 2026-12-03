@@ -61,6 +61,9 @@ private fun UpdateBannerSection(
     val onDismissBanner = viewModel::dismissBanner
     val onDownload = viewModel::downloadUpdate
     val onInstall = viewModel::installUpdateOrRequestPermission
+    val onConfirmOptimizedInstall = viewModel::confirmOptimizedInstall
+    val onUseSystemInstaller = viewModel::installWithSystemInstaller
+    val onDismissOptimizedInstallNotice = viewModel::dismissOptimizedInstallNotice
     val onDismissUnknownSources = viewModel::dismissUnknownSourcesDialog
     val onOpenUnknownSources = viewModel::openUnknownSourcesSettings
     val onFeedbackShown = viewModel::consumeFeedbackMessage
@@ -128,6 +131,14 @@ private fun UpdateBannerSection(
         UpdateReleaseNotesDialog(
             update = update,
             onDismiss = { showReleaseNotes = false }
+        )
+    }
+
+    if (state.showOptimizedInstallNotice) {
+        UpdateOptimizedInstallDialog(
+            onInstall = onConfirmOptimizedInstall,
+            onUseSystemInstaller = onUseSystemInstaller,
+            onDismiss = onDismissOptimizedInstallNotice
         )
     }
 

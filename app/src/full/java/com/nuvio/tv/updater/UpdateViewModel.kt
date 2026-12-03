@@ -46,8 +46,10 @@ data class UpdateUiState(
     val autoInstallSupported: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
     val autoInstallNoticeEnabled: Boolean = true,
     /** Updates the user installs carry dex metadata; off sends them through the system installer screen. */
-    val optimizeDuringInstall: Boolean = true,
+    val optimizeDuringInstall: Boolean = false,
     val optimizeDuringInstallSupported: Boolean = ApkInstaller.supportsDexMetadata,
+    /** Asks before the first optimized install since the setting was turned on, as the app closes with nothing on screen. */
+    val showOptimizedInstallNotice: Boolean = false,
     /** Release installed automatically since the last launch, shown in the banner until dismissed. */
     val installedUpdate: AppUpdate? = null,
     /** Install pressed and the system installer is not on screen yet; the button says so and ignores presses. */
@@ -353,22 +355,52 @@ class UpdateViewModel @Inject constructor(
         // while the app is closed for the install and offers to open it again.
         val useSystemInstaller = !ApkInstaller.supportsDexMetadata || !_uiState.value.optimizeDuringInstall
         viewModelScope.launch(Dispatchers.IO) {
+            if (!useSystemInstaller && !updatePreferences.optimizedInstallNoticeShown.first()) {
+                // First optimized install since the setting was turned on: ask first, the app closes with nothing on screen.
+                _uiState.update { it.copy(showOptimizedInstallNotice = true, isInstalling = false) }
+                return@launch
+            }
             val launched = if (useSystemInstaller) {
-                runCatching { ApkInstaller.launchSystemInstaller(context, apkFile) }
-                    .onFailure { error -> Log.w(TAG, "System installer failed", error) }
-                    .isSuccess
+                launchSystemInstaller(apkFile)
             } else {
                 runCatching { ApkInstaller.install(context, apkFile, background = false) }
                     .onFailure { Log.w(TAG, "Session install failed, falling back to the system installer", it) }
-                    .recoverCatching { ApkInstaller.launchSystemInstaller(context, apkFile) }
-                    .onFailure { error -> Log.w(TAG, "System installer failed", error) }
-                    .isSuccess
+                    .isSuccess || launchSystemInstaller(apkFile)
             }
             // Keep saying "Opening installer..." while the system takes over; free the button if nothing launched.
             if (launched) delay(InstallPressPolicy.BUSY_HOLD_MS)
             _uiState.update { it.copy(isInstalling = false) }
         }
     }
+
+    fun confirmOptimizedInstall() {
+        _uiState.update { it.copy(showOptimizedInstallNotice = false) }
+        viewModelScope.launch {
+            updatePreferences.setOptimizedInstallNoticeShown()
+            installUpdateOrRequestPermission()
+        }
+    }
+
+    // Leaves the setting on, so the notice comes back with the next update.
+    fun installWithSystemInstaller() {
+        _uiState.update { it.copy(showOptimizedInstallNotice = false) }
+        if (!InstallPressPolicy.shouldStart(_uiState.value.isInstalling)) return
+        val apkFile = _uiState.value.downloadedApkPath?.let(::File) ?: return
+        _uiState.update { it.copy(isInstalling = true) }
+        viewModelScope.launch(Dispatchers.IO) {
+            if (launchSystemInstaller(apkFile)) delay(InstallPressPolicy.BUSY_HOLD_MS)
+            _uiState.update { it.copy(isInstalling = false) }
+        }
+    }
+
+    fun dismissOptimizedInstallNotice() {
+        _uiState.update { it.copy(showOptimizedInstallNotice = false) }
+    }
+
+    private fun launchSystemInstaller(apkFile: File): Boolean =
+        runCatching { ApkInstaller.launchSystemInstaller(context, apkFile) }
+            .onFailure { error -> Log.w(TAG, "System installer failed", error) }
+            .isSuccess
 
     // Shows the "updated" banner once after the idle job installed a release, then forgets it.
     private suspend fun consumeAutoInstalledUpdate() {

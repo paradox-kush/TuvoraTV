@@ -90,7 +90,9 @@ internal fun PlayerRuntimeController.releasePlayer(
     cancelAfrPreflight()
     hideStreamSourceIndicatorJob?.cancel()
     hideStreamSourceIndicatorJob = null
-    _uiState.update { it.copy(showStreamSourceIndicator = false) }
+    _uiState.update {
+        it.copy(showStreamSourceIndicator = false, isExoBufferingWithPlayIntent = false)
+    }
     hidePlayerEngineSwitchInfoJob?.cancel()
     hideSubtitleDelayOverlayJob?.cancel()
     subtitleAutoSyncLoadJob?.cancel()

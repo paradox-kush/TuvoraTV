@@ -58,24 +58,18 @@ class PlaybackNetworkingSslVerificationTest {
         assertTrue(trustAllClient.retryOnConnectionFailure)
     }
 
-    @Test
-    fun `verifySSLExceptionTriggersAutomaticFallbackToTrustAllClient()`() {
-        val primaryClient = PlayerPlaybackNetworking.playbackHttpClient
+    private val sslMessage = "CertificateNotTrusted: Local self-signed certificate"
 
+    /** Runs the primary client's SSL fallback interceptor over a chain whose request fails TLS. */
+    private fun runSslFallback(url: String): Pair<Boolean, Throwable?> {
         var primaryAttempted = false
-        var fallbackAttempted = false
-
-        // Mock interceptor chain that simulates SSLException (e.g. self-signed local WebDAV server)
         val mockChain = object : Interceptor.Chain {
-            private val req = Request.Builder().url("https://local-webdav.server:8443/movie.mp4").build()
-
+            private val req = Request.Builder().url(url).build()
             override fun request(): Request = req
-
             override fun proceed(request: Request): Response {
                 primaryAttempted = true
-                throw SSLException("CertificateNotTrusted: Local self-signed certificate")
+                throw SSLException(sslMessage)
             }
-
             override fun connection(): okhttp3.Connection? = null
             override fun call(): okhttp3.Call = error("Not implemented")
             override fun connectTimeoutMillis(): Int = 15000
@@ -85,21 +79,41 @@ class PlaybackNetworkingSslVerificationTest {
             override fun withReadTimeout(timeout: Int, unit: java.util.concurrent.TimeUnit): Interceptor.Chain = this
             override fun withWriteTimeout(timeout: Int, unit: java.util.concurrent.TimeUnit): Interceptor.Chain = this
         }
-
-        // Find the fallback interceptor in primaryClient
-        val fallbackInterceptor = primaryClient.interceptors.firstOrNull()
+        // Find the SSL fallback interceptor in primaryClient (skip the UA fallback interceptor).
+        val fallbackInterceptor = PlayerPlaybackNetworking.playbackHttpClient.interceptors
+            .firstOrNull { it !is PlayerPlaybackNetworking.UserAgentFallbackInterceptor }
         assertNotNull("Primary client must contain the SSLException fallback interceptor", fallbackInterceptor)
+        val caught = runCatching { fallbackInterceptor!!.intercept(mockChain).close() }.exceptionOrNull()
+        return primaryAttempted to caught
+    }
 
-        var caughtThrowable: Throwable? = null
+    @Test
+    fun `verifySSLExceptionTriggersAutomaticFallbackToTrustAllClient()`() {
+        // Fork: the trust-all retry is for IPTV panel hosts only (76d16ea88), so this upstream case
+        // runs against a registered panel host.
+        com.nuvio.tv.core.contracts.PlaybackTrustHosts.registerPanelHostPredicate(PANEL_PREDICATE) { it == PANEL_HOST }
         try {
-            fallbackInterceptor!!.intercept(mockChain)
-        } catch (t: Throwable) {
-            caughtThrowable = t
-            // Interceptor caught SSLException from primary chain and attempted fallback to trustAllClient
-            fallbackAttempted = true
+            val (primaryAttempted, caught) = runSslFallback("https://$PANEL_HOST:8443/movie.mp4")
+            assertTrue("Primary chain must have been attempted", primaryAttempted)
+            assertNotEquals(
+                "SSL fallback interceptor must catch the mocked SSLException instead of letting it bubble out",
+                sslMessage,
+                caught?.message
+            )
+        } finally {
+            com.nuvio.tv.core.contracts.PlaybackTrustHosts.registerPanelHostPredicate(PANEL_PREDICATE) { false }
         }
+    }
 
+    @Test
+    fun `fork - a non-panel host keeps its SSL failure`() {
+        val (primaryAttempted, caught) = runSslFallback("https://local-webdav.server:8443/movie.mp4")
         assertTrue("Primary chain must have been attempted", primaryAttempted)
-        assertTrue("Fallback mechanism must be triggered upon SSLException", fallbackAttempted)
+        assertEquals("no trust-all retry outside IPTV panels", sslMessage, caught?.message)
+    }
+
+    private companion object {
+        const val PANEL_PREDICATE = "ssl-fallback-panel-test"
+        const val PANEL_HOST = "panel.ssl-fallback.test"
     }
 }

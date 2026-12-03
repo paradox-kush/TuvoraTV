@@ -132,6 +132,7 @@ fun HomeScreen(
                 calendarReminderViewModel.onHomeResumed()
                 viewModel.refreshContinueWatchingIfReleased()
                 viewModel.refreshLiveRecents()
+                viewModel.refreshLibraryPremieresIfStale()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
