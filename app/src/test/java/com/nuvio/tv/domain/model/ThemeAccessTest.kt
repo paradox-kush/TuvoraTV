@@ -12,8 +12,19 @@ class ThemeAccessTest {
 
         assertEquals(AppTheme.CUSTOM, themes.first())
         assertEquals(AppTheme.CUSTOM, resolveAppTheme(AppTheme.CUSTOM, CosmeticEntitlements.None))
-        assertEquals(AppTheme.WHITE, resolveAppTheme(null, CosmeticEntitlements.None))
+        assertEquals(AppTheme.MARIGOLD, resolveAppTheme(null, CosmeticEntitlements.None))
         assertEquals(themes.size, themes.distinct().size)
+    }
+
+    @Test
+    fun marigoldIsTheForkDefaultAndLeadsTheStandardThemes() {
+        // Tuvora's brand default (rebrand 2026-07-01); an upstream supporter-perks merge had put White back.
+        assertEquals(AppTheme.MARIGOLD, DefaultAppTheme)
+        assertEquals(AppTheme.MARIGOLD, resolveAppTheme(null, CosmeticEntitlements.None))
+        val themes = availableAppThemes(CosmeticEntitlements.None)
+        assertEquals(AppTheme.MARIGOLD, themes[themes.indexOf(AppTheme.CUSTOM) + 1])
+        assertTrue(AppTheme.WHITE in themes)
+        assertEquals(AppTheme.WHITE, resolveAppTheme(AppTheme.WHITE, CosmeticEntitlements.None))
     }
 
     @Test
@@ -38,7 +49,7 @@ class ThemeAccessTest {
         assertFalse(AppTheme.ROSE_GOLD in availableThemes)
         assertFalse(AppTheme.ARCTIC_BLUE in availableThemes)
         assertFalse(AppTheme.GRAPHITE in availableThemes)
-        assertEquals(AppTheme.WHITE, resolveAppTheme(AppTheme.GOLD, CosmeticEntitlements.None))
+        assertEquals(AppTheme.MARIGOLD, resolveAppTheme(AppTheme.GOLD, CosmeticEntitlements.None))
     }
 
     @Test
