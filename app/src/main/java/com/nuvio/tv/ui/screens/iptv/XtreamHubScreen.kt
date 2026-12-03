@@ -527,6 +527,11 @@ private fun HubBrowseContent(
                 verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xl),
                 contentPadding = PaddingValues(top = NuvioTheme.spacing.sm, bottom = NuvioTheme.spacing.xxxl)
             ) {
+                // The first row that is actually drawn routes UP to the tab: a row that loaded empty collapses (F60's
+                // Recently-added row can, once hidden groups are filtered out), and the next row must take the link.
+                val firstShownIndex = uiState.categories.indexOfFirst { c ->
+                    !(uiState.itemsByCategory.containsKey(c.id) && uiState.itemsByCategory[c.id].isNullOrEmpty())
+                }
                 itemsIndexed(uiState.categories, key = { _, it -> "${uiState.section}_${it.id}" }) { index, category ->
                     // Keyed on the account/section too: a category id that survives a section
                     // switch would otherwise keep its stale effect and never reload.
@@ -549,7 +554,7 @@ private fun HubBrowseContent(
                             title = category.name,
                             cardStyle = portraitStyle,
                             onRetry = { onRetryCategory(category.id) },
-                            upFocusRequester = if (index == 0) selectedTabRequester else null,
+                            upFocusRequester = if (index == firstShownIndex) selectedTabRequester else null,
                         )
                     } else if (!loaded || items.isNotEmpty()) {
                         HubPosterRow(
@@ -565,8 +570,8 @@ private fun HubBrowseContent(
                             placeholderShimmerOffsetState = sharedShimmerOffsetState,
                             onActivate = onActivate,
                             onViewAll = { onOpenCategory(category.id) },
-                            // First row routes UP to the active tab.
-                            upFocusRequester = if (index == 0) selectedTabRequester else null
+                            // First shown row routes UP to the active tab.
+                            upFocusRequester = if (index == firstShownIndex) selectedTabRequester else null
                         )
                     }
                 }

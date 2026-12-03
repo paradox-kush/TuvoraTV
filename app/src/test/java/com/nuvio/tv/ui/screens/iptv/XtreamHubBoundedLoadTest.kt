@@ -140,6 +140,7 @@ class XtreamHubBoundedLoadTest {
             contentDb = mockk(relaxed = true),
             matchIndex = matchIndex,
             posterEnricher = enricher,
+            recentlyAdded = mockk(relaxed = true),
             failover = failover,
             layoutPreferenceDataStore = layout,
             context = context,

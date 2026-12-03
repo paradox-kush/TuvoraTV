@@ -126,4 +126,24 @@ class XtreamCatalogIndexParserTest {
             XtreamCatalogIndexParser.parseVod(src("""{"user_info": {"auth": 0}}"""))
         }
     }
+
+    @Test
+    fun `F60 vod rows carry the panel added stamp and adult flag`() {
+        val items = XtreamCatalogIndexParser.parseVod(
+            src("""[{"stream_id":"7","name":"New (2024)","added":"1733011200","is_adult":"1"},{"stream_id":8,"name":"Old"}]""")
+        )
+        assertEquals(1_733_011_200_000L, items[0].addedAtMs)
+        assertEquals(true, items[0].adult)
+        assertNull(items[1].addedAtMs)
+        assertEquals(false, items[1].adult)
+    }
+
+    @Test
+    fun `F60 series rows use last_modified not the release date`() {
+        val items = XtreamCatalogIndexParser.parseSeries(
+            src("""[{"series_id":4,"name":"Show","releaseDate":"2019-05-01","last_modified":1733011200}]""")
+        )
+        assertEquals(1_733_011_200_000L, items.single().addedAtMs)
+        assertEquals(2019, items.single().year)
+    }
 }

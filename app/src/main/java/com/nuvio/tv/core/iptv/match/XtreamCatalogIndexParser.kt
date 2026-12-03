@@ -34,12 +34,17 @@ internal object XtreamCatalogIndexParser {
         var ext: String? = null
         var poster: String? = null
         var categoryId: String? = null
+        var added: String? = null
+        var adult = 0
         r.beginObject()
         while (r.hasNext()) {
             when (r.nextName()) {
                 "stream_id" -> sid = r.flexInt()
                 "name" -> name = r.flexString()
                 "tmdb" -> tmdb = r.flexInt()
+                // F60: the panel's own "added to this panel" stamp (not the release date) + adult flag.
+                "added" -> added = r.flexString()
+                "is_adult" -> adult = r.flexInt() ?: 0
                 "container_extension" -> ext = r.flexString()
                 "stream_icon" -> poster = r.flexString()
                 "category_id" -> categoryId = r.flexString()
@@ -57,6 +62,8 @@ internal object XtreamCatalogIndexParser {
                 ext = ext?.takeIf { e -> e.isNotBlank() },
                 poster = poster?.takeIf { p -> p.isNotBlank() },
                 categoryId = categoryId,
+                addedAtMs = com.nuvio.tv.core.iptv.IptvRecentlyAddedPolicy.parseTimestampMs(added),
+                adult = adult > 0,
             )
         }
     }
@@ -69,10 +76,15 @@ internal object XtreamCatalogIndexParser {
         var categoryId: String? = null
         var preferredReleaseDate: String? = null
         var fallbackReleaseDate: String? = null
+        var lastModified: String? = null
+        var adult = 0
         r.beginObject()
         while (r.hasNext()) {
             when (r.nextName()) {
                 "series_id" -> sid = r.flexInt()
+                // F60: series carry no `added`; `last_modified` moves when the series or a new episode lands.
+                "last_modified" -> lastModified = r.flexString()
+                "is_adult" -> adult = r.flexInt() ?: 0
                 "name" -> name = r.flexString()
                 "tmdb" -> tmdb = r.flexInt()
                 "cover" -> poster = r.flexString()
@@ -105,6 +117,8 @@ internal object XtreamCatalogIndexParser {
                 ext = null,
                 poster = poster?.takeIf { p -> p.isNotBlank() },
                 categoryId = categoryId,
+                addedAtMs = com.nuvio.tv.core.iptv.IptvRecentlyAddedPolicy.parseTimestampMs(lastModified),
+                adult = adult > 0,
             )
         }
     }

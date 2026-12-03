@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.nuvio.tv.R
 import com.nuvio.tv.core.iptv.BoundedLoad
 import com.nuvio.tv.core.iptv.IptvClientFactory
+import com.nuvio.tv.core.iptv.IptvRecentlyAddedPolicy
 import com.nuvio.tv.core.iptv.IptvImportProgress
 import com.nuvio.tv.core.iptv.ChannelSeparatorPolicy
 import com.nuvio.tv.core.iptv.IptvLoadFailurePolicy
@@ -137,6 +138,8 @@ class XtreamHubViewModel @Inject constructor(
     private val resolver: com.nuvio.tv.core.iptv.match.XtreamTmdbResolver,
     private val matchIndex: com.nuvio.tv.core.iptv.match.XtreamMatchIndex,
     private val posterEnricher: com.nuvio.tv.core.iptv.match.PosterEnricher,
+    /** F60: the Recently-added row's index reads (offer + contents). */
+    private val recentlyAdded: com.nuvio.tv.core.iptv.XtreamRecentlyAddedRows,
     /** Step 0.3b: which of a playlist's servers failed last — the host the error card names. */
     private val failover: com.nuvio.tv.core.iptv.PlaylistServerFailover,
     layoutPreferenceDataStore: LayoutPreferenceDataStore,
@@ -444,10 +447,16 @@ class XtreamHubViewModel @Inject constructor(
             return
         }
         val catKey = "${acc.id}|$section"
+        // F60: the Recently-added row is re-read on every visit (three local reads), so a group hidden or a
+        // selection changed since it loaded is honoured — it is never served from the item cache.
+        itemsCache.remove("$catKey|${IptvRecentlyAddedPolicy.ROW_ID}")
+        if (IptvRecentlyAddedPolicy.ROW_ID in _uiState.value.itemsByCategory) {
+            _uiState.update { it.copy(itemsByCategory = it.itemsByCategory - IptvRecentlyAddedPolicy.ROW_ID, rowLoads = it.rowLoads - IptvRecentlyAddedPolicy.ROW_ID) }
+        }
         // Cache hit: restore categories + their already-loaded items instantly (no spinner, no re-fetch).
         // The cache keeps the UNFILTERED list; category selections filter at display time.
         categoriesCache[catKey]?.let { cached ->
-            val visible = cached.filter { acc.allowsCategory(section.typeKey, it.id, it.name) }
+            val visible = cached.filter { it.id == IptvRecentlyAddedPolicy.ROW_ID || acc.allowsCategory(section.typeKey, it.id, it.name) }
             val items = visible.mapNotNull { c -> itemsCache["$catKey|${c.id}"]?.let { c.id to it } }.toMap()
             _uiState.update {
                 it.copy(
@@ -471,8 +480,15 @@ class XtreamHubViewModel @Inject constructor(
                 }.getOrDefault(emptyList())
                 if (catalogEpoch(acc.id) != epoch) return@launch
                 if (stored.isNotEmpty()) {
-                    categoriesCache[catKey] = stored
-                    val visible = stored.filter { acc.allowsCategory(section.typeKey, it.id, it.name) }
+                    // F60: the Recently-added row leads Movies/Series when the provider's own stamps support one.
+                    val recent = runCatching { recentlyAdded.offers(acc, section.matchKind) }.getOrElse { e ->
+                        if (e is kotlinx.coroutines.CancellationException) throw e
+                        false
+                    }
+                    if (catalogEpoch(acc.id) != epoch) return@launch
+                    val withRecent = if (recent) listOf(XtreamCategory(IptvRecentlyAddedPolicy.ROW_ID, recentlyAddedTitle(section))) + stored else stored
+                    categoriesCache[catKey] = withRecent
+                    val visible = withRecent.filter { it.id == IptvRecentlyAddedPolicy.ROW_ID || acc.allowsCategory(section.typeKey, it.id, it.name) }
                     if (isCurrent(acc.id, section)) {
                         _uiState.update { it.copy(categories = visible, categoriesLoad = LoadStatus.Loaded) }
                         healRows()
@@ -655,6 +671,52 @@ class XtreamHubViewModel @Inject constructor(
         }
     }
 
+    /** Index rows -> hub items (registered, stream URLs rebuilt from the account): one shape for every Xtream window. */
+    private fun indexedToHubItems(acc: XtreamAccount, section: XtreamSection, page: List<com.nuvio.tv.core.iptv.match.IndexedItem>): List<XtreamHubItem> {
+        val client = clientFactory.clientFor(acc) as com.nuvio.tv.core.iptv.XtreamClient
+        return page.map { r ->
+            when (section) {
+                XtreamSection.LIVE -> {
+                    val id = XtreamItemRegistry.liveId(acc.id, r.sid)
+                    val url = client.buildStreamUrl(acc, "live", r.sid)
+                    registry.register(
+                        XtreamResolvedItem(
+                            id = id, type = ContentType.TV, name = r.name, poster = r.poster,
+                            streamUrl = url, kind = com.nuvio.tv.core.iptv.XtreamKind.LIVE,
+                            accountId = acc.id, streamId = r.sid
+                        )
+                    )
+                    XtreamHubItem(id, r.name, r.poster, isLive = true, contentId = id, streamUrl = url)
+                }
+                XtreamSection.MOVIES -> {
+                    val id = XtreamItemRegistry.vodId(acc.id, r.sid)
+                    registry.register(
+                        XtreamResolvedItem(
+                            id = id, type = ContentType.MOVIE, name = r.name, poster = r.poster,
+                            streamUrl = client.buildStreamUrl(acc, "movie", r.sid, r.ext ?: "mp4"),
+                            accountId = acc.id, streamId = r.sid
+                        )
+                    )
+                    XtreamHubItem(id, r.name, r.poster, isLive = false, contentId = id, streamUrl = null)
+                }
+                XtreamSection.SERIES -> {
+                    val id = XtreamItemRegistry.seriesId(acc.id, r.sid)
+                    registry.register(
+                        XtreamResolvedItem(
+                            id = id, type = ContentType.SERIES, name = r.name, poster = r.poster,
+                            streamUrl = "", kind = com.nuvio.tv.core.iptv.XtreamKind.SERIES,
+                            accountId = acc.id, streamId = r.sid
+                        )
+                    )
+                    XtreamHubItem(id, r.name, r.poster, isLive = false, contentId = id, streamUrl = null, detailType = "series")
+                }
+            }
+        }
+    }
+
+    private fun recentlyAddedTitle(section: XtreamSection): String =
+        context.getString(if (section == XtreamSection.SERIES) R.string.iptv_hub_recently_updated_series else R.string.iptv_hub_recently_added_movies)
+
     /**
      * One window of a category's items, per source (items 4+5):
      *  - Xtream w/ built catalog: local index window; stream URLs rebuilt from creds.
@@ -669,8 +731,16 @@ class XtreamHubViewModel @Inject constructor(
         offset: Int,
         prefetch: Boolean = false,
     ): RawWindow<XtreamHubItem> {
+        if (categoryId == IptvRecentlyAddedPolicy.ROW_ID) {
+            // F60: one window (the policy caps it), newest first, from the local index.
+            if (offset > 0) return RawWindow(emptyList(), false, 0)
+            val page = recentlyAdded.rows(acc, section.matchKind)
+            page.filter { it.poster == null }.map { it.sid }
+                .takeIf { it.isNotEmpty() }
+                ?.let { posterEnricher.enqueue(acc, section.matchKind, it, prioritize = !prefetch) }
+            return RawWindow(indexedToHubItems(acc, section, page), false, page.size)
+        }
         if (acc.isXtream() && matchIndex.builtAt(acc.id, section.matchKind) != null) {
-            val client = clientFactory.clientFor(acc) as com.nuvio.tv.core.iptv.XtreamClient
             val rows = matchIndex.itemsFor(acc.id, section.matchKind, categoryId, offset, PAGE_SIZE + 1)
             // B179: hasMore is judged on the RAW window; divider rows are dropped from what is shown
             // (the next window starts at the RAW rows consumed, see RawWindow, so hidden rows never shift it).
@@ -684,44 +754,7 @@ class XtreamHubViewModel @Inject constructor(
             page.filter { it.poster == null }.map { it.sid }
                 .takeIf { it.isNotEmpty() }
                 ?.let { posterEnricher.enqueue(acc, section.matchKind, it, prioritize = !prefetch) }
-            val items = page.map { r ->
-                when (section) {
-                    XtreamSection.LIVE -> {
-                        val id = XtreamItemRegistry.liveId(acc.id, r.sid)
-                        val url = client.buildStreamUrl(acc, "live", r.sid)
-                        registry.register(
-                            XtreamResolvedItem(
-                                id = id, type = ContentType.TV, name = r.name, poster = r.poster,
-                                streamUrl = url, kind = com.nuvio.tv.core.iptv.XtreamKind.LIVE,
-                                accountId = acc.id, streamId = r.sid
-                            )
-                        )
-                        XtreamHubItem(id, r.name, r.poster, isLive = true, contentId = id, streamUrl = url)
-                    }
-                    XtreamSection.MOVIES -> {
-                        val id = XtreamItemRegistry.vodId(acc.id, r.sid)
-                        registry.register(
-                            XtreamResolvedItem(
-                                id = id, type = ContentType.MOVIE, name = r.name, poster = r.poster,
-                                streamUrl = client.buildStreamUrl(acc, "movie", r.sid, r.ext ?: "mp4"),
-                                accountId = acc.id, streamId = r.sid
-                            )
-                        )
-                        XtreamHubItem(id, r.name, r.poster, isLive = false, contentId = id, streamUrl = null)
-                    }
-                    XtreamSection.SERIES -> {
-                        val id = XtreamItemRegistry.seriesId(acc.id, r.sid)
-                        registry.register(
-                            XtreamResolvedItem(
-                                id = id, type = ContentType.SERIES, name = r.name, poster = r.poster,
-                                streamUrl = "", kind = com.nuvio.tv.core.iptv.XtreamKind.SERIES,
-                                accountId = acc.id, streamId = r.sid
-                            )
-                        )
-                        XtreamHubItem(id, r.name, r.poster, isLive = false, contentId = id, streamUrl = null, detailType = "series")
-                    }
-                }
-            }
+            val items = indexedToHubItems(acc, section, page)
             return RawWindow(items, rows.size > PAGE_SIZE, rows.take(PAGE_SIZE).size)
         }
         if (acc.sourceType == XtreamAccount.SOURCE_STALKER && section == XtreamSection.LIVE) {
