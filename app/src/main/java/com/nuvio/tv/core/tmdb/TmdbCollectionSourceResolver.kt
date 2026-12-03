@@ -90,7 +90,7 @@ class TmdbCollectionSourceResolver @Inject constructor(
                     wanted.map { pick -> async { gate.withPermit { loadPickedTitle(pick, language) } } }.awaitAll()
                 }
                 val items = PickedTitlesPolicy.keepResolved(previews)
-                if (items.isEmpty()) error(string(R.string.tmdb_error_titles_not_found))
+                if (items.isEmpty() && wanted.isNotEmpty() && page <= 1) error(string(R.string.tmdb_error_titles_not_found))
                 val allTv = wanted.all { it.mediaType == TmdbCollectionMediaType.TV }
                 val rawType = if (allTv) "series" else "movie"
                 CatalogRow(
