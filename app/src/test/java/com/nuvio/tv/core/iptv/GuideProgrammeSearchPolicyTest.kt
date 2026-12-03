@@ -122,7 +122,7 @@ class GuideProgrammeSearchPolicyTest {
             "news",
             listOf(
                 Hit("itv", "Skynews Tonight", now + hour, now + 2 * hour),
-                Hit("itv", "Late News Review", now + hour, now + 2 * hour),
+                Hit("itv", "Late News Review", now + 2 * hour, now + 3 * hour),
                 Hit("itv", "News at Ten", now + 3 * hour, now + 4 * hour),
                 Hit("itv", "News", now + 5 * hour, now + 6 * hour),
             ),
