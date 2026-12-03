@@ -70,6 +70,9 @@ internal interface CleanLiveHost {
 
     /** B268: the channel on screen's extra audio delay (its sound timing), applied to the running session in place. */
     suspend fun setAudioDelayOffsetMs(offsetMs: Int) {}
+
+    /** F58: playback speed, offered only while time-shifted (LiveSpeedPolicy); 1x everywhere else. */
+    suspend fun setPlaybackRate(rate: Float) {}
     suspend fun changeProfile(profile: SessionProfile)
     suspend fun stop()
     suspend fun release()
@@ -183,6 +186,7 @@ private class AndroidCleanLiveHost(
     override suspend fun disableSubtitles() = host.disableSubtitles()
     override suspend fun applyPicture(mode: AspectMode, zoom: VideoZoom) = host.applyPicture(mode, zoom)
     override suspend fun setAudioDelayOffsetMs(offsetMs: Int) = host.setAudioDelayOffsetMs(offsetMs)
+    override suspend fun setPlaybackRate(rate: Float) = host.setPlaybackRate(rate)
     override suspend fun changeProfile(profile: SessionProfile) = host.changeProfile(profile)
     override suspend fun stop() = host.stop()
     override suspend fun release() = host.release()

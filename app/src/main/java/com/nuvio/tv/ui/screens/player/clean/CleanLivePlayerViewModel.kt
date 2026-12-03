@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.player.clean
 
+import com.nuvio.tv.ui.screens.player.clean.live.LiveSpeedPolicy
 import com.nuvio.tv.core.contracts.LivePauseControl
 import com.nuvio.tv.core.contracts.LivePauseControlFactory
 import com.nuvio.tv.core.contracts.LivePauseControlRequest
@@ -292,7 +293,12 @@ internal class CleanLivePlayerViewModel private constructor(
             ),
         ) ?: return
         livePauseControl = control
-        livePauseJob = ownerScope.launch { control.view.collect { mutableLivePause.value = it } }
+        livePauseJob = ownerScope.launch {
+            control.view.collect {
+                mutableLivePause.value = it
+                reconcileLiveSpeed()
+            }
+        }
         control.onLiveStarted()
     }
 
@@ -302,6 +308,25 @@ internal class CleanLivePlayerViewModel private constructor(
         livePauseControl?.dispose()
         livePauseControl = null
         mutableLivePause.value = LivePauseView.OFF
+        reconcileLiveSpeed()
+    }
+
+    // F58: speed while time-shifted only (LiveSpeedPolicy). Leaving the shift (Go live, a zap) is 1x again.
+    private val mutableLiveSpeed = MutableStateFlow(LiveSpeedPolicy.NORMAL)
+    val liveSpeed: StateFlow<Float> = mutableLiveSpeed.asStateFlow()
+    private var appliedLiveSpeed = LiveSpeedPolicy.NORMAL
+
+    fun setLiveSpeed(rate: Float) {
+        mutableLiveSpeed.value = rate
+        reconcileLiveSpeed()
+    }
+
+    private fun reconcileLiveSpeed() {
+        val target = LiveSpeedPolicy.effectiveSpeed(mutableLiveSpeed.value, mutableLivePause.value)
+        if (target != mutableLiveSpeed.value) mutableLiveSpeed.value = target
+        if (target == appliedLiveSpeed) return
+        appliedLiveSpeed = target
+        ownerScope.launch { command { it.setPlaybackRate(target) } }
     }
 
     /** "Live": the normal channel open path again (re-mints a single-use link). */

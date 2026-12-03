@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.player
 
+import com.nuvio.tv.ui.screens.player.clean.live.LiveSpeedPolicy
 import com.nuvio.tv.data.repository.AddonEventDispatcher
 import com.nuvio.tv.data.repository.AddonPlayerAction
 import com.nuvio.tv.data.repository.AddonPlayerEventTarget
@@ -441,7 +442,14 @@ class PlayerRuntimeController(
         programmeLengthMs: Long? = _playbackTimeline.value.programmeLengthMs
     ) {
         if (_uiState.value.isLive != isLive) {
-            _uiState.update { it.copy(isLive = isLive) }
+            val speedOffered = LiveSpeedPolicy.vodPlayerOffers(isLive, catchUpReplay.isCatchUp)
+            _uiState.update { it.copy(isLive = isLive, speedOffered = speedOffered) }
+            // F58: a speed saved for this content (or picked before the stream showed it was live) never
+            // runs at the live edge. Not saved: the viewer's pick for VOD stays theirs.
+            if (!speedOffered && _uiState.value.playbackSpeed != 1f) {
+                setPlaybackSpeedInternal(1f)
+                _uiState.update { it.copy(playbackSpeed = 1f, showSpeedDialog = false) }
+            }
         }
         _playbackTimeline.update {
             it.copy(
@@ -494,7 +502,7 @@ class PlayerRuntimeController(
         liveWatchClock.reset()
         pendingPreviewSeekPosition = null
         if (_uiState.value.isLive) {
-            _uiState.update { it.copy(isLive = false) }
+            _uiState.update { it.copy(isLive = false, speedOffered = true) }
         }
         _playbackTimeline.value = PlaybackTimelineState()
     }

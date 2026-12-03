@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -149,13 +150,16 @@ internal class LiveOverlayActions(
     val onOpenGame: (() -> Unit)? = null,
     /** B268: opens the "Line up sound" panel. Null = not offered here. */
     val onSoundTiming: (() -> Unit)? = null,
+    /** F58: opens the speed picker. Drawn only while time-shifted ([LiveSpeedPolicy.offered]); null = not offered here. */
+    val onSpeed: (() -> Unit)? = null,
 )
 
 /**
  * F28: the ONE live overlay — guide fullscreen and the clean live player both draw this, from the
  * VOD player's own pieces (its scrims, [ControlButton], the `ic_player_*` icons, its title type).
  * The VOD timeline is replaced by a non-seekable line for the airing programme; seek, FF/REW,
- * speed, episodes and sources are not offered on live (owner keep/drop list, 2026-10-03).
+ * episodes and sources are not offered on live (owner keep/drop list, 2026-10-03); speed only while
+ * time-shifted (F58, [LiveSpeedPolicy]).
  */
 @Composable
 internal fun BoxScope.LiveControlsOverlay(
@@ -319,6 +323,16 @@ internal fun BoxScope.LiveControlsOverlay(
                                 onClick = goLive,
                                 onFocused = actions.onKeepAlive,
                                 onDownKey = actions.onHide,
+                            )
+                        }
+                    }
+                    // F58: speed only behind the live edge; at the edge there is nothing ahead to speed through.
+                    if (LiveSpeedPolicy.offered(pause)) {
+                        actions.onSpeed?.let {
+                            ControlButton(
+                                icon = Icons.Default.Speed,
+                                contentDescription = stringResource(R.string.player_speed_title),
+                                onClick = it, onDownKey = actions.onHide, onFocused = actions.onKeepAlive,
                             )
                         }
                     }

@@ -92,3 +92,24 @@ internal fun liveSoundTimingRowLabel(delayMs: Int): String {
     val title = stringResource(R.string.live_sound_timing_title)
     return if (delayMs == 0) title else title + "  " + com.nuvio.tv.core.sound.LiveSoundTimingPolicy.valueText(delayMs)
 }
+
+/** F58: the live speed picker (time-shift only), the VOD player's speed list as dialog rows; the current one focused first. */
+@Composable
+internal fun LiveSpeedDialog(current: Float, onPick: (Float) -> Unit, onDismiss: () -> Unit) {
+    val selectedFocus = remember { FocusRequester() }
+    val normal = stringResource(R.string.player_speed_normal)
+    NuvioDialog(onDismiss = onDismiss, title = stringResource(R.string.player_speed_title), scrollable = true) {
+        LiveSpeedPolicy.SPEEDS.forEach { speed ->
+            val selected = speed == current
+            DialogButton(
+                text = if (speed == LiveSpeedPolicy.NORMAL) normal else "${speed}x",
+                onClick = { onPick(speed) },
+                isPrimary = selected,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (selected) Modifier.focusRequester(selectedFocus) else Modifier),
+            )
+        }
+    }
+    LaunchedEffect(Unit) { runCatching { selectedFocus.requestFocus() } }
+}
