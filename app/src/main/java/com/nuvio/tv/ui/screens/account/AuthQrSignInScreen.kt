@@ -394,9 +394,9 @@ private fun AuthQrLoginPane(
                     enabled = !uiState.isLoading,
                     colors = ButtonDefaults.colors(
                         containerColor = AuthSecondaryButtonBackground,
-                        focusedContainerColor = Color.White,
+                        focusedContainerColor = NuvioTheme.colors.Secondary,
                         contentColor = AuthTextPrimary,
-                        focusedContentColor = Color.Black,
+                        focusedContentColor = NuvioTheme.colors.OnSecondary,
                         disabledContainerColor = AuthSecondaryButtonBackground.copy(alpha = 0.45f)
                     ),
                     border = ButtonDefaults.border(
@@ -420,9 +420,9 @@ private fun AuthQrLoginPane(
                 modifier = Modifier.focusRequester(continueFocus),
                 colors = ButtonDefaults.colors(
                     containerColor = AuthSecondaryButtonBackground,
-                    focusedContainerColor = Color.White,
+                    focusedContainerColor = NuvioTheme.colors.Secondary,
                     contentColor = AuthTextPrimary,
-                    focusedContentColor = Color.Black
+                    focusedContentColor = NuvioTheme.colors.OnSecondary
                 ),
                 border = ButtonDefaults.border(
                     border = androidx.tv.material3.Border(
@@ -448,9 +448,9 @@ private fun AuthQrLoginPane(
                 onClick = onNavigateToEmailSignIn,
                 colors = ButtonDefaults.colors(
                     containerColor = AuthSecondaryButtonBackground,
-                    focusedContainerColor = Color.White,
+                    focusedContainerColor = NuvioTheme.colors.Secondary,
                     contentColor = AuthTextPrimary,
-                    focusedContentColor = Color.Black
+                    focusedContentColor = NuvioTheme.colors.OnSecondary
                 ),
                 border = ButtonDefaults.border(
                     border = androidx.tv.material3.Border(
@@ -504,10 +504,11 @@ private fun AuthEmailLoginForm(
             enabled = canSignIn,
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.colors(
-                containerColor = Color.White,
-                focusedContainerColor = Color(0xFFE9DFFF),
-                contentColor = Color.Black,
-                focusedContentColor = Color.Black,
+                // Primary action: the accent, a step brighter when focused (White theme: E0E0E0 -> F5F5F5).
+                containerColor = NuvioTheme.colors.SecondaryVariant,
+                focusedContainerColor = NuvioTheme.colors.Secondary,
+                contentColor = NuvioTheme.colors.OnSecondaryVariant,
+                focusedContentColor = NuvioTheme.colors.OnSecondary,
                 disabledContainerColor = Color.White.copy(alpha = 0.12f),
                 disabledContentColor = AuthTextPrimary.copy(alpha = 0.58f)
             ),
