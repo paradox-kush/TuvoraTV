@@ -107,4 +107,31 @@ class StalkerIdentitySyncTest {
         assertEquals("stb_model", "", acc.stbModel)
         assertEquals("hw_version", "", acc.hwVersion)
     }
+
+    // --- F76: Device ID mode -------------------------------------------------------------------
+
+    @Test
+    fun `device id mode rides push pull merge pairing and the local store`() {
+        val blank = stalker.copy(deviceIdMode = "blank")
+        assertEquals("push default", "auto", playlistPushJson(stalker, 0)["device_id_mode"]!!.jsonPrimitive.content)
+        assertEquals("push blank", "blank", playlistPushJson(blank, 0)["device_id_mode"]!!.jsonPrimitive.content)
+        val json = Json { ignoreUnknownKeys = true }
+        val pulled = json.decodeFromJsonElement(SupabaseIptvPlaylist.serializer(), playlistPushJson(blank, 0)).toXtreamAccountOrNull()!!
+        assertEquals("pull", "blank", pulled.deviceIdMode)
+        val noKey = json.decodeFromString(SupabaseIptvPlaylist.serializer(),
+            """{"source_type":"stalker","portal_url":"http://p:8080","mac_address":"00:1A:79:AA:BB:CC"}""").toXtreamAccountOrNull()!!
+        assertEquals("pull without the key = automatic", "auto", noKey.deviceIdMode)
+        assertFalse("a mode change is a connection change", blank.sameConnectionAs(stalker))
+        assertEquals("edit wins", "blank", mergeEditOntoServer(stalker, stalker, blank).deviceIdMode)
+        assertEquals("untouched keeps server", "omit",
+            mergeEditOntoServer(stalker.copy(deviceIdMode = "omit"), stalker, stalker.copy(name = "n")).deviceIdMode)
+        val paired = pairingPayloadToXtreamAccount(Json.parseToJsonElement(
+            """{"source_type":"stalker","portal_url":"http://p:8080","mac_address":"00:1A:79:AA:BB:CC","device_id_mode":"omit"}"""))!!
+        assertEquals("pairing", "omit", paired.deviceIdMode)
+        val gson = Gson()
+        assertEquals("store keeps it", "blank", decodeXtreamAccountsJson(gson, gson.toJson(listOf(blank))).single().deviceIdMode)
+        val old = """[{"id":"s","name":"n","baseUrl":"","username":"","password":"","sourceType":"stalker",
+            "portalUrl":"http://p","macAddress":"00:1A:79:AA:BB:CC","sendDeviceId":true}]"""
+        assertEquals("pre F76 json = automatic", "auto", decodeXtreamAccountsJson(gson, old).single().deviceIdMode)
+    }
 }

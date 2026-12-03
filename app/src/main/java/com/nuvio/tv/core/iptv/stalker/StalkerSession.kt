@@ -439,8 +439,13 @@ class StalkerSession(
         put("num_banks", "2"); put("stb_type", magPreset.stbType); put("client_type", "STB")
         put("image_version", magPreset.imageVersion); put("video_out", "hdmi")
         put("hw_version", magPreset.hwVersion); put("not_valid_token", "0")
-        put("device_id", identity.deviceId); put("device_id2", identity.deviceId2)
-        if (account.sendDeviceId) put("signature", identity.signature)
+        // F76: device_id / device_id2 / signature as the playlist's Device ID choice says.
+        StalkerDeviceIdPolicy.profileIdentityParams(
+            identity = identity,
+            mode = StalkerDeviceIdMode.fromWire(account.deviceIdMode),
+            sendSignature = account.sendDeviceId,
+            signatureOverride = account.signature,
+        ).forEach { (k, v) -> put(k, v) }
         put("sn", identity.serialNumber)
         put("auth_second_step", if (authSecondStep) "1" else "0"); put("prehash", "0")
         account.stalkerUsername.takeIf { it.isNotBlank() }?.let { put("login", it) }

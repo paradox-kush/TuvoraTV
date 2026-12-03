@@ -612,6 +612,7 @@ class IptvProviderPlaybackResolver internal constructor(
         deviceId,
         sendDeviceId.toString(),
         deviceId2,
+        deviceIdMode,
         signature,
         stbModel,
         hwVersion,

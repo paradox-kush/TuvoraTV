@@ -157,6 +157,7 @@ fun mergeEditOntoServer(server: XtreamAccount, base: XtreamAccount?, edit: Xtrea
         sendDeviceId = pick(server.sendDeviceId, base.sendDeviceId, edit.sendDeviceId),
         deviceId2 = pick(server.deviceId2, base.deviceId2, edit.deviceId2),
         signature = pick(server.signature, base.signature, edit.signature),
+        deviceIdMode = pick(server.deviceIdMode, base.deviceIdMode, edit.deviceIdMode),
         stbModel = pick(server.stbModel, base.stbModel, edit.stbModel),
         hwVersion = pick(server.hwVersion, base.hwVersion, edit.hwVersion),
         backupUrls = pick(server.backupUrls, base.backupUrls, edit.backupUrls),

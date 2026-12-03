@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.settings
 
+import com.nuvio.tv.core.iptv.stalker.StalkerDeviceIdMode
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import android.net.Uri
@@ -276,6 +277,8 @@ class XtreamSettingsViewModel @Inject constructor(
         val signature: String = "",
         val stbModel: String = "",
         val hwVersion: String = "",
+        // F76: "auto" | "blank" | "omit".
+        val deviceIdMode: String = "auto",
     )
 
     /** Build a Stalker XtreamAccount from the form fields (id = the shared Step 0 key stalker|portal|MAC). */
@@ -302,6 +305,7 @@ class XtreamSettingsViewModel @Inject constructor(
             signature = fields.signature.trim(),
             stbModel = fields.stbModel.trim(),
             hwVersion = fields.hwVersion.trim(),
+            deviceIdMode = StalkerDeviceIdMode.fromWire(fields.deviceIdMode).wire,
         )
     }
 

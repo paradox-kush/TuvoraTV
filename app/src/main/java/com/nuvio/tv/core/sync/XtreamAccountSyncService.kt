@@ -1,5 +1,6 @@
 package com.nuvio.tv.core.sync
 
+import com.nuvio.tv.core.iptv.stalker.StalkerDeviceIdMode
 import android.util.Log
 import com.nuvio.tv.core.auth.AuthManager
 import com.nuvio.tv.core.iptv.CategorySelections
@@ -472,6 +473,7 @@ private fun SupabaseIptvPlaylist.toDerivedAccountOrNull(): XtreamAccount? {
                 signature = signature?.trim().orEmpty(),
                 stbModel = stbModel?.trim().orEmpty(),
                 hwVersion = hwVersion?.trim().orEmpty(),
+                deviceIdMode = StalkerDeviceIdMode.fromWire(deviceIdMode).wire,
                 // B04: a Stalker playlist's UA rides the shared `user_agent` column too. Not reading it
                 // here (and not writing it on push) made every TV sync blank it for every device.
                 userAgent = userAgent?.takeIf { it.isNotBlank() }
@@ -580,6 +582,8 @@ internal fun playlistPushJson(acc: XtreamAccount, sortOrder: Int): JsonObject = 
             put("signature", acc.signature.takeIf { it.isNotBlank() })
             put("stb_model", acc.stbModel.takeIf { it.isNotBlank() })
             put("hw_version", acc.hwVersion.takeIf { it.isNotBlank() })
+            // F76: always present, like the F46 keys (presence-based on the server).
+            put("device_id_mode", StalkerDeviceIdMode.fromWire(acc.deviceIdMode).wire)
             acc.userAgent?.takeIf { it.isNotBlank() }?.let { put("user_agent", it) }   // B04: round-trip the UA
         }
     }

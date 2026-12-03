@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.screens.settings
 
+import com.nuvio.tv.core.iptv.stalker.StalkerDeviceIdPolicy
+import com.nuvio.tv.core.iptv.stalker.StalkerDeviceIdMode
 import androidx.compose.ui.platform.PlatformTextInputMethodRequest
 import androidx.compose.ui.platform.InterceptPlatformTextInput
 import android.content.Intent
@@ -1230,6 +1232,7 @@ private fun XtreamAddDialog(
     var signature by remember { mutableStateOf(initial?.signature ?: "") }
     var stbModel by remember { mutableStateOf(initial?.stbModel ?: "") }
     var hwVersion by remember { mutableStateOf(initial?.hwVersion ?: "") }
+    var deviceIdMode by remember { mutableStateOf(StalkerDeviceIdMode.fromWire(initial?.deviceIdMode)) }
 
     // Step 0.3: backup server rows as typed, priority order (validated live; hidden for M3U files).
     var backupRows by remember { mutableStateOf(initial?.backupUrls.orEmpty()) }
@@ -1323,6 +1326,7 @@ private fun XtreamAddDialog(
                             signature = signature.trim(),
                             stbModel = stbModel.trim(),
                             hwVersion = hwVersion.trim(),
+                            deviceIdMode = deviceIdMode.wire,
                         ),
                         name.trim().ifEmpty { null },
                         options()
@@ -1422,6 +1426,7 @@ private fun XtreamAddDialog(
                     signature = signature, onSignatureChange = { signature = it },
                     stbModel = stbModel, onStbModelChange = { stbModel = it },
                     hwVersion = hwVersion, onHwVersionChange = { hwVersion = it },
+                    deviceIdMode = deviceIdMode, onDeviceIdModeChange = { deviceIdMode = it },
                     sendDeviceId = sendDeviceId, onSendDeviceIdChange = { sendDeviceId = it },
                     firstFieldFocus = firstFieldFocus,
                     onSubmit = submit
@@ -1952,6 +1957,7 @@ private fun StalkerSourceFields(
     signature: String, onSignatureChange: (String) -> Unit,
     stbModel: String, onStbModelChange: (String) -> Unit,
     hwVersion: String, onHwVersionChange: (String) -> Unit,
+    deviceIdMode: StalkerDeviceIdMode, onDeviceIdModeChange: (StalkerDeviceIdMode) -> Unit,
     sendDeviceId: Boolean, onSendDeviceIdChange: (Boolean) -> Unit,
     firstFieldFocus: FocusRequester,
     onSubmit: () -> Unit
@@ -1975,8 +1981,22 @@ private fun StalkerSourceFields(
     XtreamField(username, onUsernameChange, "Username (optional)", onSubmit = onSubmit)
     XtreamField(password, onPasswordChange, "Password (optional)", isPassword = true, onSubmit = onSubmit)
     XtreamField(serial, onSerialChange, "Serial Number (optional)", onSubmit = onSubmit)
-    XtreamField(deviceId, onDeviceIdChange, "Device ID (optional)", onSubmit = onSubmit)
-    XtreamField(deviceId2, onDeviceId2Change, "Device ID 2 (optional)", onSubmit = onSubmit)
+    // F76: Automatic / Send blank / Don't send — one D-pad row that steps through the choices.
+    val modeLabel = StalkerDeviceIdPolicy.CHOICES.first { it.first == deviceIdMode }.second
+    SettingsActionRow(
+        title = StalkerDeviceIdPolicy.TITLE,
+        subtitle = "What the portal is sent as the box's Device ID",
+        value = modeLabel,
+        onClick = {
+            val modes = StalkerDeviceIdPolicy.CHOICES.map { it.first }
+            onDeviceIdModeChange(modes[(modes.indexOf(deviceIdMode) + 1) % modes.size])
+        }
+    )
+    FormHelperText(StalkerDeviceIdPolicy.HELP)
+    if (StalkerDeviceIdPolicy.showsDeviceIdFields(deviceIdMode)) {
+        XtreamField(deviceId, onDeviceIdChange, "Device ID (optional)", onSubmit = onSubmit)
+        XtreamField(deviceId2, onDeviceId2Change, "Device ID 2 (optional)", onSubmit = onSubmit)
+    }
     XtreamField(signature, onSignatureChange, "Signature (optional)", onSubmit = onSubmit)
     XtreamField(stbModel, onStbModelChange, "STB Model (optional, e.g. MAG254)", onSubmit = onSubmit)
     XtreamField(hwVersion, onHwVersionChange, "Hardware Version (optional, e.g. 2.6-IB-00)", onSubmit = onSubmit)
