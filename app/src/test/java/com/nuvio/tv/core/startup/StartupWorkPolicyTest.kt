@@ -34,6 +34,7 @@ class StartupWorkPolicyTest {
         listOf(
             StartupTask.IPTV_PANEL_HOSTS, StartupTask.LIVE_ENGINE_MEMORY,
             StartupTask.PLAYLIST_DNS, StartupTask.IPTV_REFRESH_SCHEDULER, StartupTask.DOWNLOADS_PORT,
+            StartupTask.RECORDING_RULES,
         ).forEach { assertTrue("$it must run at process start", it in atStart) }
     }
 

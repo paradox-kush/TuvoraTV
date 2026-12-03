@@ -4151,6 +4151,40 @@
         <item quantity="one">Series recording set: %2$d airing of %1$s scheduled</item>
         <item quantity="other">Series recording set: %2$d airings of %1$s scheduled</item>
     </plurals>
+    <!-- Recording rules (R2): series new-only, repeating slots, keywords -->
+    <string name="rec_sheet_more_rules">More ways to record</string>
+    <string name="rec_sheet_series_new_only">New episodes only</string>
+    <string name="rec_sheet_repeat_daily">Every day at %1$s</string>
+    <string name="rec_sheet_repeat_weekdays">Weekdays at %1$s</string>
+    <string name="rec_sheet_repeat_weekly">%1$s at %2$s, weekly</string>
+    <string name="rec_sheet_keyword_channel">Anything called this, this channel</string>
+    <string name="rec_sheet_keyword_any">Anything called this, any channel</string>
+    <string name="rec_notice_rule_saved">Rule saved for %1$s. What it picks up appears under Scheduled in Recordings, and more are added each time the guide updates.</string>
+    <string name="rec_action_skip">Skip this one</string>
+    <string name="rec_rule_from">From a rule</string>
+    <string name="rec_rules_title">Rules</string>
+    <string name="rec_rule_series">Every episode</string>
+    <string name="rec_rule_new_only">New episodes only</string>
+    <string name="rec_rule_daily">Every day at %1$s</string>
+    <string name="rec_rule_weekdays">Weekdays at %1$s</string>
+    <string name="rec_rule_weekly">%1$s at %2$s, weekly</string>
+    <string name="rec_rule_keyword">Titles with “%1$s”</string>
+    <string name="rec_rule_any_channel">Any channel</string>
+    <string name="rec_rule_channels_more">%1$s and %2$d more</string>
+    <plurals name="rec_rule_upcoming">
+        <item quantity="one">%1$d coming up</item>
+        <item quantity="other">%1$d coming up</item>
+    </plurals>
+    <string name="rec_rule_nothing_yet">Nothing in the guide yet</string>
+    <string name="rec_rule_guide_unreadable">Couldn’t read the guide. Tries again when the guide updates.</string>
+    <string name="rec_rule_remove">Remove rule</string>
+    <string name="rec_weekday_0">Mon</string>
+    <string name="rec_weekday_1">Tue</string>
+    <string name="rec_weekday_2">Wed</string>
+    <string name="rec_weekday_3">Thu</string>
+    <string name="rec_weekday_4">Fri</string>
+    <string name="rec_weekday_5">Sat</string>
+    <string name="rec_weekday_6">Sun</string>
     <plurals name="rec_notice_series_late">
         <item quantity="one">Series recording set: %2$d airing of %1$s. It may start a little late; if it can’t start in the background, it saves the next time you open Tuvora.</item>
         <item quantity="other">Series recording set: %2$d airings of %1$s. They may start a little late; if they can’t start in the background, they save the next time you open Tuvora.</item>

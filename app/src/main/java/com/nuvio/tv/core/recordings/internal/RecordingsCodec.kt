@@ -1,6 +1,7 @@
 package com.nuvio.tv.core.recordings.internal
 
 import com.nuvio.tv.core.recordings.api.Recording
+import com.nuvio.tv.core.recordings.api.RecordingRule
 import com.nuvio.tv.core.recordings.api.RecordingSchedule
 import com.nuvio.tv.core.recordings.api.SeriesRule
 import kotlinx.serialization.KSerializer
@@ -38,6 +39,8 @@ data class RecordingsDocument(
     val schedules: List<StoredRow<RecordingSchedule>> = emptyList(),
     val series: List<StoredRow<SeriesRule>> = emptyList(),
     val recordings: List<StoredRow<Recording>> = emptyList(),
+    /** Repeating and keyword rules. A rule of a kind this version does not know stays as a raw row. */
+    val rules: List<StoredRow<RecordingRule>> = emptyList(),
     val extra: JsonObject = JsonObject(emptyMap()),
     /** The fire ledger, folded into this document (v2) so state and ledger always commit together. */
     val ledger: List<StoredRow<FireEntry>> = emptyList(),
@@ -56,6 +59,7 @@ data class RecordingsDocument(
     val scheduleValues: List<RecordingSchedule> get() = schedules.mapNotNull { it.value }
     val seriesValues: List<SeriesRule> get() = series.mapNotNull { it.value }
     val recordingValues: List<Recording> get() = recordings.mapNotNull { it.value }
+    val ruleValues: List<RecordingRule> get() = rules.mapNotNull { it.value }
 }
 
 /**
@@ -102,13 +106,14 @@ object RecordingsCodec {
             null
         } ?: return null
         val version = (root["schemaVersion"] as? JsonPrimitive)?.intOrNull ?: 0
-        val known = setOf("schemaVersion", "schedules", "series", "recordings", "ledger")
+        val known = setOf("schemaVersion", "schedules", "series", "recordings", "ledger", "rules")
         val ledgerObj = root["ledger"] as? JsonObject
         return RecordingsDocument(
             schemaVersion = version.coerceAtLeast(SCHEMA_VERSION),
             schedules = rows(root["schedules"], RecordingSchedule.serializer()),
             series = rows(root["series"], SeriesRule.serializer()),
             recordings = rows(root["recordings"], Recording.serializer()),
+            rules = rows(root["rules"], RecordingRule.serializer()),
             extra = JsonObject(root.filterKeys { it !in known }),
             ledger = rows(ledgerObj?.get("entries"), FireEntry.serializer()),
             ledgerNextSeq = (ledgerObj?.get("nextSeq") as? JsonPrimitive)?.longOrNull ?: 1L,
@@ -123,6 +128,8 @@ object RecordingsCodec {
         out["schedules"] = JsonArray(doc.schedules.map { row(it, RecordingSchedule.serializer()) })
         out["series"] = JsonArray(doc.series.map { row(it, SeriesRule.serializer()) })
         out["recordings"] = JsonArray(doc.recordings.map { row(it, Recording.serializer()) })
+        // Written only once a rule exists, so a file without rules stays byte-identical to what older apps wrote.
+        if (doc.rules.isNotEmpty()) out["rules"] = JsonArray(doc.rules.map { row(it, RecordingRule.serializer()) })
         val ledger = LinkedHashMap<String, JsonElement>(doc.ledgerExtra)
         ledger["nextSeq"] = JsonPrimitive(doc.ledgerNextSeq)
         ledger["entries"] = JsonArray(doc.ledger.map { row(it, FireEntry.serializer()) })

@@ -7,6 +7,10 @@ import com.nuvio.tv.core.iptv.M3uCatchUpInfo
 import com.nuvio.tv.core.iptv.M3uCatchUpType
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -74,6 +78,14 @@ data class EpgCensusRow(
 @Singleton
 class IptvContentDb internal constructor(context: Context, dbName: String) {
     @Inject constructor(@ApplicationContext context: Context) : this(context, "iptv_content.db")
+
+    private val _epgGeneration = MutableStateFlow(0L)
+
+    /**
+     * Bumped each time a whole-guide swap ([replaceEpg]: the playlist XMLTV ingest, a Stalker bulk guide) put new
+     * programmes in. An event for readers of the stored guide (recording rules), never a timer.
+     */
+    val epgGeneration: StateFlow<Long> = _epgGeneration.asStateFlow()
 
 
     // v4 (memory/catch-up pre-work, one migration): epg_programmes.has_archive, the
@@ -921,6 +933,8 @@ class IptvContentDb internal constructor(context: Context, dbName: String) {
             db.execSQL("INSERT OR REPLACE INTO epg_meta(playlist_id, epg_built_at) VALUES(?, ?)", arrayOf<Any?>(playlistId, builtAtMs))
             db.execSQL("UPDATE ingest_meta SET epg_built_at = ? WHERE playlist_id = ?", arrayOf<Any?>(builtAtMs, playlistId))
         }
+        if (writer.count > 0) _epgGeneration.update { it + 1 }
+        Unit
     }
 
     private fun writeMapping(playlistId: String, m: EpgMappingWrite) {

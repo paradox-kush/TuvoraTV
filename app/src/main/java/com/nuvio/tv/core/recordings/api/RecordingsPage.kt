@@ -31,6 +31,8 @@ data class RecordingRow(
     /** NO_SPACE on a known size: what it needed and what was free (both or neither). */
     val problemNeedBytes: Long? = null,
     val problemFreeBytes: Long? = null,
+    /** The rule (series, repeating, keyword) that made this scheduled row: it is skipped, not cancelled. */
+    val ruleId: String? = null,
 )
 
 data class RecordingsPageModel(val sections: Map<RecordingSection, List<RecordingRow>>) {
@@ -51,6 +53,8 @@ object RecordingsPagePolicy {
             .mapNotNull { it.scheduleId }
             .toSet()
 
+        // Only a rule that still exists can remember a skip; an orphan schedule is plainly cancelled.
+        val ruleIds = (state.series.map { it.id } + state.rules.map { it.id }).toHashSet()
         val scheduled = state.schedules
             .filterNot { it.id in handled }
             .sortedBy { it.programmeStartMs }
@@ -61,6 +65,7 @@ object RecordingsPagePolicy {
                     sizeBytes = 0L, status = RecordingStatus.SCHEDULED, mode = s.mode, problem = null,
                     description = s.description, scheduleId = s.id, recordingId = null, canRetry = false,
                     retryPending = s.attempts > 0 && s.nextTryMs > 0L,
+                    ruleId = s.seriesRuleId?.takeIf { id -> ruleIds.contains(id) },
                 )
             }
 

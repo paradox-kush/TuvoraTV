@@ -1,7 +1,10 @@
 package com.nuvio.tv.core.di
 
 import android.content.Context
+import com.nuvio.tv.core.iptv.IptvRecordingRuleGuide
 import com.nuvio.tv.core.iptv.dns.PlaylistDnsResolver
+import com.nuvio.tv.core.recordings.api.RecordingRulesAndroid
+import com.nuvio.tv.core.recordings.api.RecordingRulesPort
 import com.nuvio.tv.core.recordings.api.RecordingsAndroid
 import com.nuvio.tv.core.recordings.internal.RecordingClientPolicy
 import com.nuvio.tv.core.recordings.api.RecordingsPort
@@ -30,4 +33,13 @@ object RecordingsModule {
             sourceId, base, dnsResolver::providerForAccountId, dnsResolver::loadProviderForAccountId, dnsResolver::clientFor,
         )
     }
+
+    /**
+     * Recording rules (R2): evaluated when the stored guide changes, never on a timer. Built by the startup task
+     * RECORDING_RULES (every process, off Main) so a guide the refresh worker ingests headless schedules too.
+     */
+    @Provides
+    @Singleton
+    fun provideRecordingRules(port: RecordingsPort, guide: IptvRecordingRuleGuide): RecordingRulesPort =
+        RecordingRulesAndroid.start(port, guide)
 }

@@ -85,4 +85,27 @@ class GuideRecordSheetPolicyTest {
         assertFalse("a programme not on air has no live", GuideRecordSheetPolicy.showsWatchLive(ProgrammeAction.NONE))
         assertFalse(GuideRecordSheetPolicy.showsWatchLive(ProgrammeAction.REPLAY))
     }
+
+    @Test
+    fun `More ways to record offers new episodes only while the series is not on`() {
+        val plan = GuideRecordSheetPolicy.plan(RecordOffer.Record(CaptureMode.LIVE), SeriesOffer.Record)
+        assertEquals(
+            "every choice, new-only first",
+            GuideRecordSheetPolicy.MoreRule.entries.toList(),
+            GuideRecordSheetPolicy.moreRules(plan, rulesAvailable = true),
+        )
+        val active = GuideRecordSheetPolicy.plan(RecordOffer.Record(CaptureMode.LIVE), SeriesOffer.Active("r1"))
+        assertFalse(
+            "an existing series rule offers Stop, not a second rule",
+            GuideRecordSheetPolicy.MoreRule.SERIES_NEW_ONLY in GuideRecordSheetPolicy.moreRules(active, rulesAvailable = true),
+        )
+    }
+
+    @Test
+    fun `More ways to record is hidden where rules cannot run or the channel cannot be recorded`() {
+        val plan = GuideRecordSheetPolicy.plan(RecordOffer.Record(CaptureMode.LIVE), SeriesOffer.Record)
+        assertTrue("no rules runner", GuideRecordSheetPolicy.moreRules(plan, rulesAvailable = false).isEmpty())
+        val unrecordable = GuideRecordSheetPolicy.plan(RecordOffer.Unavailable(RecordUnavailable.NEEDS_CATCH_UP), noSeries)
+        assertTrue("channel cannot be saved", GuideRecordSheetPolicy.moreRules(unrecordable, rulesAvailable = true).isEmpty())
+    }
 }
