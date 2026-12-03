@@ -9,6 +9,11 @@ import com.nuvio.tv.ui.screens.player.clean.live.CleanLivePauseEngine
 import com.nuvio.tv.core.picture.LivePicturePort
 import com.nuvio.tv.core.picture.PictureChoice
 import com.nuvio.tv.data.local.LivePicturePreferences
+import com.nuvio.tv.data.local.LiveSoundTimingPreferences
+import com.nuvio.tv.core.sound.LiveSoundTimingPort
+import com.nuvio.tv.ui.screens.player.clean.live.LiveSoundTimingActions
+import com.nuvio.tv.ui.screens.player.clean.live.LiveSoundTimingFollower
+import com.nuvio.tv.ui.screens.player.clean.live.LiveSoundTimingState
 import com.nuvio.tv.ui.screens.player.clean.live.LivePictureFollower
 import com.nuvio.tv.ui.screens.player.clean.live.LiveReportController
 import com.nuvio.tv.ui.screens.player.clean.live.LiveReportState
@@ -137,6 +142,7 @@ internal class CleanLivePlayerViewModel private constructor(
     private val releaseRetryWait: CleanLiveReleaseRetryWait,
     private val zapSettleWait: CleanLiveZapSettleWait,
     picturePort: LivePicturePort,
+    soundPort: LiveSoundTimingPort,
     private val livePauseFactory: LivePauseControlFactory,
     telemetry: TelemetryPort,
     reportDispatcher: CoroutineDispatcher,
@@ -151,6 +157,7 @@ internal class CleanLivePlayerViewModel private constructor(
         liveNavigation: LiveChannelNavigationPort,
         playedHistory: LivePlayedHistoryPort,
         livePicture: LivePicturePreferences,
+        liveSound: LiveSoundTimingPreferences,
         livePauseFactory: LivePauseControlFactory,
         telemetry: TelemetryService,
         playingChannels: com.nuvio.tv.core.contracts.SportsAlertsPlayingChannels,
@@ -165,6 +172,7 @@ internal class CleanLivePlayerViewModel private constructor(
         releaseRetryWait = CleanLiveReleaseRetryWait { delay(it) },
         zapSettleWait = CleanLiveZapSettleWait { delay(LiveZapSettlePolicy.SETTLE_MS) },
         picturePort = livePicture,
+        soundPort = liveSound,
         livePauseFactory = livePauseFactory,
         telemetry = telemetry,
         reportDispatcher = Dispatchers.IO,
@@ -184,6 +192,7 @@ internal class CleanLivePlayerViewModel private constructor(
         releaseRetryWait: CleanLiveReleaseRetryWait = CleanLiveReleaseRetryWait {},
         zapSettleWait: CleanLiveZapSettleWait = CleanLiveZapSettleWait {},
         picturePort: LivePicturePort = LivePicturePort.Unremembered,
+        soundPort: LiveSoundTimingPort = LiveSoundTimingPort.Unremembered,
         livePauseFactory: LivePauseControlFactory = LivePauseControlFactory { null },
         telemetry: TelemetryPort = UnsentTelemetryPort,
         playingChannels: com.nuvio.tv.core.contracts.SportsAlertsPlayingChannels = com.nuvio.tv.core.contracts.SportsAlertsPlayingChannels.None,
@@ -199,6 +208,7 @@ internal class CleanLivePlayerViewModel private constructor(
         releaseRetryWait = releaseRetryWait,
         zapSettleWait = zapSettleWait,
         picturePort = picturePort,
+        soundPort = soundPort,
         livePauseFactory = livePauseFactory,
         telemetry = telemetry,
         reportDispatcher = ownerDispatcher,
@@ -223,6 +233,15 @@ internal class CleanLivePlayerViewModel private constructor(
     fun requestPictureChange(update: (PictureChoice) -> PictureChoice) {
         pictureFollower.change(update) { choice -> command { it.applyPicture(choice.aspectMode, choice.zoom) } }
     }
+
+    // B268: the channel on screen's sound timing (notice, "Line up sound" panel, per-channel record).
+    private val soundFollower = LiveSoundTimingFollower(
+        port = soundPort,
+        scope = ownerScope,
+        applyOffset = { offsetMs -> command { it.setAudioDelayOffsetMs(offsetMs) } },
+    )
+    val soundTiming: StateFlow<LiveSoundTimingState> = soundFollower.state
+    internal val soundTimingActions: LiveSoundTimingActions = soundFollower.actions
 
     // Telemetry v2: the overlay's one-press "Send report", owned here so recomposition can't drop it.
     private val reportController = LiveReportController(telemetry, ownerScope, reportDispatcher)
@@ -442,6 +461,7 @@ internal class CleanLivePlayerViewModel private constructor(
             generation = acceptedGeneration,
         )
         followPicture(launch.target.contentId.value)
+        soundFollower.follow(launch.target.contentId.value)
         bindLivePause(created, launch)
         publishReady(created, launch.metadata, launch.origin)
     }
@@ -612,6 +632,7 @@ internal class CleanLivePlayerViewModel private constructor(
             activeLaunch = nextLaunch
             activeMetadata = nextMediaMetadata
             followPicture(target.contentId.value)
+            soundFollower.follow(target.contentId.value)
             bindLivePause(currentHost, nextLaunch)
             pendingPlayed = LivePlayedIdentity(
                 target = target,

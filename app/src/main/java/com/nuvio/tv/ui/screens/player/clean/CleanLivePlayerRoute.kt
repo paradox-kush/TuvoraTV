@@ -47,6 +47,7 @@ internal fun CleanLivePlayerRoute(
     val picture by viewModel.picture.collectAsStateWithLifecycle()
     val livePause by viewModel.livePause.collectAsStateWithLifecycle()
     val report by viewModel.report.collectAsStateWithLifecycle()
+    val soundTiming by viewModel.soundTiming.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val activity = context.findActivity()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -165,6 +166,8 @@ internal fun CleanLivePlayerRoute(
             if (!exitGate.isStarted()) viewModel.sendReport(category, failureCode)
         },
         onClearReport = viewModel::clearReport,
+        soundTiming = soundTiming,
+        soundTimingActions = viewModel.soundTimingActions,
     )
 }
 

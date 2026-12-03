@@ -7,6 +7,16 @@ import com.nuvio.tv.core.contracts.LivePausePhase
 import com.nuvio.tv.core.contracts.LivePauseProblem
 import com.nuvio.tv.core.contracts.LivePauseView
 import com.nuvio.tv.core.picture.LivePicturePort
+import com.nuvio.tv.core.sound.LiveSoundTimingPolicy
+import com.nuvio.tv.ui.screens.player.clean.live.LiveSoundNoticeGate
+import com.nuvio.tv.ui.screens.player.clean.live.LiveSoundNoticeHolder
+import com.nuvio.tv.ui.screens.player.clean.live.LiveSoundNoticeKeyPolicy
+import com.nuvio.tv.ui.screens.player.clean.live.LiveSoundTimingActions
+import com.nuvio.tv.ui.screens.player.clean.live.LiveSoundTimingControl
+import com.nuvio.tv.ui.screens.player.clean.live.LiveSoundTimingNotice
+import com.nuvio.tv.ui.screens.player.clean.live.LiveSoundTimingPanel
+import com.nuvio.tv.ui.screens.player.clean.live.LiveSoundTimingState
+import com.nuvio.tv.ui.screens.player.clean.live.liveSoundTimingRowLabel
 import com.nuvio.tv.core.picture.PictureChoice
 import com.nuvio.tv.core.picture.VideoZoom
 import com.nuvio.tv.core.picture.VideoZoomPolicy
@@ -34,6 +44,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.padding
+import com.nuvio.tv.ui.theme.NuvioTheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -114,6 +126,9 @@ internal fun CleanLivePlayerScreen(
     onMultiview: (() -> Unit)? = null,
     /** S1b: the Game control (this channel is confidently showing a known Sports game); null = no button. */
     onOpenGame: (() -> Unit)? = null,
+    /** B268: the channel's sound timing (notice, "Line up sound" panel); null actions = not offered here. */
+    soundTiming: LiveSoundTimingState = LiveSoundTimingState(),
+    soundTimingActions: LiveSoundTimingActions? = null,
 ) {
     val chrome = CleanLivePlayerUiPolicy.present(uiState)
     val latestSurfaceOwnerReady by rememberUpdatedState(onSurfaceOwnerReady)
@@ -125,6 +140,9 @@ internal fun CleanLivePlayerScreen(
     var zapReveal by remember { mutableStateOf(false) }
     var moreOpen by remember { mutableStateOf(false) }
     var panel by remember { mutableStateOf<LivePanel?>(null) }
+    // B268: the sound-timing notice, and whether the panel was opened from the "looks fixed" notice.
+    val soundNotice = remember { LiveSoundNoticeHolder() }
+    var soundPanelFromFixed by remember { mutableStateOf(false) }
     var aspectLabel by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(aspectLabel) { if (aspectLabel != null) { delay(1_500); aspectLabel = null } }
     val context = LocalContext.current
@@ -152,6 +170,31 @@ internal fun CleanLivePlayerScreen(
     // T10: an error or a reconnect brings the controls (and the reason) back by itself.
     val reconnecting = uiState.bottomStatusCode == LivePlaybackUiStatusCode.RECONNECTING ||
         uiState.bottomStatusCode == LivePlaybackUiStatusCode.RECOVERING
+    // B268: the picture is playing (not tuning, reconnecting, failed, paused or time-shifted).
+    val soundPlaying = uiState.isPlaying && !tuning && !reconnecting && !failed && !paused && !pauseOn
+    if (soundTimingActions != null) {
+        LiveSoundNoticeGate(
+            holder = soundNotice,
+            state = soundTiming,
+            channelKey = soundTiming.channelId,
+            playing = soundPlaying,
+            quiet = !controlsVisible && panel == null,
+            onShown = soundTimingActions.onNoticeShown,
+        )
+    }
+    fun dismissSoundNotice() {
+        val kind = soundNotice.kind
+        if (kind == LiveSoundTimingPolicy.NoticeKind.NONE) return
+        soundTimingActions?.let { it.onNoticeDismissed(kind) }
+        soundNotice.clear()
+        runCatching { rootFocus.requestFocus() }
+    }
+    fun openSoundPanel(fromFixed: Boolean) {
+        soundPanelFromFixed = fromFixed
+        soundNotice.clear()
+        hideControls()
+        panel = LivePanel.SOUND_TIMING
+    }
     LaunchedEffect(failed, reconnecting) {
         // B256: a failure takes over from an open picker, so its reason and Retry are seen.
         val reveal = LiveControlsPolicy.revealForTrouble(failed, reconnecting, controlsVisible, panel != null)
@@ -203,12 +246,17 @@ internal fun CleanLivePlayerScreen(
             .focusRequester(rootFocus)
             .focusable()
             .onPreviewKeyEvent { event ->
+                // B268: Up/Down/CH+/CH-/number dismiss the notice AND do their job in the same press.
+                val noticeUp = soundNotice.kind != LiveSoundTimingPolicy.NoticeKind.NONE
+                val noticePasses = noticeUp && event.type == KeyEventType.KeyDown &&
+                    LiveSoundNoticeKeyPolicy.passesThrough(event.key)
+                if (noticePasses) dismissSoundNotice()
                 val action = LiveControlsPolicy.keyAction(
                     key = event.key,
                     isKeyDown = event.type == KeyEventType.KeyDown,
                     controlsVisible = controlsVisible,
                     paused = paused,
-                    panelOpen = panel != null,
+                    panelOpen = panel != null || (noticeUp && !noticePasses),
                     isRepeat = event.nativeKeyEvent.repeatCount > 0,
                     zapReveal = zapReveal,
                     scrubbable = scrubbable,
@@ -304,6 +352,10 @@ internal fun CleanLivePlayerScreen(
                     pauseErrorText = livePause.problem?.let { stringResource(livePauseProblemRes(it)) },
                     reportText = reportStateText(reportState),
                     reportSending = reportState == LiveReportState.Sending,
+                    soundTiming = LiveSoundTimingControl(
+                        placement = LiveSoundTimingPolicy.placement(soundTiming.repaired, soundTiming.delayMs),
+                        delayMs = soundTiming.delayMs,
+                    ).takeIf { soundTimingActions != null && soundTiming.loaded },
                 ),
                 nowMs = nowMs,
                 buttons = buttons,
@@ -335,6 +387,7 @@ internal fun CleanLivePlayerScreen(
                     onGoLive = onGoLive.takeIf { pauseOn },
                     onMultiview = onMultiview,
                     onOpenGame = onOpenGame,
+                    onSoundTiming = { openSoundPanel(fromFixed = false) }.takeIf { soundTimingActions != null },
                     onSendReport = onSendReport?.let { send ->
                         {
                             revealTick++
@@ -366,6 +419,8 @@ internal fun CleanLivePlayerScreen(
                 choices = LiveTrackChoices.audio(trackCatalog),
                 onPick = { id -> id?.let(onSelectAudio); panel = null },
                 onDismiss = { panel = null },
+                extraRowLabel = liveSoundTimingRowLabel(soundTiming.delayMs).takeIf { soundTimingActions != null && soundTiming.loaded },
+                onExtraRow = { openSoundPanel(fromFixed = false) },
             )
             LivePanel.STREAM_INFO -> LiveStreamInfoDialog(streamInfo) { panel = null }
             LivePanel.ZOOM -> VideoZoomDialog(
@@ -374,7 +429,32 @@ internal fun CleanLivePlayerScreen(
                 onReset = { onPictureChange { it.copy(zoom = VideoZoom.IDENTITY) } },
                 onDismiss = { panel = null },
             )
+            LivePanel.SOUND_TIMING -> if (soundTimingActions != null) {
+                LiveSoundTimingPanel(
+                    state = soundTiming,
+                    actions = soundTimingActions,
+                    playing = soundPlaying,
+                    initialFocus = LiveSoundTimingPolicy.initialFocus(soundTiming.delayMs, soundPanelFromFixed),
+                    onClose = {
+                        panel = null
+                        runCatching { rootFocus.requestFocus() }
+                    },
+                )
+            }
             null -> Unit
+        }
+        // B268: the notice, over the picture at the top (where the other fullscreen notices sit).
+        val noticeKind = soundNotice.kind
+        if (noticeKind != LiveSoundTimingPolicy.NoticeKind.NONE && soundTimingActions != null) {
+            LiveSoundTimingNotice(
+                kind = noticeKind,
+                delayMs = soundTiming.delayMs,
+                onAction = { openSoundPanel(fromFixed = noticeKind == LiveSoundTimingPolicy.NoticeKind.FIXED) },
+                onDismiss = { dismissSoundNotice() },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(vertical = NuvioTheme.spacing.xl, horizontal = NuvioTheme.spacing.xl),
+            )
         }
         aspectLabel?.let { LiveAspectIndicator(it) }
     }

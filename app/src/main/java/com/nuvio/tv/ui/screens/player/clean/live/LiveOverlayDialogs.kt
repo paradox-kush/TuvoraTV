@@ -19,7 +19,7 @@ import com.nuvio.tv.ui.components.player.DialogButton
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 /** Which picker the live overlay has open. */
-internal enum class LivePanel { SUBTITLES, AUDIO, STREAM_INFO, ZOOM }
+internal enum class LivePanel { SUBTITLES, AUDIO, STREAM_INFO, ZOOM, SOUND_TIMING }
 
 /**
  * F28: the live subtitle/audio picker — the app's dialog with the VOD player's [DialogButton] rows,
@@ -33,6 +33,9 @@ internal fun LiveTrackDialog(
     onDismiss: () -> Unit,
     /** T6: why some rows can't be picked here, shown above them. */
     note: String? = null,
+    /** B268: an extra last row (the audio dialog's "Sound timing  +6.00 s"): a second door, never the first focus. */
+    extraRowLabel: String? = null,
+    onExtraRow: () -> Unit = {},
 ) {
     val selectedFocus = remember { FocusRequester() }
     NuvioDialog(onDismiss = onDismiss, title = title, scrollable = true) {
@@ -48,6 +51,14 @@ internal fun LiveTrackDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .then(if (choice.selected) Modifier.focusRequester(selectedFocus) else Modifier),
+            )
+        }
+        extraRowLabel?.let { label ->
+            DialogButton(
+                text = label,
+                onClick = onExtraRow,
+                isPrimary = false,
+                modifier = Modifier.fillMaxWidth(),
             )
         }
     }
@@ -73,4 +84,11 @@ internal fun LiveStreamInfoDialog(lines: List<Pair<String, String>>, onDismiss: 
         )
     }
     LaunchedEffect(Unit) { runCatching { closeFocus.requestFocus() } }
+}
+
+/** B268: the audio dialog's second door to the panel: "Sound timing" with the channel's current value. */
+@Composable
+internal fun liveSoundTimingRowLabel(delayMs: Int): String {
+    val title = stringResource(R.string.live_sound_timing_title)
+    return if (delayMs == 0) title else title + "  " + com.nuvio.tv.core.sound.LiveSoundTimingPolicy.valueText(delayMs)
 }

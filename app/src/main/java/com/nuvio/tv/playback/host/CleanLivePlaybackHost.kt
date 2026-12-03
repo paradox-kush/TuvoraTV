@@ -2,6 +2,7 @@ package com.nuvio.tv.playback.host
 
 import com.nuvio.tv.core.picture.AspectMode
 import com.nuvio.tv.core.picture.VideoZoom
+import com.nuvio.tv.core.sound.LiveAudioOffsetSource
 import android.content.Context
 import android.media.AudioDeviceInfo
 import android.os.Looper
@@ -73,6 +74,8 @@ internal class CleanLivePlaybackHost private constructor(
     private val signals: com.nuvio.tv.playback.core.PlaybackSignalSink,
     private val clockMs: () -> Long,
     private val diagnosticContext: com.nuvio.tv.playback.core.PlaybackDiagnosticContext,
+    /** B268: the per-channel sound timing every live tune / zap of this host starts with. Null on a tile. */
+    private val audioOffsets: LiveAudioOffsetSource? = null,
 ) {
     private val commandMutex = Mutex()
 
@@ -101,6 +104,7 @@ internal class CleanLivePlaybackHost private constructor(
         profile: SessionProfile,
         metadata: CleanMediaSessionMetadata,
     ): Long = acceptLiveCommand(selection, metadata) {
+        applyChannelAudioOffset(selection)
         controller.tune(selection, profile)
     }
 
@@ -109,7 +113,30 @@ internal class CleanLivePlaybackHost private constructor(
         profile: SessionProfile,
         metadata: CleanMediaSessionMetadata,
     ): Long = acceptLiveCommand(selection, metadata) {
+        applyChannelAudioOffset(selection)
         controller.zap(selection, profile)
+    }
+
+    /**
+     * B268: the channel's saved sound timing (plus the debug fake) is part of the tune from its first frame of
+     * sound, not applied afterwards. Recorded only: the playing channel is not shifted by its successor's value.
+     * Best effort and bounded: a slow store never holds a tune.
+     */
+    private suspend fun applyChannelAudioOffset(selection: ProviderPlaybackSelection) {
+        val source = audioOffsets ?: return
+        val offset = try {
+            kotlinx.coroutines.withTimeoutOrNull(AUDIO_OFFSET_LOOKUP_MS) { source.offsetMs(selection.contentKey.value) } ?: 0
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            0
+        }
+        controller.setAudioDelayOffset(offset.toLong(), applyLive = false)
+    }
+
+    /** B268: the viewer moved the slider: the running session takes the channel's new delay in place. */
+    suspend fun setAudioDelayOffsetMs(offsetMs: Int) = withActiveHost {
+        controller.setAudioDelayOffset(offsetMs.toLong(), applyLive = true)
     }
 
     suspend fun tuneVod(
@@ -351,6 +378,7 @@ internal class CleanLivePlaybackHost private constructor(
             tile: com.nuvio.tv.playback.core.TileHostConfig? = null,
             signals: com.nuvio.tv.playback.core.PlaybackSignalSink =
                 com.nuvio.tv.playback.wiring.PlaybackTelemetrySignals,
+            audioOffsets: LiveAudioOffsetSource? = null,
         ): CleanLivePlaybackHost {
             val parentJob = parentScope.coroutineContext[Job]
             val hostJob = SupervisorJob(parentJob)
@@ -455,6 +483,8 @@ internal class CleanLivePlaybackHost private constructor(
                 signals = signals,
                 clockMs = clockMs,
                 diagnosticContext = diagnosticContext,
+                // A multiview tile is Media3-only: it cannot carry an audio delay, so it never asks for one.
+                audioOffsets = audioOffsets.takeIf { tile == null },
             )
         }
 
@@ -478,5 +508,6 @@ internal class CleanLivePlaybackHost private constructor(
 
 /** UX345: how long the viewer's Retry waits for the provider side to drop its breaker. */
 private const val USER_RETRY_PREPARE_MS = 2_000L
+private const val AUDIO_OFFSET_LOOKUP_MS = 500L
 
 /** Freeze-frame refresh while real video plays: a held frame is at most this old. */

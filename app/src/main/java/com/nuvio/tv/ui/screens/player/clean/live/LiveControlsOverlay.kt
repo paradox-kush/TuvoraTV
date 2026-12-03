@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Star
@@ -107,6 +108,14 @@ internal data class LiveOverlayInfo(
     val reportText: String? = null,
     /** A send is in flight: the button shows it and further presses do nothing. */
     val reportSending: Boolean = false,
+    /** B268: the sound-timing control for the channel on screen; null = not offered here. */
+    val soundTiming: LiveSoundTimingControl? = null,
+)
+
+/** B268: where the "Sound timing" control sits and what it shows (the channel's delay in ms). */
+internal data class LiveSoundTimingControl(
+    val placement: com.nuvio.tv.core.sound.LiveSoundTimingPolicy.ControlPlacement,
+    val delayMs: Int,
 )
 
 /** Every action the live overlay can take; null = that control is not offered here. */
@@ -138,6 +147,8 @@ internal class LiveOverlayActions(
     val onMultiview: (() -> Unit)? = null,
     /** S1b: opens the game page for the Sports game this channel is confidently showing. Null = no such game, no button. */
     val onOpenGame: (() -> Unit)? = null,
+    /** B268: opens the "Line up sound" panel. Null = not offered here. */
+    val onSoundTiming: (() -> Unit)? = null,
 )
 
 /**
@@ -339,6 +350,28 @@ internal fun BoxScope.LiveControlsOverlay(
                             onClick = actions.onAudio, onDownKey = actions.onHide, onFocused = actions.onKeepAlive,
                         )
                     }
+                    // B268: on a repaired channel (or one carrying a correction) the control sits right after audio,
+                    // with its value; otherwise it waits in the More tray.
+                    val soundControl = info.soundTiming
+                    if (soundControl != null &&
+                        soundControl.placement == com.nuvio.tv.core.sound.LiveSoundTimingPolicy.ControlPlacement.MAIN_ROW
+                    ) {
+                        actions.onSoundTiming?.let { open ->
+                            LiveChip(
+                                label = if (soundControl.delayMs == 0) {
+                                    stringResource(R.string.live_sound_timing_title)
+                                } else {
+                                    stringResource(
+                                        R.string.live_sound_timing_chip,
+                                        com.nuvio.tv.core.sound.LiveSoundTimingPolicy.valueText(soundControl.delayMs),
+                                    )
+                                },
+                                onClick = open,
+                                onFocused = actions.onKeepAlive,
+                                onDownKey = actions.onHide,
+                            )
+                        }
+                    }
                     actions.onAspect?.let {
                         ControlButton(
                             icon = Icons.Default.AspectRatio, iconPainter = aspectPainter,
@@ -399,6 +432,15 @@ internal fun BoxScope.LiveControlsOverlay(
                                     contentDescription = stringResource(R.string.player_zoom_title),
                                     onClick = it, onDownKey = actions.onHide, onFocused = actions.onKeepAlive,
                                 )
+                            }
+                            if (soundControl?.placement == com.nuvio.tv.core.sound.LiveSoundTimingPolicy.ControlPlacement.MORE_TRAY) {
+                                actions.onSoundTiming?.let {
+                                    ControlButton(
+                                        icon = Icons.Default.Tune,
+                                        contentDescription = stringResource(R.string.live_sound_timing_title),
+                                        onClick = it, onDownKey = actions.onHide, onFocused = actions.onKeepAlive,
+                                    )
+                                }
                             }
                             actions.onStreamInfo?.let {
                                 ControlButton(

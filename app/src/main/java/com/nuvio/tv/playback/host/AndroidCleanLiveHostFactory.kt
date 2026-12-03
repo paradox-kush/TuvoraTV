@@ -67,6 +67,9 @@ internal interface CleanLiveHost {
 
     /** F28: the viewer's aspect mode and manual zoom (lane F's picture model). */
     suspend fun applyPicture(mode: AspectMode, zoom: VideoZoom)
+
+    /** B268: the channel on screen's extra audio delay (its sound timing), applied to the running session in place. */
+    suspend fun setAudioDelayOffsetMs(offsetMs: Int) {}
     suspend fun changeProfile(profile: SessionProfile)
     suspend fun stop()
     suspend fun release()
@@ -98,6 +101,8 @@ internal class AndroidCleanLiveHostFactory @Inject constructor(
     private val sessionFactory: ProductionPlaybackSessionFactory,
     /** UX345: the viewer's Retry clears the provider's panel breaker before the re-mint. */
     private val userRetry: com.nuvio.tv.playback.core.ProviderUserRetryPort,
+    /** B268: the saved per-channel sound timing (+ the debug fake) every live tune starts with. */
+    private val audioOffsets: com.nuvio.tv.data.local.LiveSoundTimingPreferences,
 ) : CleanLiveHostFactory {
     override suspend fun create(input: AndroidCleanLiveHostInput): CleanLiveHost {
         val tilePlan = TileHostComposition.plan(input.tile)
@@ -127,6 +132,7 @@ internal class AndroidCleanLiveHostFactory @Inject constructor(
             previewViewport = input.previewViewport,
             userRetry = userRetry,
             tile = input.tile,
+            audioOffsets = audioOffsets,
         )
         return AndroidCleanLiveHost(host)
     }
@@ -176,6 +182,7 @@ private class AndroidCleanLiveHost(
     override suspend fun selectSubtitleTrack(trackId: PlaybackTrackId) = host.selectSubtitleTrack(trackId)
     override suspend fun disableSubtitles() = host.disableSubtitles()
     override suspend fun applyPicture(mode: AspectMode, zoom: VideoZoom) = host.applyPicture(mode, zoom)
+    override suspend fun setAudioDelayOffsetMs(offsetMs: Int) = host.setAudioDelayOffsetMs(offsetMs)
     override suspend fun changeProfile(profile: SessionProfile) = host.changeProfile(profile)
     override suspend fun stop() = host.stop()
     override suspend fun release() = host.release()
