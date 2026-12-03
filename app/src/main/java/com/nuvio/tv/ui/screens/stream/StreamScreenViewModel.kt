@@ -641,7 +641,8 @@ class StreamScreenViewModel @Inject constructor(
                 val orderedAddonStreams = StreamAutoPlaySelector.orderAddonStreams(
                     addonStreamGroups,
                     sourceOrder,
-                    preferredServerNames
+                    preferredServerNames,
+                    playerSettings.showIptvSourcesFirst
                 )
 
                 // Preserve badges already computed by prior badge jobs so they
@@ -935,7 +936,7 @@ class StreamScreenViewModel @Inject constructor(
                                 // match is found we can start playback immediately
                                 // without waiting for the full timeout.
                                 val orderedStreams = StreamAutoPlaySelector.orderAddonStreams(
-                                    result.data, sourceOrder, preferredServerNames
+                                    result.data, sourceOrder, preferredServerNames, playerSettings.showIptvSourcesFirst
                                 )
                                 val allStreams = orderedStreams.flatMap { it.streams }
                                 val earlyMatch = StreamAutoPlaySelector.selectAutoPlayStream(
