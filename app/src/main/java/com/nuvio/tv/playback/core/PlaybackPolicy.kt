@@ -672,7 +672,12 @@ class DefaultPlaybackRequirementsResolver(
         // one-shot legacy VOD value. The old forced OFF -> ON_START override switched the HDMI mode even when
         // the box said "never"; the device gate now runs in the output controller (LiveDisplaySwitchPolicy).
         val effectiveFrameRate = if (live) {
-            liveFrameRate.toFrameRatePreference()
+            // A stronger stored choice (switch on every rate change) still wins unless Live TV is Off.
+            liveFrameRate.toFrameRatePreference().let { live ->
+                if (live != FrameRatePreference.OFF &&
+                    preferences.display.frameRate == FrameRatePreference.ON_RATE_CHANGE
+                ) FrameRatePreference.ON_RATE_CHANGE else live
+            }
         } else {
             preferences.display.frameRate
         }

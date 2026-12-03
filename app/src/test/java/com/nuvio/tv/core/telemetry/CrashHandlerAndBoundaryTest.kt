@@ -74,6 +74,9 @@ class CrashHandlerAndBoundaryTest {
             // Sports alerts: shown/action events plus count-only held/dropped; closed vocabulary (outcome, reason, kind,
             // sport slug, batch, action), routed through TelemetrySendPolicy. Never a team, league or event id.
             "SportsAlertController.kt",
+            // B316 live display switch: closed vocabulary (decision, outcome, rates, device/app setting, timing),
+            // sanitized by PostHogPrivacy. Never a host, URL or channel name.
+            "PostHogLiveDisplaySwitchSink.kt",
         )
         assertEquals("a new direct PostHog call site appeared", known, sites)
     }
