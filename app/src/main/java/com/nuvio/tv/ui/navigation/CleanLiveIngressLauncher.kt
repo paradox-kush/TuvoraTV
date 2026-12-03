@@ -56,8 +56,10 @@ internal object CleanLiveNonLiveDispatchPolicy {
         // A Sports match card resolves to a live channel by construction; a non-live id here is an
         // unopenable request, not a movie/series — so tell the user, never fall silent.
         // The Home Recent Channels row holds live channels only, so it has the same "cannot dead-click" rule.
+        // A programme reminder names a live channel by construction too (F5).
         CleanLiveLaunchOrigin.SPORTS,
-        CleanLiveLaunchOrigin.HOME ->
+        CleanLiveLaunchOrigin.HOME,
+        CleanLiveLaunchOrigin.REMINDER ->
             CleanLiveNonLiveOutcome.Feedback(CleanLiveIngressFeedback.INVALID_REQUEST)
         CleanLiveLaunchOrigin.SEARCH,
         CleanLiveLaunchOrigin.LIBRARY,

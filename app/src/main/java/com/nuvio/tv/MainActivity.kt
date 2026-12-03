@@ -1389,6 +1389,12 @@ open class MainActivity : ComponentActivity() {
                                     autoNextOverlay != null
                             )
 
+                            // F5 programme reminders: an in-app card over any screen (TV has no OS notification for it),
+                            // foreground-only (repeatOnLifecycle RESUMED), sleeping until the next card change.
+                            com.nuvio.tv.ui.screens.reminders.ProgrammeReminderCardHost(
+                                viewModel = hiltViewModel(this@MainActivity)
+                            )
+
                             // Sports alerts: top-right, not focusable, never moves focus (hold OK acts, see dispatchKeyEvent).
                             sportsAlertsUi.BannerHost(this@Box)
 

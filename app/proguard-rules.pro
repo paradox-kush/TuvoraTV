@@ -53,6 +53,8 @@
 -keep class com.nuvio.tv.core.iptv.PendingOpDto { *; }
 -keep class com.nuvio.tv.core.iptv.XtreamAccount { *; }
 -keep class com.nuvio.tv.core.iptv.CategorySelections { *; }
+# F5 programme reminders: Gson-persisted per profile (ProgrammeReminderStore).
+-keep class com.nuvio.tv.core.reminders.ProgrammeReminder { *; }
 
 # ── Kotlin ─────────────────────────────────────────────────────────────────────
 -keepattributes *Annotation*

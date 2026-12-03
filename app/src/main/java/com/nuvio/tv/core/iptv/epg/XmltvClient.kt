@@ -456,6 +456,41 @@ class XmltvClient @Inject constructor(
         return db.epgWindow(partition, key, fromMs, toMs)
     }
 
+    /**
+     * F5 "Shows in the guide": every lineup channel's XMLTV-lane guide key in bulk (sid → key, in [partitionOf]),
+     * with [storedWindow]'s precedence — the active profile's manual pick, else the ingest's match, else the
+     * provider's own id ([EpgGuideKeyPolicy]) — read in a handful of queries instead of three per channel. One
+     * difference by necessity: [storedWindow] falls back from a pick whose rows are empty in ITS window; a search
+     * spans a fortnight, so the pick simply wins (as on Mobile). Channels with no key are absent.
+     */
+    suspend fun guideKeysBySid(acc: XtreamAccount): Map<Int, String> {
+        val partition = partitionOf(acc)
+        val mapped = db.epgChannelMap(partition)
+        // sid -> (provider guide id, entity id)
+        val lineup: Map<Int, Pair<String?, String?>> = if (acc.isXtream()) {
+            matchIndex.liveLineup(acc.id).associate { it.sid to (it.epgId to it.entityId) }
+        } else {
+            db.liveLineup(acc.id).associate { (sid, name, tvg) ->
+                sid to (tvg to com.nuvio.tv.core.iptv.identity.IptvIdentity.entityId(acc.id, name, tvg))
+            }
+        }
+        val picks = overlay?.epgOverridesFor(acc.id).orEmpty()
+        val manualKeys = HashMap<String, String?>()
+        for (gid in picks.values.toSet()) manualKeys[gid] = db.epgGuideKeyForGuideId(partition, normalizeChannelId(gid))
+        val out = HashMap<Int, String>(lineup.size)
+        for ((sid, ids) in lineup) {
+            val manual = ids.second?.let { picks[it] }?.let { manualKeys[it] }
+            val key = manual ?: EpgGuideKeyPolicy.resolve(
+                manualGuideId = null,
+                keyForGuideId = { null },
+                mappedKey = mapped[sid],
+                providerId = ids.first,
+            )
+            if (key != null) out[sid] = key
+        }
+        return out
+    }
+
     /** The guide channels this playlist's sources offer, for the manual picker (F14). */
     suspend fun guideChannels(acc: XtreamAccount, query: String, limit: Int = 200): List<EpgGuideChannelRow> =
         db.epgGuideChannels(partitionOf(acc), query, limit)

@@ -1117,6 +1117,41 @@ class IptvContentDb internal constructor(context: Context, dbName: String) {
         }
     }
 
+    /**
+     * F5 "Shows in the guide": stored programmes in [fromMs, toMs) of one partition whose TITLE contains every one of
+     * [tokens] (lower-cased words). Title only — a synopsis mentioning a show is not an airing of it. Bounded by
+     * [limit]; the caller ([com.nuvio.tv.core.iptv.GuideProgrammeSearchPolicy]) re-checks the match and groups.
+     * The description is not read (null) — the results list never shows it.
+     */
+    suspend fun epgTitleSearch(
+        playlistId: String,
+        tokens: List<String>,
+        fromMs: Long,
+        toMs: Long,
+        limit: Int,
+    ): List<EpgProgramme> = withContext(Dispatchers.IO) {
+        if (tokens.isEmpty()) return@withContext emptyList()
+        val terms = tokens.take(8).map { "%" + it.lowercase() + "%" }
+        val where = terms.joinToString(" AND ") { "lower(title) LIKE ?" }
+        val args = arrayOf(playlistId, toMs.toString(), fromMs.toString()) + terms + limit.toString()
+        db.rawQuery(
+            "SELECT channel_id, start_ms, end_ms, title, has_archive, programme_id FROM epg_programmes " +
+                "WHERE playlist_id = ? AND start_ms < ? AND end_ms > ? AND $where ORDER BY start_ms LIMIT ?",
+            args,
+        ).use { c ->
+            buildList {
+                while (c.moveToNext()) add(EpgProgramme(c.getString(0), c.getLong(1), c.getLong(2), c.getString(3), null, c.getInt(4) > 0, c.getStringOrNull(5)))
+            }
+        }
+    }
+
+    /** F5: every lineup channel's matched stored guide key for one partition (sid → key), in one read. */
+    suspend fun epgChannelMap(playlistId: String): Map<Int, String> = withContext(Dispatchers.IO) {
+        db.rawQuery("SELECT sid, guide_key FROM epg_channel_map WHERE playlist_id = ?", arrayOf(playlistId)).use { c ->
+            buildMap { while (c.moveToNext()) put(c.getInt(0), c.getString(1)) }
+        }
+    }
+
     /** The FULL description of one programme (keyed by its start) — the details sheet's lazy read. */
     suspend fun epgFullDesc(playlistId: String, channelId: String, startMs: Long): String? = withContext(Dispatchers.IO) {
         db.rawQuery(

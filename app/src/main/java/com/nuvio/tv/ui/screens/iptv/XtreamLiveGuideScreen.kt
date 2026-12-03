@@ -422,6 +422,9 @@ fun LiveGuide(
     var pendingFullscreenFor by remember(account.id) { mutableStateOf<String?>(null) }
     // F01: the channel-search keyboard dialog.
     var searchDialogOpen by remember { mutableStateOf(false) }
+    // F5: the search box's text, kept while the box is closed so reopening it shows the same results.
+    var searchText by remember { mutableStateOf(viewModel.uiState.value.searchQuery) }
+    val reminderViewModel: com.nuvio.tv.ui.screens.reminders.ProgrammeReminderViewModel = hiltViewModel()
     LaunchedEffect(searchRequest) { if (searchRequest > 0) searchDialogOpen = true }
 
     // Launch a replay in the full player, once.
@@ -1535,13 +1538,73 @@ fun LiveGuide(
         }
 
         if (searchDialogOpen) {
-            GuideSearchDialog(
-                initialQuery = uiState.searchQuery,
-                onSearch = { q ->
-                    searchDialogOpen = false
+            val channelCount by viewModel.searchChannelCount.collectAsStateWithLifecycle()
+            val showState by viewModel.showSearch.state.collectAsStateWithLifecycle()
+            val reminders by reminderViewModel.reminders.collectAsStateWithLifecycle()
+            val reminderIds = remember(reminders) { reminders.mapTo(HashSet()) { it.id } }
+            // Android TV records live, so every upcoming airing can be recorded on this device.
+            LaunchedEffect(Unit) { viewModel.recordsLive = recordings.capabilities.canRecordLive }
+            LaunchedEffect(Unit) { viewModel.onSearchText(searchText) }
+            fun closeSearch() {
+                searchDialogOpen = false
+                viewModel.onSearchClosed()
+            }
+            GuideSearchPanel(
+                query = searchText,
+                onQueryChange = { searchText = it; viewModel.onSearchText(it) },
+                channelCount = channelCount,
+                showState = showState,
+                nowMs = nowMs,
+                reminderIds = reminderIds,
+                onSearchChannels = { q ->
+                    closeSearch()
                     viewModel.searchChannels(q)
                 },
-                onDismiss = { searchDialogOpen = false },
+                onAction = { airing, action ->
+                    val programme = XtreamProgram(
+                        title = airing.title,
+                        description = "",
+                        startMs = airing.startMs,
+                        endMs = airing.endMs,
+                        nowPlaying = false,
+                        hasArchive = airing.hasArchive.takeIf { it },
+                        programmeId = airing.programmeId,
+                    )
+                    when (action) {
+                        // Watch: tune it here and go full screen once it plays (the panel's "Watch full screen").
+                        com.nuvio.tv.core.iptv.GuideProgrammeSearchPolicy.Action.WATCH -> {
+                            closeSearch()
+                            commitPreview(airing.channel.contentId)
+                            pendingFullscreenFor = airing.channel.contentId
+                        }
+                        // Replay: the same catch-up entry the guide's cells use.
+                        com.nuvio.tv.core.iptv.GuideProgrammeSearchPolicy.Action.REPLAY ->
+                            viewModel.showSearchChannel(airing.channel.contentId)?.let { ch ->
+                                closeSearch()
+                                viewModel.startReplay(ch, programme)
+                            }
+                        // Record: the guide's own record path; its confirmation sheet (Undo, View recordings) shows
+                        // over the guide, so the panel closes (reopening Search keeps the text).
+                        com.nuvio.tv.core.iptv.GuideProgrammeSearchPolicy.Action.RECORD ->
+                            viewModel.showSearchChannel(airing.channel.contentId)?.let { ch ->
+                                closeSearch()
+                                recordings.record(account, ch, programme)
+                            }
+                        // Remind: toggles in place ("Reminder set"); the panel stays open.
+                        com.nuvio.tv.core.iptv.GuideProgrammeSearchPolicy.Action.REMIND ->
+                            reminderViewModel.toggle(
+                                com.nuvio.tv.core.reminders.ProgrammeReminder(
+                                    channelContentId = airing.channel.contentId,
+                                    channelName = airing.channel.name,
+                                    title = airing.title,
+                                    startMs = airing.startMs,
+                                    endMs = airing.endMs,
+                                ),
+                            )
+                    }
+                },
+                onRetry = viewModel.showSearch::retry,
+                onDismiss = ::closeSearch,
             )
         }
 
