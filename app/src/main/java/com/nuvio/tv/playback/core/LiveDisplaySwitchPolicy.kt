@@ -49,6 +49,21 @@ enum class DeviceMatchPreference(val wire: String) {
     }
 }
 
+/**
+ * Fork (B316): whether leaving Live TV puts the display back to the mode it had before the first live switch.
+ *
+ * "Leaving" is the session's terminal [ActiveWorkReleaseReason.STOP] (the live host is released: fullscreen
+ * closed and the Live TV screen left, guide preview included). Not a zap (REPLACE_REQUEST) and not a
+ * guide/fullscreen change (the guide retains the matched mode); those never reach this policy.
+ * Only "On when a channel starts" keeps the switched mode on leaving; every other choice, and anything that is
+ * not live (null), restores as before. Other terminal reasons (app backgrounded, failure, completion) restore for
+ * every choice: a TV box left on a content rate outside the app is worse than one extra re-sync.
+ */
+object LiveExitRestorePolicy {
+    fun restoreOnRelease(setting: LiveFrameRateSetting?, reason: ActiveWorkReleaseReason): Boolean =
+        !(setting == LiveFrameRateSetting.ON_START && reason == ActiveWorkReleaseReason.STOP)
+}
+
 object LiveDisplaySwitchPolicy {
     enum class Decision(val wire: String) {
         SWITCH("switched"),

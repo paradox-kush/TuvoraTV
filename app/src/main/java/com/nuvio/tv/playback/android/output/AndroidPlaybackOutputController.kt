@@ -8,6 +8,8 @@ import com.nuvio.tv.playback.core.ActiveWorkReleaseReason
 import com.nuvio.tv.playback.core.DeviceMatchPreference
 import com.nuvio.tv.playback.core.FrameRatePreference
 import com.nuvio.tv.playback.core.LiveDisplaySwitchLog
+import com.nuvio.tv.playback.core.LiveExitRestorePolicy
+import com.nuvio.tv.playback.core.LiveFrameRateSetting
 import com.nuvio.tv.playback.core.LiveDisplaySwitchPolicy
 import com.nuvio.tv.playback.core.LiveDisplaySwitchReport
 import com.nuvio.tv.playback.core.LiveDisplaySwitchReportLimiter
@@ -120,6 +122,8 @@ class AndroidPlaybackOutputController internal constructor(
     private var lastRequestedGeneration: Long? = null
     private var lastRequestedFactsRevision: Long? = null
     private var onStartEffectiveGeneration: Long? = null
+    /** Fork (B316): the Live TV choice behind the switch this controller owns; null for VOD. */
+    private var ownerLiveSetting: LiveFrameRateSetting? = null
 
     override suspend fun apply(
         request: PlaybackOutputRequest,
@@ -214,6 +218,7 @@ class AndroidPlaybackOutputController internal constructor(
                         originalMode = snapshot.supportedModes.firstOrNull { it.modeId == snapshot.currentModeId }
                     }
                     ownerGeneration = request.generation
+                    ownerLiveSetting = request.requirements.liveFrameRateSetting
                     val targetModeId = selection.mode.modeId
                     // Playback is held still from the request until the display has settled, then released
                     // whatever happened (bounded by DisplaySwitchHoldPolicy.maxHoldMs).
@@ -371,6 +376,11 @@ class AndroidPlaybackOutputController internal constructor(
             if (releasedGeneration != null && owner != null && releasedGeneration != owner) {
                 return@withLock PlaybackResult.Success(Unit)
             }
+            if (!LiveExitRestorePolicy.restoreOnRelease(ownerLiveSetting, reason)) {
+                // B316 "On when a channel starts": leaving Live TV keeps the switched mode.
+                clearOwnership()
+                return@withLock PlaybackResult.Success(Unit)
+            }
             when (val restored = restoreOwnedMode(releasedGeneration)) {
                 RestoreResult.Done, RestoreResult.NotConfirmed, RestoreResult.Failed ->
                     PlaybackResult.Success(Unit)
@@ -490,6 +500,7 @@ class AndroidPlaybackOutputController internal constructor(
         originalModeId = null
         originalMode = null
         ownerGeneration = null
+        ownerLiveSetting = null
         clearLastRequest()
         onStartEffectiveGeneration = null
     }

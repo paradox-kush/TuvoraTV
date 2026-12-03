@@ -258,4 +258,26 @@ class LiveDisplaySwitchPolicyTest {
         assertTrue("settle grace", DisplaySwitchWatchdogPolicy.shouldIgnoreWindow(false, 10_000, 17_999, 5_000))
         assertFalse("a clean window after it", DisplaySwitchWatchdogPolicy.shouldIgnoreWindow(false, 10_000, 18_000, 5_000))
     }
+
+    @Test
+    fun `leaving Live TV restores for every choice except On when a channel starts`() {
+        fun restores(setting: LiveFrameRateSetting?) =
+            LiveExitRestorePolicy.restoreOnRelease(setting, ActiveWorkReleaseReason.STOP)
+        assertTrue("start+stop restores on exit", restores(LiveFrameRateSetting.ON_START_STOP))
+        assertFalse("start keeps the switched mode on exit", restores(LiveFrameRateSetting.ON_START))
+        assertTrue("follow device is unchanged", restores(LiveFrameRateSetting.FOLLOW_DEVICE))
+        assertTrue("off is unchanged", restores(LiveFrameRateSetting.OFF))
+        assertTrue("VOD is unchanged", restores(null))
+    }
+
+    @Test
+    fun `backgrounding the app restores even for On when a channel starts`() {
+        assertTrue(
+            "a box left on a content rate outside the app is worse than one re-sync",
+            LiveExitRestorePolicy.restoreOnRelease(
+                LiveFrameRateSetting.ON_START,
+                ActiveWorkReleaseReason.LIFECYCLE_INACTIVE,
+            ),
+        )
+    }
 }
