@@ -145,8 +145,6 @@ internal fun CleanLivePlayerScreen(
     var zapReveal by remember { mutableStateOf(false) }
     var moreOpen by remember { mutableStateOf(false) }
     var panel by remember { mutableStateOf<LivePanel?>(null) }
-    // F58: the speed picker; kept out of [LivePanel] so the guide's fullscreen (no speed) is untouched.
-    var speedOpen by remember { mutableStateOf(false) }
     // B268: the sound-timing notice, and whether the panel was opened from the "looks fixed" notice.
     val soundNotice = remember { LiveSoundNoticeHolder() }
     var soundPanelFromFixed by remember { mutableStateOf(false) }
@@ -185,7 +183,7 @@ internal fun CleanLivePlayerScreen(
             state = soundTiming,
             channelKey = soundTiming.channelId,
             playing = soundPlaying,
-            quiet = !controlsVisible && panel == null && !speedOpen,
+            quiet = !controlsVisible && panel == null,
             onShown = soundTimingActions.onNoticeShown,
         )
     }
@@ -204,12 +202,12 @@ internal fun CleanLivePlayerScreen(
     }
     LaunchedEffect(failed, reconnecting) {
         // B256: a failure takes over from an open picker, so its reason and Retry are seen.
-        val reveal = LiveControlsPolicy.revealForTrouble(failed, reconnecting, controlsVisible, panel != null || speedOpen)
-        if (LiveControlsPolicy.closesPanelForFailure(failed, panel != null || speedOpen)) { panel = null; speedOpen = false }
+        val reveal = LiveControlsPolicy.revealForTrouble(failed, reconnecting, controlsVisible, panel != null)
+        if (LiveControlsPolicy.closesPanelForFailure(failed, panel != null)) panel = null
         if (reveal) showControls()
     }
-    LaunchedEffect(revealTick, controlsVisible, paused, failed, panel, speedOpen, tuning) {
-        if (LiveControlsPolicy.mayAutoHide(controlsVisible, paused, failed, panelOpen = panel != null || speedOpen, tuning = tuning)) {
+    LaunchedEffect(revealTick, controlsVisible, paused, failed, panel, tuning) {
+        if (LiveControlsPolicy.mayAutoHide(controlsVisible, paused, failed, panelOpen = panel != null, tuning = tuning)) {
             delay(PlayerControlsTiming.AUTO_HIDE_MS)
             hideControls()
         }
@@ -231,14 +229,14 @@ internal fun CleanLivePlayerScreen(
     BackHandler {
         when (
             LiveControlsPolicy.backAction(
-                panelOpen = panel != null || speedOpen,
+                panelOpen = panel != null,
                 controlsVisible = controlsVisible,
                 failed = failed,
                 reconnecting = reconnecting,
                 tuning = tuning,
             )
         ) {
-            LiveControlsPolicy.BackAction.CLOSE_PANEL -> { panel = null; speedOpen = false }
+            LiveControlsPolicy.BackAction.CLOSE_PANEL -> panel = null
             LiveControlsPolicy.BackAction.HIDE_CONTROLS -> hideControls()
             LiveControlsPolicy.BackAction.EXIT -> onExitRequested()
         }
@@ -263,7 +261,7 @@ internal fun CleanLivePlayerScreen(
                     isKeyDown = event.type == KeyEventType.KeyDown,
                     controlsVisible = controlsVisible,
                     paused = paused,
-                    panelOpen = panel != null || speedOpen || (noticeUp && !noticePasses),
+                    panelOpen = panel != null || (noticeUp && !noticePasses),
                     isRepeat = event.nativeKeyEvent.repeatCount > 0,
                     zapReveal = zapReveal,
                     scrubbable = scrubbable,
@@ -395,7 +393,7 @@ internal fun CleanLivePlayerScreen(
                     onMultiview = onMultiview,
                     onOpenGame = onOpenGame,
                     onSoundTiming = { openSoundPanel(fromFixed = false) }.takeIf { soundTimingActions != null },
-                    onSpeed = { speedOpen = true }.takeIf { onLiveSpeed != null },
+                    onSpeed = { panel = LivePanel.SPEED }.takeIf { onLiveSpeed != null },
                     onSendReport = onSendReport?.let { send ->
                         {
                             revealTick++
@@ -409,16 +407,9 @@ internal fun CleanLivePlayerScreen(
                 pause = livePause,
             )
         }
-        // Back at the live edge (Go live, a zap, a failure) the picker has nothing to change: it closes.
+        // Back at the live edge (Go live, a zap, a failure) the speed picker has nothing to change: it closes.
         val speedOffered = LiveSpeedPolicy.offered(livePause)
-        LaunchedEffect(speedOffered) { if (!speedOffered) speedOpen = false }
-        if (speedOpen && speedOffered && onLiveSpeed != null) {
-            LiveSpeedDialog(
-                current = liveSpeed,
-                onPick = { onLiveSpeed(it); speedOpen = false },
-                onDismiss = { speedOpen = false },
-            )
-        }
+        LaunchedEffect(speedOffered) { if (!speedOffered && panel == LivePanel.SPEED) panel = null }
         when (panel) {
             LivePanel.SUBTITLES -> LiveTrackDialog(
                 title = stringResource(R.string.cd_subtitles),
@@ -441,6 +432,13 @@ internal fun CleanLivePlayerScreen(
                 onExtraRow = { openSoundPanel(fromFixed = false) },
             )
             LivePanel.STREAM_INFO -> LiveStreamInfoDialog(streamInfo) { panel = null }
+            LivePanel.SPEED -> if (onLiveSpeed != null && speedOffered) {
+                LiveSpeedDialog(
+                    current = liveSpeed,
+                    onPick = { onLiveSpeed(it); panel = null },
+                    onDismiss = { panel = null },
+                )
+            }
             LivePanel.ZOOM -> VideoZoomDialog(
                 zoom = picture.zoom,
                 onAdjust = { axis, steps -> onPictureChange { it.copy(zoom = VideoZoomPolicy.adjust(it.zoom, axis, steps)) } },

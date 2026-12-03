@@ -27,7 +27,9 @@ internal object LiveSpeedPolicy {
     val SPEEDS: List<Float> = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
 
     /** The Speed button shows only while time-shifted. */
-    fun offered(view: LivePauseView): Boolean = view.phase == LivePausePhase.SHIFTED
+    fun offered(view: LivePauseView): Boolean = offered(view.phase)
+
+    fun offered(phase: LivePausePhase): Boolean = phase == LivePausePhase.SHIFTED
 
     /**
      * The speed the engine should run at for [requested] in [view]. Not time-shifted (live edge, Go live,

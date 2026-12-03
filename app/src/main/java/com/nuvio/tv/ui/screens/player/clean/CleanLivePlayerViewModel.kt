@@ -1,6 +1,6 @@
 package com.nuvio.tv.ui.screens.player.clean
 
-import com.nuvio.tv.ui.screens.player.clean.live.LiveSpeedPolicy
+import com.nuvio.tv.ui.screens.player.clean.live.LiveSpeedFollower
 import com.nuvio.tv.core.contracts.LivePauseControl
 import com.nuvio.tv.core.contracts.LivePauseControlFactory
 import com.nuvio.tv.core.contracts.LivePauseControlRequest
@@ -282,6 +282,7 @@ internal class CleanLivePlayerViewModel private constructor(
             host = current,
             metadata = { activeMetadata ?: mediaSessionMetadata(launch) },
             retuneLive = { retuneActive(current) },
+            onNewSession = speedFollower::onSessionStarted,
         )
         val control = livePauseFactory.create(
             LivePauseControlRequest(
@@ -296,7 +297,7 @@ internal class CleanLivePlayerViewModel private constructor(
         livePauseJob = ownerScope.launch {
             control.view.collect {
                 mutableLivePause.value = it
-                reconcileLiveSpeed()
+                speedFollower.onView(it)
             }
         }
         control.onLiveStarted()
@@ -308,26 +309,14 @@ internal class CleanLivePlayerViewModel private constructor(
         livePauseControl?.dispose()
         livePauseControl = null
         mutableLivePause.value = LivePauseView.OFF
-        reconcileLiveSpeed()
+        speedFollower.onView(LivePauseView.OFF)
     }
 
     // F58: speed while time-shifted only (LiveSpeedPolicy). Leaving the shift (Go live, a zap) is 1x again.
-    private val mutableLiveSpeed = MutableStateFlow(LiveSpeedPolicy.NORMAL)
-    val liveSpeed: StateFlow<Float> = mutableLiveSpeed.asStateFlow()
-    private var appliedLiveSpeed = LiveSpeedPolicy.NORMAL
+    private val speedFollower = LiveSpeedFollower { rate -> ownerScope.launch { command { it.setPlaybackRate(rate) } } }
+    val liveSpeed: StateFlow<Float> = speedFollower.speed
 
-    fun setLiveSpeed(rate: Float) {
-        mutableLiveSpeed.value = rate
-        reconcileLiveSpeed()
-    }
-
-    private fun reconcileLiveSpeed() {
-        val target = LiveSpeedPolicy.effectiveSpeed(mutableLiveSpeed.value, mutableLivePause.value)
-        if (target != mutableLiveSpeed.value) mutableLiveSpeed.value = target
-        if (target == appliedLiveSpeed) return
-        appliedLiveSpeed = target
-        ownerScope.launch { command { it.setPlaybackRate(target) } }
-    }
+    fun setLiveSpeed(rate: Float) = speedFollower.request(rate)
 
     /** "Live": the normal channel open path again (re-mints a single-use link). */
     private suspend fun retuneActive(current: CleanLiveHost) {

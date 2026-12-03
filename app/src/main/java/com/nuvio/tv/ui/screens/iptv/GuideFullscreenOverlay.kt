@@ -356,6 +356,8 @@ private fun BoxScope.GuideFullscreenOverlayContent(
             onSeekWindow = { positionMs: Long -> playbackViewModel.requestSeekInLivePause(positionMs) }.takeIf { scrubbable },
             onGoLive = { playbackViewModel.requestGoLive(); controls.keepAlive() }
                 .takeIf { livePause.phase != LivePausePhase.OFF },
+            // F58: drawn by the overlay only while time-shifted (LiveSpeedPolicy).
+            onSpeed = { onOpenPanel(LivePanel.SPEED) },
         ),
         pause = livePause,
     )

@@ -29,6 +29,8 @@ import com.nuvio.tv.ui.screens.player.clean.live.LiveSoundNoticeKeyPolicy
 import com.nuvio.tv.ui.screens.player.clean.live.liveSoundTimingRowLabel
 import com.nuvio.tv.core.sound.LiveSoundTimingPolicy
 import com.nuvio.tv.ui.screens.player.clean.live.LiveStreamInfoDialog
+import com.nuvio.tv.ui.screens.player.clean.live.LiveSpeedDialog
+import com.nuvio.tv.ui.screens.player.clean.live.LiveSpeedPolicy
 import com.nuvio.tv.ui.screens.player.clean.live.LiveTrackChoices
 import com.nuvio.tv.ui.screens.player.clean.live.LiveTrackDialog
 import com.nuvio.tv.ui.util.findActivity
@@ -494,6 +496,7 @@ fun LiveGuide(
     }
 
     val playbackState by playbackViewModel.state.collectAsStateWithLifecycle()
+    val liveSpeed by playbackViewModel.liveSpeed.collectAsStateWithLifecycle()
     val readyPlayback = playbackState as? CleanLiveGuidePlaybackState.Ready
     val playbackUi = readyPlayback?.presentation
     // Live pause / rewind: while the saved part is in play its own state is the truth.
@@ -1444,6 +1447,16 @@ fun LiveGuide(
                     lines = readyPlayback?.snapshot?.let(LiveTrackChoices::streamInfo).orEmpty(),
                     onDismiss = { livePanel = null },
                 )
+                LivePanel.SPEED -> if (LiveSpeedPolicy.offered(livePause.phase)) {
+                    LiveSpeedDialog(
+                        current = liveSpeed,
+                        onPick = { playbackViewModel.requestLiveSpeed(it); livePanel = null },
+                        onDismiss = { livePanel = null },
+                    )
+                } else {
+                    // Back at the live edge (Go live, a zap, a failure) there is nothing to change.
+                    LaunchedEffect(Unit) { livePanel = null }
+                }
                 LivePanel.ZOOM -> VideoZoomDialog(
                     zoom = livePicture.zoom,
                     onAdjust = { axis, steps ->
