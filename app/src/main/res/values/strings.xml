@@ -3726,6 +3726,8 @@
     <string name="iptv_hub_types_hidden_subtitle">Enable them for this playlist in Settings → IPTV → Content &amp; Categories.</string>
     <string name="iptv_hub_error_file_missing">Playlist file not on this device — re-import it in Settings → IPTV</string>
     <string name="iptv_hub_error_load_failed">Failed to load</string>
+    <string name="iptv_hub_recently_added_movies">Recently added</string>
+    <string name="iptv_hub_recently_updated_series">Recently updated</string>
     <string name="iptv_hub_error_unreachable">Couldn\'t reach this playlist. Check the portal is up and try again.</string>
     <string name="iptv_hub_no_series_title">This provider has no series</string>
     <string name="iptv_hub_no_section_message">Its portal says there is nothing in this section, so there is nothing to retry.</string>
