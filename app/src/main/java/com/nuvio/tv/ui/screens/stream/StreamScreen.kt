@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import android.widget.Toast
+import com.nuvio.tv.ui.screens.iptv.requestFocusOrFalse
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -160,6 +161,20 @@ fun StreamScreen(
     )
     val lifecycleOwner = LocalLifecycleOwner.current
     val context = LocalContext.current
+    LaunchedEffect(viewModel) {
+        viewModel.downloadResults.collect { result ->
+            val text = context.getString(
+                when (result) {
+                    com.nuvio.tv.core.downloads.api.DownloadEnqueueResult.STARTED -> R.string.downloads_enqueue_started
+                    com.nuvio.tv.core.downloads.api.DownloadEnqueueResult.REPLACED -> R.string.downloads_enqueue_replaced
+                    com.nuvio.tv.core.downloads.api.DownloadEnqueueResult.MISSING_URL -> R.string.downloads_enqueue_missing_url
+                    com.nuvio.tv.core.downloads.api.DownloadEnqueueResult.UNSUPPORTED_FORMAT -> R.string.downloads_enqueue_unsupported_format
+                    com.nuvio.tv.core.downloads.api.DownloadEnqueueResult.LINK_UNAVAILABLE -> R.string.downloads_enqueue_link_unavailable
+                }
+            )
+            Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+        }
+    }
     var focusedStreamIndex by rememberSaveable { mutableStateOf(0) }
     var restoreFocusedStream by rememberSaveable { mutableStateOf(false) }
     var pendingRestoreOnResume by rememberSaveable { mutableStateOf(false) }
@@ -558,6 +573,7 @@ fun StreamScreen(
                             }
                         }
                     },
+                    onDownloadStream = { stream -> viewModel.downloadStream(stream) },
                     onStreamSelected = { stream ->
                         viewModel.onEvent(StreamScreenEvent.OnStreamSelected(stream))
                         val currentIndex = uiState.filteredStreams.indexOfFirst {
@@ -862,6 +878,7 @@ internal fun RightStreamSection(
     partySource: PartySource?,
     onSharedStreamSelected: (Stream) -> Unit,
     onStreamSelected: (Stream) -> Unit,
+    onDownloadStream: (Stream) -> Unit = {},
     focusedStreamIndex: Int,
     shouldRestoreFocusedStream: Boolean,
     onRestoreFocusedStreamHandled: () -> Unit,
@@ -870,6 +887,16 @@ internal fun RightStreamSection(
     hazeState: HazeState? = null,
     modifier: Modifier = Modifier
 ) {
+    // "Download file" lives behind a long press of OK, as Mobile's long-press sheet; a short press still plays.
+    var actionStream by remember { mutableStateOf<Stream?>(null) }
+    actionStream?.let { picked ->
+        StreamActionsDialog(
+            stream = picked,
+            onPlay = { actionStream = null; onStreamSelected(picked) },
+            onDownload = { actionStream = null; onDownloadStream(picked) },
+            onDismiss = { actionStream = null },
+        )
+    }
     val isRtl = isRtlLayout()
     var enter by remember { mutableStateOf(false) }
     var firstStreamFocusRequestId by remember { mutableStateOf(0) }
@@ -1067,6 +1094,7 @@ internal fun RightStreamSection(
                                 partySource = partySource,
                                 onSharedStreamSelected = onSharedStreamSelected,
                                 onStreamSelected = onStreamSelected,
+                                onStreamLongPressed = { actionStream = it },
                                 focusedStreamIndex = focusedStreamIndex,
                                 shouldRestoreFocusedStream = shouldRestoreFocusedStream,
                                 onRestoreFocusedStreamHandled = onRestoreFocusedStreamHandled,
@@ -1203,6 +1231,7 @@ private fun StreamsList(
     partySource: PartySource?,
     onSharedStreamSelected: (Stream) -> Unit,
     onStreamSelected: (Stream) -> Unit,
+    onStreamLongPressed: (Stream) -> Unit = {},
     focusedStreamIndex: Int = 0,
     shouldRestoreFocusedStream: Boolean = false,
     onRestoreFocusedStreamHandled: () -> Unit = {},
@@ -1420,6 +1449,7 @@ private fun StreamsList(
                     reserveBadgeSpace = hasBadgeRules && stream.badges.isEmpty(),
                     label = partySourceLabel.takeIf { isPartySource },
                     onClick = { onStreamSelected(stream) },
+                    onLongClick = { onStreamLongPressed(stream) },
                     focusRequester = when {
                         shouldRestoreFocusedStream && index == focusedStreamIndex.coerceIn(0, (streams.lastIndex).coerceAtLeast(0)) -> restoreFocusRequester
                         else -> streamFocusRequesters.getValue(streamKeys[index])
@@ -1467,6 +1497,7 @@ private fun StreamCard(
     badgePlacement: StreamBadgePlacement,
     reserveBadgeSpace: Boolean = false,
     onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
     focusRequester: FocusRequester? = null,
     onFocusChanged: ((Boolean) -> Unit)? = null,
     onUpKey: (() -> Unit)? = null,
@@ -1507,6 +1538,7 @@ private fun StreamCard(
 
     Card(
         onClick = onClick,
+        onLongClick = onLongClick,
         modifier = Modifier
             .fillMaxWidth()
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
@@ -1758,6 +1790,38 @@ internal fun PlayerChoiceDialog(
                     }
                 }
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun StreamActionsDialog(
+    stream: Stream,
+    onPlay: () -> Unit,
+    onDownload: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val first = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        com.nuvio.tv.ui.screens.iptv.GuideFocusRequestLoop.requestUntilLanded(minimumAsks = 2) {
+            first.requestFocusOrFalse()
+        }
+    }
+    com.nuvio.tv.ui.components.NuvioDialog(
+        onDismiss = onDismiss,
+        title = stream.getDisplayNameOrNull() ?: stringResource(R.string.stream_unknown),
+        subtitle = stream.addonName,
+        width = 520.dp,
+    ) {
+        androidx.tv.material3.Button(onClick = onPlay, modifier = Modifier.fillMaxWidth().focusRequester(first)) {
+            Text(stringResource(R.string.stream_actions_play))
+        }
+        androidx.tv.material3.Button(onClick = onDownload, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.stream_actions_download))
+        }
+        androidx.tv.material3.Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.stream_actions_close))
         }
     }
 }

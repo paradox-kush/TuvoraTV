@@ -54,6 +54,7 @@ import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Download
 import com.nuvio.tv.ui.screens.calendar.CalendarCornerNoteHost
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SportsSoccer
@@ -226,6 +227,7 @@ import dev.chrisbanes.haze.hazeSource
 import java.util.Locale
 import javax.inject.Inject
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
@@ -285,6 +287,9 @@ open class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var themeDataStore: ThemeDataStore
+
+    @Inject
+    lateinit var downloadsPort: com.nuvio.tv.core.downloads.api.DownloadsPort
 
     @Inject
     lateinit var layoutPreferenceDataStore: LayoutPreferenceDataStore
@@ -1182,6 +1187,7 @@ open class MainActivity : ComponentActivity() {
                             add(Screen.Home.route)
                             add(Screen.Search.route)
                             add(Screen.Library.route)
+                            add(Screen.Downloads.route)
                             add(Screen.Calendar.route)
                             // Live TV and Sports are sidebar destinations like any other. Leaving
                             // them out made showSidebar false there, which cost all three of the
@@ -1204,6 +1210,12 @@ open class MainActivity : ComponentActivity() {
                     val strNavSettings = stringResource(R.string.nav_settings)
                     val strNavIptv = stringResource(R.string.nav_iptv)
                     val strNavSports = stringResource(R.string.nav_sports)
+                    val strNavDownloads = stringResource(R.string.nav_downloads)
+                    // Only the count is observed, so download progress never recomposes this root scope.
+                    val downloadsCount by remember {
+                        downloadsPort.snapshot.map { it.items.size }.distinctUntilChanged()
+                    }.collectAsState(initial = downloadsPort.snapshot.value.items.size)
+                    val showDownloads = com.nuvio.tv.core.downloads.api.DownloadActionsPolicy.showInSidebar(downloadsCount)
                     val drawerItems = remember(
                         strNavHome,
                         strNavDiscover,
@@ -1213,6 +1225,8 @@ open class MainActivity : ComponentActivity() {
                         strNavSettings,
                         strNavIptv,
                         strNavSports,
+                        strNavDownloads,
+                        showDownloads,
                         discoverLocation
                     ) {
                         buildList {
@@ -1246,6 +1260,15 @@ open class MainActivity : ComponentActivity() {
                                     iconRes = R.raw.sidebar_library
                                 )
                             )
+                            if (showDownloads) {
+                                add(
+                                    DrawerItem(
+                                        route = Screen.Downloads.route,
+                                        label = strNavDownloads,
+                                        icon = Icons.Default.Download
+                                    )
+                                )
+                            }
                             add(
                                 DrawerItem(
                                     route = Screen.Calendar.route,
