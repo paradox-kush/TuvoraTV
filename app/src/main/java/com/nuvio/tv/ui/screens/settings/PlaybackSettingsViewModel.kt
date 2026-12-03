@@ -184,6 +184,10 @@ class PlaybackSettingsViewModel @Inject constructor(
         playerSettingsDataStore.setShowPlayerLoadingStatus(enabled)
     }
 
+    suspend fun setLiveFrameRateMode(mode: com.nuvio.tv.playback.core.LiveFrameRateSetting) {
+        playerSettingsDataStore.setLiveFrameRateMode(mode)
+    }
+
     suspend fun setLiveBufferSeconds(seconds: Int) {
         playerSettingsDataStore.setLiveBufferSeconds(seconds)
     }

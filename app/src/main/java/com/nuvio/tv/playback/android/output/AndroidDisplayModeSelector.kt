@@ -9,6 +9,8 @@ internal data class AndroidDisplayMode(
     val width: Int,
     val height: Int,
     val refreshRate: Float,
+    /** Fork (B316): rates reachable from this mode without an HDMI re-sync (API 31+); empty when unknown. */
+    val alternativeRefreshRates: List<Float> = emptyList(),
 )
 
 internal data class AndroidDisplayModeSnapshot(

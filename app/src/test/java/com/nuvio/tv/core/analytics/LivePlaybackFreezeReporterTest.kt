@@ -13,9 +13,10 @@ import org.junit.Test
 class LivePlaybackFreezeReporterTest {
 
     private val events = mutableListOf<Pair<String, Map<String, Any>>>()
-    private val reporter = LivePlaybackFreezeReporter { name, properties ->
-        events += name to properties
-    }
+    private val reporter = LivePlaybackFreezeReporter(
+        capture = { name, properties -> events += name to properties },
+        displaySwitchCorrelation = { emptyMap() },
+    )
 
     private fun profile() = LivePlaybackFreezeReporter.Profile(
         engine = "mpv",

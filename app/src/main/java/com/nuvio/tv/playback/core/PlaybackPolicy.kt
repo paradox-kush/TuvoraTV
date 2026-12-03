@@ -585,10 +585,12 @@ object AudioOutputPolicy {
 /**
  * Pure WP3 resolver: it translates effective intent and runtime evidence into one engine contract.
  * [liveBufferSeconds] is the user's F13 live buffer length ([LiveBufferPolicy]); AUTO keeps
- * LOW_LATENCY_LIVE.
+ * LOW_LATENCY_LIVE. [liveFrameRate] is the Live TV "Match frame rate" choice (B316); live ignores the stored
+ * VOD [DisplayPreference.frameRate].
  */
 class DefaultPlaybackRequirementsResolver(
     private val liveBufferSeconds: Int = LiveBufferPolicy.AUTO,
+    private val liveFrameRate: LiveFrameRateSetting = LiveFrameRateSetting.DEFAULT,
 ) : PlaybackRequirementsResolver {
     override suspend fun resolve(input: PlaybackRequirementsInput): PlaybackResult<PlaybackRequirements> {
         val environment = input.environment
@@ -666,11 +668,16 @@ class DefaultPlaybackRequirementsResolver(
         // handoff after libmpv failed, DRM, or an explicit pin — start it without the cosmetic
         // processing it cannot apply rather than fail every attempt.
         val dropMedia3Processing = media3UnsupportedProcessing && eligibleEngines == setOf(EngineType.MEDIA3)
-        // Live frame-rate matching is automatic (owner decision 2026-10-02): 25p/50p channels on a
-        // 59.94 Hz output judder on every pan, and upgraded installs carry a stored OFF from the
-        // one-shot legacy import that no screen can change. A stronger stored choice still wins.
-        val effectiveFrameRate = if (live && preferences.display.frameRate == FrameRatePreference.OFF) {
-            FrameRatePreference.ON_START
+        // Fork (B316): live uses its own Live TV choice (default: follow the box's system setting), not the
+        // one-shot legacy VOD value. The old forced OFF -> ON_START override switched the HDMI mode even when
+        // the box said "never"; the device gate now runs in the output controller (LiveDisplaySwitchPolicy).
+        val effectiveFrameRate = if (live) {
+            // A stronger stored choice (switch on every rate change) still wins unless Live TV is Off.
+            liveFrameRate.toFrameRatePreference().let { live ->
+                if (live != FrameRatePreference.OFF &&
+                    preferences.display.frameRate == FrameRatePreference.ON_RATE_CHANGE
+                ) FrameRatePreference.ON_RATE_CHANGE else live
+            }
         } else {
             preferences.display.frameRate
         }
@@ -698,6 +705,7 @@ class DefaultPlaybackRequirementsResolver(
                 retainDisplayMode = guide && live,
                 resolutionMatchingEnabled = !guide && preferences.display.resolutionMatching,
                 frameRatePreference = if (guide) FrameRatePreference.OFF else effectiveFrameRate,
+                liveFrameRateSetting = liveFrameRate.takeIf { live },
                 hdrPreference = effectiveHdr,
                 decoderPreference = preferences.decoder,
                 softwareDecodeFallbackAllowed = preferences.softwareDecodeFallback &&
@@ -894,7 +902,8 @@ object PlaybackRequirementsDiffClassifier {
             if (previous.displayModeSwitchAllowed != next.displayModeSwitchAllowed ||
                 previous.retainDisplayMode != next.retainDisplayMode ||
                 previous.resolutionMatchingEnabled != next.resolutionMatchingEnabled ||
-                previous.frameRatePreference != next.frameRatePreference
+                previous.frameRatePreference != next.frameRatePreference ||
+                previous.liveFrameRateSetting != next.liveFrameRateSetting
             ) add(RequirementsField.DISPLAY_OUTPUT)
             if (previous.hdrPreference != next.hdrPreference) add(RequirementsField.HDR)
             if (previous.decoderPreference != next.decoderPreference ||

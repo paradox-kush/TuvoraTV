@@ -346,8 +346,159 @@ class AndroidPlaybackOutputControllerTest {
         assertEquals(0L, policy.settleAfterConfirmationMs(9_000))
     }
 
-    private fun TestScope.controller(host: FakeHost) = AndroidPlaybackOutputController(
+    // ---- Fork (B316): live switches obey the box's setting and the Live TV choice ----
+
+    private val liveModes = listOf(
+        AndroidDisplayMode(1, 1920, 1080, 60f),
+        AndroidDisplayMode(5, 1920, 1080, 50f),
+        AndroidDisplayMode(2, 1920, 1080, 24f),
+    )
+
+    private fun liveRequest(
+        generation: Long,
+        setting: com.nuvio.tv.playback.core.LiveFrameRateSetting,
+        fps: Float? = 25f,
+        hold: com.nuvio.tv.playback.core.PlaybackOutputHold = com.nuvio.tv.playback.core.PlaybackOutputHold.None,
+    ) = request(
+        generation,
+        frameRate = fps,
+        enabled = setting != com.nuvio.tv.playback.core.LiveFrameRateSetting.OFF,
+        preference = setting.toFrameRatePreference(),
+    ).let {
+        it.copy(requirements = it.requirements.copy(liveFrameRateSetting = setting), hold = hold)
+    }
+
+    @Test
+    fun `live device Never blocks the switch even with the app setting On and reports it`() = runTest {
+        // The B316 regression: the old code switched 60 -> 50 Hz regardless of the box's own setting.
+        val host = FakeHost(modes = liveModes, devicePref = com.nuvio.tv.playback.core.DeviceMatchPreference.NEVER)
+        val reports = mutableListOf<com.nuvio.tv.playback.core.LiveDisplaySwitchReport>()
+        val controller = controller(host, sink = { reports += it })
+
+        val status = controller.apply(
+            liveRequest(1, com.nuvio.tv.playback.core.LiveFrameRateSetting.ON_START),
+        ).status()
+
+        assertEquals("no switch", emptyList<Int>(), host.requests)
+        assertEquals(PlaybackOutputStatus.ALREADY_EFFECTIVE, status)
+        assertEquals(1, reports.size)
+        assertEquals(
+            com.nuvio.tv.playback.core.LiveDisplaySwitchPolicy.Decision.SKIPPED_DEVICE_NEVER,
+            reports.single().decision,
+        )
+        assertEquals("never", reports.single().toProperties()["device_pref"])
+    }
+
+    @Test
+    fun `live follow with device Always switches pauses and reports a verified switch`() = runTest {
+        val host = FakeHost(modes = liveModes, devicePref = com.nuvio.tv.playback.core.DeviceMatchPreference.ALWAYS)
+        val reports = mutableListOf<com.nuvio.tv.playback.core.LiveDisplaySwitchReport>()
+        val events = mutableListOf<String>()
+        val controller = controller(host, sink = { reports += it })
+        com.nuvio.tv.playback.core.LiveDisplaySwitchLog.resetForTest()
+
+        val status = controller.apply(
+            liveRequest(1, com.nuvio.tv.playback.core.LiveFrameRateSetting.FOLLOW_DEVICE, hold = RecordingHold(events, host)),
+        ).status()
+
+        assertEquals(PlaybackOutputStatus.APPLIED, status)
+        assertEquals(listOf(5), host.requests)
+        assertEquals("held then released", listOf("begin(requests=0)", "end"), events)
+        val report = reports.single()
+        assertEquals(com.nuvio.tv.playback.core.LiveDisplaySwitchPolicy.Decision.SWITCH, report.decision)
+        assertEquals(com.nuvio.tv.playback.core.LiveSwitchOutcome.VERIFIED, report.outcome)
+        assertEquals(60f, report.fromHz)
+        assertEquals(50f, report.toHz)
+        assertEquals(true, report.paused)
+        assertEquals(
+            "freeze events can name the switch",
+            "verified",
+            com.nuvio.tv.playback.core.LiveDisplaySwitchLog.correlationProperties()["display_switch_outcome"],
+        )
+        com.nuvio.tv.playback.core.LiveDisplaySwitchLog.resetForTest()
+    }
+
+    @Test
+    fun `live follow on a box that gives no answer still switches`() = runTest {
+        val host = FakeHost(modes = liveModes, devicePref = com.nuvio.tv.playback.core.DeviceMatchPreference.PRE_31)
+        controller(host).apply(liveRequest(1, com.nuvio.tv.playback.core.LiveFrameRateSetting.FOLLOW_DEVICE))
+        assertEquals(listOf(5), host.requests)
+    }
+
+    @Test
+    fun `live content that already divides the output rate is not switched`() = runTest {
+        val host = FakeHost(modes = liveModes, devicePref = com.nuvio.tv.playback.core.DeviceMatchPreference.ALWAYS)
+        host.currentModeId = 5 // 50 Hz
+        val reports = mutableListOf<com.nuvio.tv.playback.core.LiveDisplaySwitchReport>()
+        val status = controller(host, sink = { reports += it })
+            .apply(liveRequest(1, com.nuvio.tv.playback.core.LiveFrameRateSetting.ON_START, fps = 25f)).status()
+
+        assertEquals(emptyList<Int>(), host.requests)
+        assertEquals(PlaybackOutputStatus.ALREADY_EFFECTIVE, status)
+        assertEquals(
+            com.nuvio.tv.playback.core.LiveDisplaySwitchPolicy.Decision.SKIPPED_ALREADY_MULTIPLE,
+            reports.single().decision,
+        )
+    }
+
+    @Test
+    fun `live seamless-only box does not take a non-seamless switch`() = runTest {
+        val host = FakeHost(modes = liveModes, devicePref = com.nuvio.tv.playback.core.DeviceMatchPreference.SEAMLESS_ONLY)
+        val reports = mutableListOf<com.nuvio.tv.playback.core.LiveDisplaySwitchReport>()
+        controller(host, sink = { reports += it })
+            .apply(liveRequest(1, com.nuvio.tv.playback.core.LiveFrameRateSetting.ON_START))
+
+        assertEquals(emptyList<Int>(), host.requests)
+        assertEquals(
+            com.nuvio.tv.playback.core.LiveDisplaySwitchPolicy.Decision.SKIPPED_DEVICE_SEAMLESS_ONLY,
+            reports.single().decision,
+        )
+    }
+
+    @Test
+    fun `live seamless-only box takes a switch the display lists as seamless`() = runTest {
+        val seamlessModes = listOf(
+            AndroidDisplayMode(1, 1920, 1080, 60f, alternativeRefreshRates = listOf(50f)),
+            AndroidDisplayMode(5, 1920, 1080, 50f),
+        )
+        val host = FakeHost(modes = seamlessModes, devicePref = com.nuvio.tv.playback.core.DeviceMatchPreference.SEAMLESS_ONLY)
+        controller(host).apply(liveRequest(1, com.nuvio.tv.playback.core.LiveFrameRateSetting.ON_START))
+        assertEquals(listOf(5), host.requests)
+    }
+
+    @Test
+    fun `live setting Off never switches and is reported once`() = runTest {
+        val host = FakeHost(modes = liveModes, devicePref = com.nuvio.tv.playback.core.DeviceMatchPreference.ALWAYS)
+        val reports = mutableListOf<com.nuvio.tv.playback.core.LiveDisplaySwitchReport>()
+        val controller = controller(host, sink = { reports += it })
+
+        controller.apply(liveRequest(1, com.nuvio.tv.playback.core.LiveFrameRateSetting.OFF))
+        controller.apply(liveRequest(1, com.nuvio.tv.playback.core.LiveFrameRateSetting.OFF))
+
+        assertEquals(emptyList<Int>(), host.requests)
+        assertEquals(1, reports.size)
+        assertEquals(
+            com.nuvio.tv.playback.core.LiveDisplaySwitchPolicy.Decision.SKIPPED_SETTING_OFF,
+            reports.single().decision,
+        )
+    }
+
+    @Test
+    fun `VOD requests are untouched by the live gate`() = runTest {
+        val host = FakeHost(modes = liveModes, devicePref = com.nuvio.tv.playback.core.DeviceMatchPreference.NEVER)
+        val reports = mutableListOf<com.nuvio.tv.playback.core.LiveDisplaySwitchReport>()
+        controller(host, sink = { reports += it }).apply(request(1, frameRate = 24f))
+
+        assertEquals(listOf(2), host.requests)
+        assertEquals(emptyList<com.nuvio.tv.playback.core.LiveDisplaySwitchReport>(), reports)
+    }
+
+    private fun TestScope.controller(
+        host: FakeHost,
+        sink: com.nuvio.tv.playback.core.LiveDisplaySwitchSink = com.nuvio.tv.playback.core.LiveDisplaySwitchSink.None,
+    ) = AndroidPlaybackOutputController(
         host = host,
+        liveSwitchSink = sink,
         mainDispatcher = StandardTestDispatcher(testScheduler),
         clockMs = { testScheduler.currentTime },
         verification = DisplayModeVerificationPolicy(
@@ -415,7 +566,11 @@ class AndroidPlaybackOutputControllerTest {
         private val applyRequests: Boolean = true,
         private val failRequests: Boolean = false,
         private val failSnapshots: Boolean = false,
+        private val devicePref: com.nuvio.tv.playback.core.DeviceMatchPreference =
+            com.nuvio.tv.playback.core.DeviceMatchPreference.UNKNOWN,
     ) : AndroidDisplayModeHost {
+        override fun deviceMatchPreference() = devicePref
+
         var currentModeId: Int = 1
         val requests = mutableListOf<Int>()
 

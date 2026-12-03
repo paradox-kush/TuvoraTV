@@ -73,6 +73,34 @@ class PlaybackDiagnosticsAdapterTest {
     }
 
     @Test
+    fun `a freeze right after a live display switch carries the switch correlation`() {
+        val event = PlaybackDiagnosticEvent(
+            generation = 3,
+            code = PlaybackDiagnosticCode.WATCHDOG_EXPIRED,
+            engine = EngineType.MEDIA3,
+            freeze = LiveFreezeTelemetry(
+                kind = LiveFreezePolicy.FreezeKind.VIDEO_ONLY,
+                rung = LiveFreezePolicy.Action.RECONNECT,
+                sessionInstance = "s1",
+            ),
+        )
+        val correlation = mapOf<String, Any>("ms_since_display_switch" to 4_000L, "display_switch_outcome" to "timeout")
+
+        val withSwitch = PlaybackDiagnosticFormatter.format(event, displaySwitch = correlation)
+        assertEquals(4_000L, withSwitch.properties["ms_since_display_switch"])
+        assertEquals("timeout", withSwitch.properties["display_switch_outcome"])
+
+        val without = PlaybackDiagnosticFormatter.format(event)
+        assertFalse(without.properties.containsKey("ms_since_display_switch"))
+
+        val routine = PlaybackDiagnosticFormatter.format(
+            PlaybackDiagnosticEvent(generation = 3, code = PlaybackDiagnosticCode.GRAPH_SELECTED),
+            displaySwitch = correlation,
+        )
+        assertFalse("non-problem events stay clean", routine.properties.containsKey("ms_since_display_switch"))
+    }
+
+    @Test
     fun `a live freeze reports kind rung decoder firmware and session instance as identifiers`() {
         val formatted = PlaybackDiagnosticFormatter.format(
             PlaybackDiagnosticEvent(

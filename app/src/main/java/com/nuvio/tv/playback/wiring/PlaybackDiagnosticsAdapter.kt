@@ -25,6 +25,8 @@ object PlaybackDiagnosticFormatter {
     fun format(
         event: PlaybackDiagnosticEvent,
         buildId: String? = null,
+        /** Fork (B316): [com.nuvio.tv.playback.core.LiveDisplaySwitchLog.correlationProperties]; empty when none. */
+        displaySwitch: Map<String, Any> = emptyMap(),
     ): FormattedPlaybackDiagnostic {
         val properties = linkedMapOf<String, Any>(
             "schema_version" to 1,
@@ -51,6 +53,10 @@ object PlaybackDiagnosticFormatter {
             freeze.decoder?.let(::identifier)?.let { properties["decoder"] = it }
             buildId?.let(::identifier)?.let { properties["build_id"] = it }
             identifier(freeze.sessionInstance)?.let { properties["session_instance"] = it }
+        }
+        // Fork (B316): a freeze, failure or decode issue shortly after a live display-mode switch says so.
+        if (event.freeze != null || event.failure != null || event.decodeHealth != null) {
+            properties.putAll(displaySwitch)
         }
         event.engineAtStart?.let { properties["engine_at_start"] = it.name }
         event.stream?.let { shape ->
@@ -135,7 +141,11 @@ class FormattingPlaybackDiagnostics(
     private val sink: PlaybackDiagnosticSink,
 ) : PlaybackDiagnostics {
     override fun record(event: PlaybackDiagnosticEvent) {
-        val formatted = PlaybackDiagnosticFormatter.format(event, Build.ID)
+        val formatted = PlaybackDiagnosticFormatter.format(
+            event,
+            Build.ID,
+            displaySwitch = com.nuvio.tv.playback.core.LiveDisplaySwitchLog.correlationProperties(),
+        )
         // TV's debug flavor is intentionally non-debuggable, so BuildConfig.DEBUG is false.
         // IS_DEBUG_BUILD tracks the build flavor and keeps secret-safe playback diagnostics
         // available in simulator/device validation builds only.
@@ -212,6 +222,11 @@ object PostHogPlaybackQualityReporter : PlaybackQualityReporter {
 
     override fun report(summary: PlaybackQualitySummary) {
         if (PostHogPrivacy.shouldDropEvent(EVENT)) return
-        PostHog.capture(EVENT, properties = PostHogPrivacy.sanitize(summary.toProperties()))
+        val properties = summary.toProperties().toMutableMap()
+        // Fork (B316): sessions that froze or reconnected right after a live display switch carry the link.
+        if (summary.freezes > 0 || summary.reconnects > 0 || summary.rebufferCount > 0) {
+            properties.putAll(com.nuvio.tv.playback.core.LiveDisplaySwitchLog.correlationProperties())
+        }
+        PostHog.capture(EVENT, properties = PostHogPrivacy.sanitize(properties))
     }
 }

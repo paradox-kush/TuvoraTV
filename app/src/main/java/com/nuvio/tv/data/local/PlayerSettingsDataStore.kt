@@ -346,6 +346,9 @@ data class PlayerSettings(
     val rememberPlayerPreferences: Boolean = com.nuvio.tv.core.picture.PlayerPreferencePolicy.DEFAULT_REMEMBER,
     /** F13: live IPTV buffer in seconds (LiveBufferPolicy); 0 = Auto. Device-local: see sync service. */
     val liveBufferSeconds: Int = com.nuvio.tv.playback.core.LiveBufferPolicy.AUTO,
+    /** Fork (B316): Live TV frame-rate matching; default follows the box's own system setting. Device-local. */
+    val liveFrameRateMode: com.nuvio.tv.playback.core.LiveFrameRateSetting =
+        com.nuvio.tv.playback.core.LiveFrameRateSetting.DEFAULT,
     val pauseOverlayEnabled: Boolean = true,
     val osdClockEnabled: Boolean = true,
     val skipIntroEnabled: Boolean = true,
@@ -700,6 +703,7 @@ class PlayerSettingsDataStore @Inject constructor(
     private val playbackIssueReportsEnabledKey = booleanPreferencesKey("playback_issue_reports_enabled")
     private val rememberPlayerPreferencesKey = booleanPreferencesKey("remember_player_preferences")
     private val liveBufferSecondsKey = intPreferencesKey("live_buffer_seconds")
+    private val liveFrameRateModeKey = stringPreferencesKey("live_frame_rate_mode")
     private val pauseOverlayEnabledKey = booleanPreferencesKey("pause_overlay_enabled")
     private val osdClockEnabledKey = booleanPreferencesKey("osd_clock_enabled")
     private val skipIntroEnabledKey = booleanPreferencesKey("skip_intro_enabled")
@@ -1133,6 +1137,7 @@ class PlayerSettingsDataStore @Inject constructor(
                 rememberPlayerPreferences = prefs[rememberPlayerPreferencesKey]
                     ?: com.nuvio.tv.core.picture.PlayerPreferencePolicy.DEFAULT_REMEMBER,
                 liveBufferSeconds = com.nuvio.tv.playback.core.LiveBufferPolicy.normalize(prefs[liveBufferSecondsKey]),
+                liveFrameRateMode = com.nuvio.tv.playback.core.LiveFrameRateSetting.fromStored(prefs[liveFrameRateModeKey]),
                 pauseOverlayEnabled = prefs[pauseOverlayEnabledKey] ?: true,
                 osdClockEnabled = prefs[osdClockEnabledKey] ?: true,
                 skipIntroEnabled = prefs[skipIntroEnabledKey] ?: true,
@@ -1520,6 +1525,10 @@ class PlayerSettingsDataStore @Inject constructor(
         store().edit { prefs ->
             prefs[liveBufferSecondsKey] = com.nuvio.tv.playback.core.LiveBufferPolicy.normalize(seconds)
         }
+    }
+
+    suspend fun setLiveFrameRateMode(mode: com.nuvio.tv.playback.core.LiveFrameRateSetting) {
+        store().edit { prefs -> prefs[liveFrameRateModeKey] = mode.name }
     }
 
     suspend fun setRememberPlayerPreferences(enabled: Boolean) {
