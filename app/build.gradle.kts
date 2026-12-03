@@ -552,6 +552,14 @@ configurations.configureEach {
             useVersion(approvedMedia3Version)
             because("Nuvio's Media3 fork and all stock runtime modules must remain ABI-converged")
         }
+        // Ktor 3.6.2 asks for OkHttp 5.5.1, whose AAR requires compileSdk 37 (this app is on 36 / AGP 8.13).
+        // Keep OkHttp core where Ktor 3.5.2 put it: the 3.6.2 engine uses no OkHttp API newer than 5.3.2,
+        // and we only need its body-close fix (closing the body off the cancelling thread). Drop this pin
+        // together with the compileSdk 37 / AGP upgrade.
+        if (requested.group == "com.squareup.okhttp3" && requested.name in setOf("okhttp", "okhttp-android", "okhttp-jvm")) {
+            useVersion("5.3.2")
+            because("OkHttp 5.5.x needs compileSdk 37; Ktor 3.6.2's OkHttp engine is source-compatible with 5.3.2")
+        }
     }
 }
 
