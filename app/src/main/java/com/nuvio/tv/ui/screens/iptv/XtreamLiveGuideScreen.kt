@@ -24,7 +24,13 @@ import com.nuvio.tv.ui.screens.player.clean.live.LiveOverlayActions
 import com.nuvio.tv.ui.screens.player.clean.live.LiveOverlayInfo
 import com.nuvio.tv.ui.screens.player.clean.live.liveReconnectStatusText
 import com.nuvio.tv.ui.screens.player.clean.live.LivePanel
+import com.nuvio.tv.ui.screens.player.clean.live.LiveSoundNoticeHolder
+import com.nuvio.tv.ui.screens.player.clean.live.LiveSoundNoticeKeyPolicy
+import com.nuvio.tv.ui.screens.player.clean.live.liveSoundTimingRowLabel
+import com.nuvio.tv.core.sound.LiveSoundTimingPolicy
 import com.nuvio.tv.ui.screens.player.clean.live.LiveStreamInfoDialog
+import com.nuvio.tv.ui.screens.player.clean.live.LiveSpeedDialog
+import com.nuvio.tv.ui.screens.player.clean.live.LiveSpeedPolicy
 import com.nuvio.tv.ui.screens.player.clean.live.LiveTrackChoices
 import com.nuvio.tv.ui.screens.player.clean.live.LiveTrackDialog
 import com.nuvio.tv.ui.util.findActivity
@@ -184,6 +190,7 @@ fun LiveGuide(
     val uiState by bodyFlow.collectAsStateWithLifecycle(initialValue = GuideBodyProjection.of(viewModel.uiState.value))
     fun aimedChannel(): GuideChannel? = viewModel.uiState.value.focusedChannel
     val favoriteIds by viewModel.favoriteLiveIds.collectAsStateWithLifecycle()
+    val qualityBadges by viewModel.qualityBadges.collectAsStateWithLifecycle()
     val appContext = LocalContext.current.applicationContext
     val displayPreferences = remember(appContext) { GuideDisplayPreferences(appContext) }
     val guideLayout by displayPreferences.layout.collectAsStateWithLifecycle(initialValue = GuideLayoutPreset.DEFAULT)
@@ -416,6 +423,9 @@ fun LiveGuide(
     var sheetProgramme by remember { mutableStateOf<XtreamProgram?>(null) }
     // F03: MENU on a favourite or a pinned channel: Move up / Move down / Remove or Hide.
     var channelMenuAsk by remember { mutableStateOf<Pair<GuideChannel, List<GuideChannelMenuPolicy.Action>>?>(null) }
+    // F1: the copies read for the channel whose panel is open, and whether its "Sources" panel is up.
+    var sourcesOf by remember { mutableStateOf<Pair<GuideChannel, List<com.nuvio.tv.core.iptv.ChannelCopies.Copy>>?>(null) }
+    var sourcesOpen by remember { mutableStateOf(false) }
     // Redesign change 3: the panel row the cursor returns to after a row that keeps the panel open (Move up / down).
     var panelFocusRow by remember { mutableStateOf<GuideChannelPanelPolicy.Row?>(null) }
     // "Watch full screen" on a channel not yet playing: full screen once that channel is the one playing.
@@ -490,6 +500,7 @@ fun LiveGuide(
     }
 
     val playbackState by playbackViewModel.state.collectAsStateWithLifecycle()
+    val liveSpeed by playbackViewModel.liveSpeed.collectAsStateWithLifecycle()
     val readyPlayback = playbackState as? CleanLiveGuidePlaybackState.Ready
     val playbackUi = readyPlayback?.presentation
     // Live pause / rewind: while the saved part is in play its own state is the truth.
@@ -563,6 +574,17 @@ fun LiveGuide(
     DisposableEffect(playbackViewModel) {
         onDispose { playbackViewModel.detachGuide() }
     }
+    // F2: every change of the playing copy tells the guide (a viewer tune starts a new backup walk), and a terminal
+    // failure (the session's own recovery spent) tunes the next copy of the channel instead of leaving the error up.
+    LaunchedEffect(playingContentId) { viewModel.onPlaybackTarget(playingContentId) }
+    LaunchedEffect(playbackViewModel, viewModel) {
+        playbackViewModel.terminalFailures.collect { failure ->
+            viewModel.onTerminalFailure(failure.contentId.value, failure.code)?.let { backup ->
+                requestedContentId = backup.value
+                playbackViewModel.requestTune(backup)
+            }
+        }
+    }
     LaunchedEffect(resumeEntryTarget) {
         val target = resumeEntryTarget ?: return@LaunchedEffect
         resumeEntryTarget = null
@@ -599,6 +621,9 @@ fun LiveGuide(
     var restoreAfterFullscreen by remember(account.id) { mutableStateOf(false) }
     // F28: the shared live overlay's own state — the "More" row and the open picker.
     var livePanel by remember { mutableStateOf<LivePanel?>(null) }
+    // B268: the sound-timing notice (shown/cleared by GuideSoundTimingNoticeHost) and where the panel was opened from.
+    val soundNotice = remember { LiveSoundNoticeHolder() }
+    var soundPanelFromFixed by remember { mutableStateOf(false) }
     val controlsPrimaryFocus = remember { FocusRequester() }
     // F28: the live picture (aspect + zoom) of the channel on screen, and the mode just chosen.
     val livePicture by playbackViewModel.picture.collectAsStateWithLifecycle()
@@ -677,7 +702,9 @@ fun LiveGuide(
     val liveChrome = playbackUi?.let { CleanLivePlayerUiPolicy.present(it) }
     val liveFailed = playbackUi?.bottomErrorCode != null || playbackState is CleanLiveGuidePlaybackState.Rejected ||
         pauseFailed || playbackStalled
-    val livePanelOpen = channelListOpen || livePanel != null || channelMenuAsk != null || layoutPickerOpen || uiState.hideNotice != null || uiState.favoriteNotice != null || uiState.multiviewNotice?.offersOpenNow == true || uiState.replayRetry != null
+    val livePanelOpenCore = channelListOpen || livePanel != null || channelMenuAsk != null || sourcesOpen || layoutPickerOpen || uiState.hideNotice != null || uiState.favoriteNotice != null || uiState.multiviewNotice?.offersOpenNow == true || uiState.replayRetry != null
+    // B268: the notice owns OK/Back like any panel; its pass-through keys are decided per press in the key handler.
+    val livePanelOpen = livePanelOpenCore || soundNotice.kind != LiveSoundTimingPolicy.NoticeKind.NONE
     // A zap retunes: the aimed channel isn't the playing one yet, or the spinner is up. Read at event time
     // (B180: the body's uiState has the aim cleared, so it must come from the view model, not composition).
     fun liveTuningNow(): Boolean = GuideZapTuningPolicy.tuning(
@@ -723,9 +750,9 @@ fun LiveGuide(
         pendingRestoreEntityId = displayChannels[NumberEntryPolicy.pageTarget(current, visible, displayChannels.size, down)].entityId
     }
     /** True when the key was one of the remote's shortcuts (and is consumed). */
-    fun remoteShortcut(event: androidx.compose.ui.input.key.KeyEvent): Boolean {
-        val overlayUp = channelMenuAsk != null || pinMenuOpen || layoutPickerOpen || guideOptionsOpen || searchDialogOpen || sheetProgramme != null ||
-            (fullscreen && livePanelOpen)
+    fun remoteShortcut(event: androidx.compose.ui.input.key.KeyEvent, panelOpen: Boolean = livePanelOpen): Boolean {
+        val overlayUp = channelMenuAsk != null || sourcesOpen || pinMenuOpen || layoutPickerOpen || guideOptionsOpen || searchDialogOpen || sheetProgramme != null ||
+            (fullscreen && panelOpen)
         if (overlayUp) return false
         val down = event.type == KeyEventType.KeyDown
         event.key.remoteDigit()?.let { digit ->
@@ -762,6 +789,20 @@ fun LiveGuide(
     fun hideControls() {
         controls.reset()
         // The buttons leave composition: focus waits behind the video for the next key.
+        fullscreenAnchor.requestFocusOrFalse()
+    }
+    /** B268: the "Line up sound" panel. The control bar goes while it is open, so only the panel covers the picture. */
+    fun openSoundPanel(fromFixed: Boolean) {
+        soundPanelFromFixed = fromFixed
+        soundNotice.clear()
+        controls.reset()
+        livePanel = LivePanel.SOUND_TIMING
+    }
+    fun dismissSoundNotice() {
+        val kind = soundNotice.kind
+        if (kind == LiveSoundTimingPolicy.NoticeKind.NONE) return
+        playbackViewModel.soundTimingActions.onNoticeDismissed(kind)
+        soundNotice.clear()
         fullscreenAnchor.requestFocusOrFalse()
     }
     // T10: a failed tune or a reconnect shows the overlay (and its reason) without waiting for OK.
@@ -823,10 +864,15 @@ fun LiveGuide(
             .onPreviewKeyEvent { event ->
                 // B4: a key pressed after opening a group means the viewer moved on; the late landing is dropped.
                 if (!fullscreen && event.type == KeyEventType.KeyDown) pendingGroupRow = null
-                if (remoteShortcut(event)) return@onPreviewKeyEvent true
+                // B268: Up/Down/CH+/CH-/number dismiss the sound notice AND do their normal job in the same press.
+                val noticePasses = fullscreen && soundNotice.kind != LiveSoundTimingPolicy.NoticeKind.NONE &&
+                    event.type == KeyEventType.KeyDown && LiveSoundNoticeKeyPolicy.passesThrough(event.key)
+                if (noticePasses) dismissSoundNotice()
+                val panelOpenNow = if (noticePasses) livePanelOpenCore else livePanelOpen
+                if (remoteShortcut(event, panelOpenNow)) return@onPreviewKeyEvent true
                 if (!fullscreen) return@onPreviewKeyEvent false
                 // BACK as a key, answered here so nothing below can swallow it (LiveControlsPolicy.backKey).
-                when (LiveControlsPolicy.backKey(event.key, event.type == KeyEventType.KeyDown, livePanelOpen)) {
+                when (LiveControlsPolicy.backKey(event.key, event.type == KeyEventType.KeyDown, panelOpenNow)) {
                     LiveControlsPolicy.BackKey.PASS -> Unit
                     LiveControlsPolicy.BackKey.CONSUME -> return@onPreviewKeyEvent true
                     LiveControlsPolicy.BackKey.PERFORM -> { fullscreenBack(); return@onPreviewKeyEvent true }
@@ -838,7 +884,7 @@ fun LiveGuide(
                         isKeyDown = event.type == KeyEventType.KeyDown,
                         controlsVisible = controls.visible,
                         paused = effectivePaused,
-                        panelOpen = livePanelOpen,
+                        panelOpen = panelOpenNow,
                         isRepeat = event.nativeKeyEvent.repeatCount > 0,
                         hasLineup = true,
                         zapReveal = controls.zapReveal,
@@ -1131,6 +1177,7 @@ fun LiveGuide(
                         val kind = GuideEmptyStatePolicy.kind(
                             uiState.categories.firstOrNull { it.id == uiState.selectedCategoryId }?.special,
                             uiState.searchQuery,
+                            filtersActive = viewModel.activeFilters().isNotEmpty(),
                         )
                         GuideEmptyActionState(
                             kind = kind,
@@ -1147,11 +1194,15 @@ fun LiveGuide(
                                     GuideEmptyStatePolicy.Action.CLEAR_SEARCH -> viewModel.clearSearch()
                                     GuideEmptyStatePolicy.Action.PLAYLIST_SETTINGS -> onFixGuide(account.id)
                                     GuideEmptyStatePolicy.Action.PICK_GROUP -> exitCategory()
+                                    GuideEmptyStatePolicy.Action.CLEAR_FILTERS -> viewModel.clearQuickFilters()
                                 }
                             },
                         )
                     }
-                    else -> LazyColumn(
+                    // F3: while a quick filter is on, a tag line above the list says so: a narrowed list is never a mystery.
+                    else -> Column(Modifier.fillMaxSize()) {
+                    GuideActiveFilterTags(viewModel.activeFilters())
+                    LazyColumn(
                         state = channelListState,
                         modifier = Modifier.fillMaxSize()
                             .focusRequester(channelListFocus)
@@ -1195,6 +1246,7 @@ fun LiveGuide(
                                     } else GuideHistoryStatusPolicy.View.NONE
                                 },
                                 onRetryHistory = viewModel::retryHistory,
+                                quality = qualityBadges[ch.contentId]?.label,
                                 // B254: UP from row one reaches the tabs without the trip through Search.
                                 onUpToTabs = selectedTabRequester?.let { tab -> { tab.requestFocusPastRestorer() } },
                                 layout = guideLayout,
@@ -1289,6 +1341,7 @@ fun LiveGuide(
                             )
                         }
                     }
+                    }
                 }
                 } // Restyle B guide panel
             }
@@ -1338,6 +1391,21 @@ fun LiveGuide(
                 surfAimOf = { surfAim },
                 surfTickOf = { surfTick },
             )
+            GuideSoundTimingNoticeHost(
+                fullscreen = fullscreen,
+                controls = controls,
+                viewModel = viewModel,
+                playbackViewModel = playbackViewModel,
+                playingContentId = playingContentId,
+                spinnerVisible = playbackUi?.spinnerVisible == true,
+                paused = effectivePaused,
+                liveFailed = liveFailed,
+                liveReconnecting = liveReconnecting,
+                otherPanelOpen = livePanelOpenCore,
+                holder = soundNotice,
+                onOpenPanel = { fromFixed -> openSoundPanel(fromFixed) },
+                onDismissed = { fullscreenAnchor.requestFocusOrFalse() },
+            )
             run {
                 GuideFullscreenOverlay(
                     fullscreen = fullscreen,
@@ -1352,7 +1420,7 @@ fun LiveGuide(
                     primaryFocus = controlsPrimaryFocus,
                     onTogglePause = { togglePause() },
                     onHide = { hideControls() },
-                    onOpenPanel = { livePanel = it },
+                    onOpenPanel = { if (it == LivePanel.SOUND_TIMING) openSoundPanel(false) else livePanel = it },
                     onAspectLabel = { aspectLabel = it },
                     onOpenChannelList = {
                         controls.visible = false
@@ -1384,11 +1452,33 @@ fun LiveGuide(
                     choices = LiveTrackChoices.audio(readyPlayback?.snapshot?.trackCatalog ?: PlaybackTrackCatalog()),
                     onPick = { id -> id?.let(playbackViewModel::requestAudioTrack); livePanel = null },
                     onDismiss = { livePanel = null },
+                    extraRowLabel = playbackViewModel.soundTiming.value.takeIf { it.loaded }
+                        ?.let { liveSoundTimingRowLabel(it.delayMs) },
+                    onExtraRow = { openSoundPanel(false) },
+                )
+                LivePanel.SOUND_TIMING -> GuideSoundTimingPanelHost(
+                    playbackViewModel = playbackViewModel,
+                    playing = playbackUi?.isPlaying == true && !liveFailed && !liveReconnecting && !effectivePaused,
+                    fromFixedNotice = soundPanelFromFixed,
+                    onClose = {
+                        livePanel = null
+                        fullscreenAnchor.requestFocusOrFalse()
+                    },
                 )
                 LivePanel.STREAM_INFO -> LiveStreamInfoDialog(
                     lines = readyPlayback?.snapshot?.let(LiveTrackChoices::streamInfo).orEmpty(),
                     onDismiss = { livePanel = null },
                 )
+                LivePanel.SPEED -> if (LiveSpeedPolicy.offered(livePause.phase)) {
+                    LiveSpeedDialog(
+                        current = liveSpeed,
+                        onPick = { playbackViewModel.requestLiveSpeed(it); livePanel = null },
+                        onDismiss = { livePanel = null },
+                    )
+                } else {
+                    // Back at the live edge (Go live, a zap, a failure) there is nothing to change.
+                    LaunchedEffect(Unit) { livePanel = null }
+                }
                 LivePanel.ZOOM -> VideoZoomDialog(
                     zoom = livePicture.zoom,
                     onAdjust = { axis, steps ->
@@ -1465,6 +1555,13 @@ fun LiveGuide(
                     modifier = Modifier.align(Alignment.TopStart).padding(NuvioTheme.spacing.sm),
                 )
             }
+            // F2: after an automatic switch, say which playlist's copy is on screen (preview and full screen alike).
+            uiState.playingBackup?.takeIf { it.contentId == playingContentId }?.let { backup ->
+                LiveRetryStatus(
+                    message = stringResource(R.string.iptv_backup_playing, backup.playlistName),
+                    modifier = Modifier.align(Alignment.TopEnd).padding(NuvioTheme.spacing.sm),
+                )
+            }
         }
 
         NumberEntryReadout(
@@ -1534,6 +1631,23 @@ fun LiveGuide(
                     plan.scheduleId?.let { recordings.cancel(it, sheet.title) }
                 },
                 onClose = ::closeSheet,
+                moreRules = GuideRecordSheetPolicy.moreRules(plan, recordings.rulesAvailable),
+                onMoreRule = { choice ->
+                    closeSheet()
+                    when (choice) {
+                        GuideRecordSheetPolicy.MoreRule.SERIES_NEW_ONLY -> recordings.recordSeries(
+                            account, sheetChannel, sheet, uiState.epg[sheetChannel.streamId]?.programmes.orEmpty(), onlyNew = true,
+                        )
+                        GuideRecordSheetPolicy.MoreRule.DAILY ->
+                            recordings.recordSlot(account, sheetChannel, sheet, com.nuvio.tv.core.recordings.api.RepeatCadence.DAILY)
+                        GuideRecordSheetPolicy.MoreRule.WEEKDAYS ->
+                            recordings.recordSlot(account, sheetChannel, sheet, com.nuvio.tv.core.recordings.api.RepeatCadence.WEEKDAYS)
+                        GuideRecordSheetPolicy.MoreRule.WEEKLY ->
+                            recordings.recordSlot(account, sheetChannel, sheet, com.nuvio.tv.core.recordings.api.RepeatCadence.WEEKLY)
+                        GuideRecordSheetPolicy.MoreRule.TITLE_THIS_CHANNEL -> recordings.recordKeyword(account, sheetChannel, sheet)
+                        GuideRecordSheetPolicy.MoreRule.TITLE_ANY_CHANNEL -> recordings.recordKeyword(account, null, sheet)
+                    }
+                },
             )
         }
 
@@ -1618,6 +1732,9 @@ fun LiveGuide(
         // "Watch full screen" (full screen: "Open the guide"). Start over left the channel's options (UX392): it is
         // RIGHT into the schedule, then OK. Back or MENU close; Move up / Move down keep the panel open.
         channelMenuAsk?.let { (channel, _) ->
+            // F1: the channel's copies across playlists, read from the on-device lineups when its panel opens.
+            LaunchedEffect(channel.contentId) { sourcesOf = channel to viewModel.copiesOf(channel) }
+            val sourceCount = sourcesOf?.takeIf { it.first.contentId == channel.contentId }?.second?.size ?: (1 + channel.alternates.size)
             // Live: a move changes the channel's index, so the rows follow the list rather than the opening snapshot.
             val actions = remember(uiState.channels, channel.contentId) { viewModel.channelMenu(channel) }
             val favorite = channel.contentId in favoriteIds
@@ -1628,6 +1745,8 @@ fun LiveGuide(
                 noGuide = noGuide,
                 // A9: the size lives in Guide options now.
                 guideSizeHere = false,
+                sourceCount = sourceCount,
+                recheckQuality = !fullscreen,
             )
             val lastRows = remember(channel.contentId) { arrayOf(rows) }
             val focusRow = panelFocusRow?.let { GuideChannelPanelPolicy.focusAfter(it, lastRows[0], rows) }
@@ -1672,14 +1791,49 @@ fun LiveGuide(
                             panelFocusRow = null
                             livePanel = LivePanel.STREAM_INFO
                         }
+                        GuideChannelPanelPolicy.Row.SOURCES -> {
+                            channelMenuAsk = null
+                            panelFocusRow = null
+                            sourcesOpen = true
+                        }
+                        GuideChannelPanelPolicy.Row.RECHECK_QUALITY -> {
+                            returnFromMenu()
+                            viewModel.recheckQuality(channel, playingContentId)
+                        }
                     }
                 },
                 onClose = ::returnFromMenu,
+                sourceCount = sourceCount,
+            )
+        }
+        // F1: every copy of the channel; OK tunes that copy (a viewer pick: the backup walk starts over from it).
+        sourcesOf?.takeIf { sourcesOpen }?.let { (channel, copies) ->
+            fun closeSources() { sourcesOpen = false; returnFromMenu() }
+            GuideSidePanel(
+                title = stringResource(R.string.iptv_sources_title, channel.name),
+                subtitle = stringResource(R.string.iptv_sources_hint),
+                items = copies.map { copy ->
+                    val playing = copy.contentId == playingContentId
+                    GuidePanelItem(
+                        key = copy.contentId,
+                        label = copy.channelName,
+                        sub = if (playing) stringResource(R.string.iptv_sources_playing, copy.playlistName) else copy.playlistName,
+                        selected = playing,
+                    )
+                },
+                focusKey = playingContentId?.takeIf { id -> copies.any { it.contentId == id } },
+                onItem = { id ->
+                    closeSources()
+                    if (id != playingContentId) commitPreview(id)
+                },
+                onClose = ::closeSources,
             )
         }
         if (guideOptionsOpen) {
             fun closeOptions() { guideOptionsOpen = false; onGuideOptionsClosed() }
-            val rows = GuideOptionsPolicy.rows()
+            // F32 + F3: the sort modes and quick filters follow the size and opening rows.
+            val listPrefs = uiState.listPrefs
+            val rows = GuideOptionsPolicy.rows() + GuideOptionsPolicy.listRows(viewModel.offeredFilters())
             GuideSidePanel(
                 title = stringResource(R.string.iptv_guide_options),
                 subtitle = null,
@@ -1700,6 +1854,27 @@ fun LiveGuide(
                             sectionLabel = stringResource(R.string.iptv_guide_options_opening),
                             selected = resumeOnOpen,
                         )
+                        is GuideOptionsPolicy.Row.ChannelSort -> GuidePanelItem<GuideOptionsPolicy.Row>(
+                            key = row,
+                            label = stringResource(guideSortLabel(row.mode)),
+                            sub = if (GuideOptionsPolicy.isOn(row, listPrefs)) stringResource(R.string.iptv_guide_size_current) else null,
+                            sectionLabel = if (row.mode == com.nuvio.tv.core.iptv.overlay.ChannelSortMode.entries.first()) stringResource(R.string.iptv_guide_sort_channels) else null,
+                            selected = GuideOptionsPolicy.isOn(row, listPrefs),
+                        )
+                        is GuideOptionsPolicy.Row.CategorySort -> GuidePanelItem<GuideOptionsPolicy.Row>(
+                            key = row,
+                            label = stringResource(guideSortLabel(row.mode)),
+                            sub = if (GuideOptionsPolicy.isOn(row, listPrefs)) stringResource(R.string.iptv_guide_size_current) else null,
+                            sectionLabel = if (row.mode == com.nuvio.tv.core.iptv.overlay.ChannelSortMode.entries.first()) stringResource(R.string.iptv_guide_sort_categories) else null,
+                            selected = GuideOptionsPolicy.isOn(row, listPrefs),
+                        )
+                        is GuideOptionsPolicy.Row.Filter -> GuidePanelItem<GuideOptionsPolicy.Row>(
+                            key = row,
+                            label = stringResource(guideFilterLabel(row.filter)),
+                            sub = stringResource(if (GuideOptionsPolicy.isOn(row, listPrefs)) R.string.iptv_guide_filter_on else R.string.iptv_guide_filter_off),
+                            sectionLabel = if (row == rows.firstOrNull { it is GuideOptionsPolicy.Row.Filter }) stringResource(R.string.iptv_guide_show_only) else null,
+                            selected = GuideOptionsPolicy.isOn(row, listPrefs),
+                        )
                     }
                 },
                 focusKey = GuideOptionsPolicy.entryRow(guideLayout),
@@ -1708,6 +1883,9 @@ fun LiveGuide(
                     when (row) {
                         is GuideOptionsPolicy.Row.Size -> displayScope.launch { displayPreferences.setLayout(row.preset) }
                         GuideOptionsPolicy.Row.ResumeOnOpen -> displayScope.launch { displayPreferences.setResumeOnOpen(!resumeOnOpen) }
+                        is GuideOptionsPolicy.Row.ChannelSort -> viewModel.setChannelSort(row.mode)
+                        is GuideOptionsPolicy.Row.CategorySort -> viewModel.setCategorySort(row.mode)
+                        is GuideOptionsPolicy.Row.Filter -> viewModel.toggleQuickFilter(row.filter)
                     }
                 },
                 onClose = ::closeOptions,
@@ -1816,6 +1994,18 @@ fun LiveGuide(
                 },
                 durationMillis = GuideReplayNoticePolicy.RETRY_NOTICE_MS,
                 key = retry to uiState.actionError,
+                modifier = Modifier
+                    .align(if (fullscreen) Alignment.TopCenter else Alignment.BottomCenter)
+                    .padding(vertical = NuvioTheme.spacing.xl, horizontal = NuvioTheme.spacing.xl),
+            )
+        }
+
+        // F61: the Recheck outcome is PASSIVE like "Added to Multiview" — the row keeps focus, no button.
+        uiState.qualityNotice?.let { message ->
+            MultiviewPassiveNotice(
+                message = message,
+                onDismiss = viewModel::dismissQualityNotice,
+                durationMillis = QUALITY_NOTICE_MS,
                 modifier = Modifier
                     .align(if (fullscreen) Alignment.TopCenter else Alignment.BottomCenter)
                     .padding(vertical = NuvioTheme.spacing.xl, horizontal = NuvioTheme.spacing.xl),
@@ -2195,6 +2385,8 @@ internal fun GuideChannelRow(
     /** UX275: the past window's history load for this row (the timeline row only). */
     historyView: GuideHistoryStatusPolicy.View = GuideHistoryStatusPolicy.View.NONE,
     onRetryHistory: () -> Unit = {},
+    /** F61: the channel's learned quality (`FHD 50`), null until it has played on this device. */
+    quality: String? = null,
 ) {
     var isFocused by remember { mutableStateOf(false) }
     val latestOnFocused by rememberUpdatedState(onFocused)
@@ -2316,6 +2508,12 @@ internal fun GuideChannelRow(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
+            if (quality != null) {
+                StreamQualityPill(
+                    label = quality,
+                    color = if (isFocused) GuideListStyle.FocusContent else NuvioTheme.colors.TextSecondary,
+                )
+            }
             // Personalization pin marker — matches the favorite star's trailing-glyph style/placement.
             // A distinct glyph from the star (favorite) and the play icon (currently tuned); does not
             // touch the row's focus modifiers, so the D-pad highlight stays intact.
@@ -2754,6 +2952,7 @@ private fun GuideEmptyActionState(
         GuideEmptyStatePolicy.Kind.SEARCH_NO_MATCH -> stringResource(R.string.iptv_guide_search_no_match, searchQuery)
         GuideEmptyStatePolicy.Kind.PLAYLIST_EMPTY -> stringResource(R.string.iptv_guide_empty_playlist_title)
         GuideEmptyStatePolicy.Kind.NO_CHANNELS -> stringResource(R.string.iptv_guide_no_channels)
+        GuideEmptyStatePolicy.Kind.FILTERED -> stringResource(R.string.iptv_guide_filtered_empty_title)
     }
     val fact = when (kind) {
         GuideEmptyStatePolicy.Kind.FAVORITES_HINT -> stringResource(R.string.iptv_guide_favorites_empty)
@@ -2762,6 +2961,7 @@ private fun GuideEmptyActionState(
         GuideEmptyStatePolicy.Kind.SEARCH_NO_MATCH -> stringResource(R.string.iptv_guide_empty_search_miss_fact)
         GuideEmptyStatePolicy.Kind.PLAYLIST_EMPTY -> stringResource(R.string.iptv_guide_empty_playlist_fact)
         GuideEmptyStatePolicy.Kind.NO_CHANNELS -> stringResource(R.string.iptv_guide_empty_group_fact)
+        GuideEmptyStatePolicy.Kind.FILTERED -> stringResource(R.string.iptv_guide_filtered_empty_fact)
     }
     // B12 / A7: a quip above the plain lines in the quiet moments; the facts below never change.
     val quip = if (GuideVoicePolicy.joking(GuideVoicePolicy.momentOf(kind))) {
@@ -2771,7 +2971,7 @@ private fun GuideEmptyActionState(
             GuideEmptyStatePolicy.Kind.SEARCH_NO_MATCH -> R.string.iptv_voice_search_miss
             GuideEmptyStatePolicy.Kind.PLAYLIST_EMPTY -> R.string.iptv_voice_empty_playlist
             GuideEmptyStatePolicy.Kind.NO_CHANNELS -> R.string.iptv_voice_empty_group
-            GuideEmptyStatePolicy.Kind.SEARCH_PROMPT -> null
+            GuideEmptyStatePolicy.Kind.SEARCH_PROMPT, GuideEmptyStatePolicy.Kind.FILTERED -> null
         }?.let { stringResource(it) }
     } else null
     val action = GuideEmptyStatePolicy.action(kind)
@@ -2782,6 +2982,7 @@ private fun GuideEmptyActionState(
             GuideEmptyStatePolicy.Action.CLEAR_SEARCH -> R.string.iptv_guide_empty_clear_search
             GuideEmptyStatePolicy.Action.PLAYLIST_SETTINGS -> R.string.iptv_guide_playlist_settings
             GuideEmptyStatePolicy.Action.PICK_GROUP -> R.string.iptv_guide_empty_pick_group
+            GuideEmptyStatePolicy.Action.CLEAR_FILTERS -> R.string.iptv_guide_clear_filters
         }
     )
     Column(
@@ -2942,3 +3143,34 @@ private fun FocusedPreviewInfoPane(
         modifier = modifier,
     )
 }
+
+/** F32: the sort mode's label in Guide options. */
+private fun guideSortLabel(mode: com.nuvio.tv.core.iptv.overlay.ChannelSortMode): Int = when (mode) {
+    com.nuvio.tv.core.iptv.overlay.ChannelSortMode.PLAYLIST -> R.string.iptv_guide_sort_playlist
+    com.nuvio.tv.core.iptv.overlay.ChannelSortMode.ALPHABETICAL -> R.string.iptv_guide_sort_az
+    com.nuvio.tv.core.iptv.overlay.ChannelSortMode.CUSTOM -> R.string.iptv_guide_sort_custom
+}
+
+/** F3: the quick filter's label in Guide options and in the tag above the list. */
+private fun guideFilterLabel(filter: com.nuvio.tv.core.iptv.overlay.ChannelQuickFilter): Int = when (filter) {
+    com.nuvio.tv.core.iptv.overlay.ChannelQuickFilter.FAVOURITES -> R.string.iptv_guide_filter_favorites
+    com.nuvio.tv.core.iptv.overlay.ChannelQuickFilter.HAS_GUIDE -> R.string.iptv_guide_filter_has_guide
+    com.nuvio.tv.core.iptv.overlay.ChannelQuickFilter.CATCH_UP -> R.string.iptv_guide_filter_catch_up
+}
+
+/** F3: "Showing only: Favorites · Has guide" above the channel list while any quick filter is on. */
+@Composable
+private fun GuideActiveFilterTags(active: List<com.nuvio.tv.core.iptv.overlay.ChannelQuickFilter>) {
+    if (active.isEmpty()) return
+    val labels = active.map { stringResource(guideFilterLabel(it)) }.joinToString(" · ")
+    Text(
+        text = stringResource(R.string.iptv_guide_filters_active, labels),
+        style = MaterialTheme.typography.labelMedium,
+        color = NuvioTheme.colors.TextSecondary,
+        maxLines = 1,
+        modifier = Modifier.padding(horizontal = NuvioTheme.spacing.md, vertical = NuvioTheme.spacing.sm),
+    )
+}
+
+/** F61: how long a "Recheck quality" outcome stays on screen. */
+private const val QUALITY_NOTICE_MS = 5_000L

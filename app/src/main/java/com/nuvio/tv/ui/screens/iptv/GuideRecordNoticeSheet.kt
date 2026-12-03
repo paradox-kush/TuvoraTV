@@ -52,6 +52,7 @@ internal fun GuideRecordNoticeSheet(
         is GuideRecordNotice.Cancelled -> stringResource(R.string.rec_notice_cancelled, title)
         is GuideRecordNotice.SeriesStopped -> stringResource(R.string.rec_notice_series_stopped, title)
         is GuideRecordNotice.Failed -> stringResource(R.string.rec_notice_failed, title)
+        is GuideRecordNotice.RuleSaved -> stringResource(R.string.rec_notice_rule_saved, title)
         is GuideRecordNotice.Scheduled -> {
             val c = notice.confirmation
             val base = when (c.kind) {

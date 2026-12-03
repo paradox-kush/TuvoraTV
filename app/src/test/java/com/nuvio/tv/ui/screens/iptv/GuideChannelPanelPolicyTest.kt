@@ -97,4 +97,22 @@ class GuideChannelPanelPolicyTest {
         assertTrue("a fresh press", gate.admit(isKeyDown = true, repeatCount = 0))
         assertTrue("its KeyUp", gate.admit(isKeyDown = false, repeatCount = 0))
     }
+
+    @Test
+    fun `sources shows only for a channel with copies`() {
+        val single = GuideChannelPanelPolicy.rows(Variant.CHANNEL, favorite = false, hideOnly, noGuide = false, guideSizeHere = false)
+        assertFalse("one copy: no Sources row", Row.SOURCES in single)
+        val copies = GuideChannelPanelPolicy.rows(Variant.CHANNEL, favorite = false, hideOnly, noGuide = false, guideSizeHere = false, sourceCount = 3)
+        assertEquals("Sources sits right under Watch full screen", Row.SOURCES, copies[1])
+        val fullscreen = GuideChannelPanelPolicy.rows(Variant.FULLSCREEN, favorite = false, hideOnly, noGuide = false, guideSizeHere = false, sourceCount = 2)
+        assertEquals("full screen offers it under Open the guide", Row.SOURCES, fullscreen[1])
+    }
+
+    @Test
+    fun `recheck quality sits last on a guide row and never in full screen`() {
+        val rows = GuideChannelPanelPolicy.rows(Variant.CHANNEL, favorite = false, menuActions = hideOnly, noGuide = false, guideSizeHere = false, recheckQuality = true)
+        assertEquals("F61 last", Row.RECHECK_QUALITY, rows.last())
+        val full = GuideChannelPanelPolicy.rows(Variant.FULLSCREEN, favorite = false, menuActions = hideOnly, noGuide = false, guideSizeHere = false, recheckQuality = true)
+        assertFalse("the playing channel is measured, not rechecked", Row.RECHECK_QUALITY in full)
+    }
 }

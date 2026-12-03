@@ -104,6 +104,7 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory, Configurat
     @Inject lateinit var deviceClaimCoordinator: dagger.Lazy<com.nuvio.tv.core.iptv.DeviceClaimCoordinator>
     @Inject lateinit var recordingsPort: com.nuvio.tv.core.recordings.api.RecordingsPort
     @Inject lateinit var downloadsPort: dagger.Lazy<com.nuvio.tv.core.downloads.api.DownloadsPort>
+    @Inject lateinit var recordingRules: dagger.Lazy<com.nuvio.tv.core.recordings.api.RecordingRulesPort>
     @Inject lateinit var calendarComingUpContributor: dagger.Lazy<com.nuvio.tv.core.calendar.CalendarComingUpContributor>
 
     @Inject lateinit var plexArtworkSigner: dagger.Lazy<PlexArtworkSigner>
@@ -436,6 +437,8 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory, Configurat
             // The job / worker are not injected; a headless one that runs first builds the port through Hilt itself.
             com.nuvio.tv.core.startup.StartupTask.DOWNLOADS_PORT ->
                 com.nuvio.tv.core.downloads.api.DownloadsAccess.register(downloadsPort.get())
+            // Built = listening: rules evaluate once now and on every guide change after (no timer).
+            com.nuvio.tv.core.startup.StartupTask.RECORDING_RULES -> { recordingRules.get() }
             // Built here, not in Application injection: its init starts the sign-in sync pull.
             com.nuvio.tv.core.startup.StartupTask.STARTUP_SYNC -> startupSyncService.get()
             com.nuvio.tv.core.startup.StartupTask.REALTIME_SYNC ->

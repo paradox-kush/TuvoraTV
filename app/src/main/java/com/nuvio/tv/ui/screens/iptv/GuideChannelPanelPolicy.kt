@@ -21,6 +21,9 @@ internal object GuideChannelPanelPolicy {
     enum class Row(val section: Section, val keepsPanelOpen: Boolean = false) {
         WATCH_FULLSCREEN(Section.WATCH),
         OPEN_GUIDE(Section.WATCH),
+
+        /** F1: the channel's other copies (other qualities, other playlists); shown only when it has some. */
+        SOURCES(Section.WATCH),
         ADD_FAVORITE(Section.FAVORITES),
         REMOVE_FAVORITE(Section.FAVORITES),
 
@@ -33,6 +36,9 @@ internal object GuideChannelPanelPolicy {
         GUIDE_SIZE(Section.GUIDE),
         HIDE(Section.TIDY),
         STREAM_INFO(Section.INFO),
+
+        /** F61: re-learn the channel's quality badge (an M3U's .m3u8 is read once; other sources wait for the next play). */
+        RECHECK_QUALITY(Section.INFO),
     }
 
     /**
@@ -46,10 +52,15 @@ internal object GuideChannelPanelPolicy {
         menuActions: List<GuideChannelMenuPolicy.Action>,
         noGuide: Boolean,
         guideSizeHere: Boolean,
+        /** F1: how many copies the channel has across playlists (itself included); "Sources" shows from 2. */
+        sourceCount: Int = 1,
+        /** F61: offer "Recheck quality" (guide rows only: in full screen the channel is playing, so it is being measured). */
+        recheckQuality: Boolean = false,
     ): List<Row> = buildList {
         when (variant) {
             Variant.CHANNEL -> {
                 add(Row.WATCH_FULLSCREEN)
+                if (sourceCount > 1) add(Row.SOURCES)
                 add(if (favorite) Row.REMOVE_FAVORITE else Row.ADD_FAVORITE)
                 add(Row.ADD_TO_MULTIVIEW)
                 if (GuideChannelMenuPolicy.Action.MOVE_UP in menuActions) add(Row.MOVE_UP)
@@ -59,9 +70,11 @@ internal object GuideChannelPanelPolicy {
                 if (guideSizeHere) add(Row.GUIDE_SIZE)
                 // In Favorites "Remove" is the favourite row itself; Hide is offered wherever the menu offers it.
                 if (GuideChannelMenuPolicy.Action.HIDE in menuActions) add(Row.HIDE)
+                if (recheckQuality) add(Row.RECHECK_QUALITY)
             }
             Variant.FULLSCREEN -> {
                 add(Row.OPEN_GUIDE)
+                if (sourceCount > 1) add(Row.SOURCES)
                 add(if (favorite) Row.REMOVE_FAVORITE else Row.ADD_FAVORITE)
                 add(Row.ADD_TO_MULTIVIEW)
                 add(Row.STREAM_INFO)

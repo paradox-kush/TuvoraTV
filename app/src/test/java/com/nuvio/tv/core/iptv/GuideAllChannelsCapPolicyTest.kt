@@ -38,4 +38,17 @@ class GuideAllChannelsCapPolicyTest {
             GuideAllChannelsCapPolicy.capped(full, overlay, cap = 3, entityId = { it }),
         )
     }
+
+    @Test
+    fun `A-Z sorts the whole catalog before the cap even with no overlay`() {
+        val names = listOf("Zed", "Yak", "Xu", "Bee", "Ant")
+        assertEquals(
+            "the first cap rows of A-Z, not the provider's first cap rows",
+            listOf("Ant", "Bee", "Xu"),
+            GuideAllChannelsCapPolicy.capped(
+                names, emptyMap(), cap = 3, entityId = { it },
+                sort = com.nuvio.tv.core.iptv.overlay.ChannelSortMode.ALPHABETICAL, nameOf = { it },
+            ),
+        )
+    }
 }

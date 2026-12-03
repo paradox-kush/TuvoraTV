@@ -73,6 +73,19 @@ data class GuideChannel(
     val pinned: Boolean = false,
     /** True on the (up to 4) channels "Pin all N" offers; they are listed first. Stamped by [displayChannels]. */
     val suggested: Boolean = false,
+    /** The channel's guide id (tvg-id / epg_channel_id); F1 matches copies of one channel on it. */
+    val guideId: String? = null,
+    /**
+     * F1: the other copies of this channel in this list ("BBC One FHD" beside "BBC One HD"), folded into this row by
+     * [com.nuvio.tv.core.iptv.DuplicateChannelGrouping]. Still pickable from the channel panel's "Sources"; F2 fails
+     * over to them.
+     */
+    val alternates: List<GuideChannel> = emptyList(),
+    /**
+     * F32: the row's index in the provider list [displayChannels] ordered — the key the Custom sort falls
+     * back to when the channel has no manual position, so Move up/down can swap real sort keys.
+     */
+    val orderKey: Int = 0,
 )
 
 internal object GuideRapidZapPolicy {
@@ -151,6 +164,10 @@ internal fun XtreamAccount.isM3uPlaylist(): Boolean = sourceType == XtreamAccoun
 data class LiveGuideUiState(
     /** Account whose catalog identity all channel rows below are bound to. */
     val accountId: String? = null,
+    /** F32/F3: the viewer's sort modes and quick filters (the synced overlay "sort" row). */
+    val listPrefs: com.nuvio.tv.core.iptv.overlay.LiveListPrefs = com.nuvio.tv.core.iptv.overlay.LiveListPrefs.DEFAULT,
+    /** F3: this playlist has a stored guide, so "Has guide" can be offered (false = unknown, never "none"). */
+    val guideKnown: Boolean = false,
     val categories: List<GuideCategory> = emptyList(),
     val selectedCategoryId: String? = null,
     val channels: List<GuideChannel> = emptyList(),
@@ -198,10 +215,14 @@ data class LiveGuideUiState(
     val favoriteNotice: FavoriteNotice? = null,
     /** F03: an All-favorites channel of ANOTHER playlist was chosen — the host switches the guide to it. */
     val switchAccountRequest: String? = null,
+    /** F2: the backup copy now playing after an automatic failover (its playlist is named on screen); null otherwise. */
+    val playingBackup: com.nuvio.tv.core.iptv.SourceFailoverPolicy.Source? = null,
     /** F03: tune this channel once it is in the list (after such a switch). */
     val pendingTune: String? = null,
     /** The answer to "Add to Multiview" for the screen to say aloud; null when none is showing. */
     val multiviewNotice: com.nuvio.tv.core.multiview.QueueResult? = null,
+    /** F61: the last "Recheck quality" outcome, shown as a passive notice. */
+    val qualityNotice: String? = null,
 ) {
     val focusedChannel: GuideChannel? get() = channels.firstOrNull { it.contentId == focusedChannelId }
     val loadingChannels: Boolean get() = channelsLoad is LoadStatus.Loading
@@ -274,6 +295,8 @@ class XtreamLiveGuideViewModel @Inject constructor(
     private val pinSuggestions: com.nuvio.tv.core.iptv.PinSuggestionStore,
     /** "Add to Multiview" fills this; the Multiview screen takes it. One instance app-wide (Hilt singleton). */
     private val multiviewQueue: com.nuvio.tv.core.multiview.MultiviewQueue = com.nuvio.tv.core.multiview.MultiviewQueue(),
+    /** F61: learned channel quality badges; null in tests that do not care. */
+    private val qualityStore: com.nuvio.tv.core.iptv.quality.StreamQualityBadgeStore? = null,
 ) : ViewModel() {
 
     /**
@@ -319,16 +342,22 @@ class XtreamLiveGuideViewModel @Inject constructor(
         overlayRepository.pull()
         viewModelScope.launch {
             kotlinx.coroutines.flow.combine(
-                overlayRepository.uiState.map { Triple(it.channels, it.categories, it.groups) }.distinctUntilChanged(),
+                // F32/F3: the sort/filter choice re-derives the list too.
+                overlayRepository.uiState.map { Triple(it.channels, it.categories, it.groups) to it.listPrefs }.distinctUntilChanged(),
                 // A favourite added or removed changes who may be suggested; "Not now" / "Stop" bump the revision.
                 libraryRepository.libraryItems.map { items -> items.filter { XtreamItemRegistry.isLiveContentId(it.id) }.map { it.id }.toSet() }.distinctUntilChanged(),
                 suggestionRevision,
             ) { overlayParts, _, _ -> overlayParts }
-                .collect {
+                .collect { (_, prefs) ->
+                if (prefs.channelSort != _uiState.value.listPrefs.channelSort) {
+                    // The cached "All channels" list is CAPPED after sorting: a new sort must re-cap the full list.
+                    channelsCache.keys.removeAll { it.endsWith("|$ALL_ID") }
+                }
+                _uiState.update { it.copy(listPrefs = prefs) }
                 if (lastRawChannels.isNotEmpty()) {
                     val raw = lastRawChannels
                     val accountId = lastOverlayAccountId
-                    val shown = displayChannels(accountId, raw, lastAllChannelsView)
+                    val shown = quickFiltered(displayChannels(accountId, raw, lastAllChannelsView))
                     if (lastRawChannels === raw && lastOverlayAccountId == accountId) {
                         // UX168: a hide removes the focused row; aim the highlight at its neighbour now,
                         // or the notice-expiry restore has no row to request and the list picks one.
@@ -494,7 +523,18 @@ class XtreamLiveGuideViewModel @Inject constructor(
      * edit arriving via sync while the guide is open) re-applies through here without a re-fetch —
      * including re-floating a beyond-cap pin, because the FULL pre-cap list is what is kept here.
      */
+    /**
+     * F1: [displayChannelsUngrouped], then copies of one channel collapse into the first copy's row (the focused channel
+     * leads its group). After the overlay and the cap, so hidden copies stay hidden and the viewer's order decides
+     * where the entry sits.
+     */
     private suspend fun displayChannels(accountId: String?, channels: List<GuideChannel>, isAllView: Boolean): List<GuideChannel> {
+        val shown = displayChannelsUngrouped(accountId, channels, isAllView)
+        val preferred = _uiState.value.focusedChannelId
+        return withContext(Dispatchers.Default) { groupDuplicateRows(shown, preferred) }
+    }
+
+    private suspend fun displayChannelsUngrouped(accountId: String?, channels: List<GuideChannel>, isAllView: Boolean): List<GuideChannel> {
         lastRawChannels = channels; lastOverlayAccountId = accountId; lastAllChannelsView = isAllView
         // F10: cleaned names when the user opted in for this playlist — before the overlay, so an
         // explicit rename still wins. The raw list above stays raw (identity is computed from it).
@@ -506,6 +546,8 @@ class XtreamLiveGuideViewModel @Inject constructor(
             val channels = if (cleanFor == null) channels else channels.map { it.copy(name = cleanFor.displayChannelName(it.name)) }
             try {
                 val overlay = overlaySnapshot.channels
+                // F32: the viewer's channel sort (Custom with no edits is provider order).
+                val sort = overlaySnapshot.listPrefs.channelSort
                 val displayed = if (isAllView) {
                     // B65: "All channels" also drops the channels of a category hidden on the website or
                     // on this TV, as the category column already drops the category itself. (Categories
@@ -520,11 +562,13 @@ class XtreamLiveGuideViewModel @Inject constructor(
                         channels, hiddenIds, allowedBySelection = { true }, categoryOf = { it.categoryId },
                     )
                     val capped = com.nuvio.tv.core.iptv.GuideAllChannelsCapPolicy.capped(
-                        channels = visible,
+                        channels = visible.mapIndexed { i, c -> c.copy(orderKey = i) },
                         overlay = overlay,
                         cap = ALL_CAP,
                         entityId = { it.entityId },
                         withName = { row, newName -> row.copy(name = newName) },
+                        sort = sort,
+                        nameOf = { it.name },
                     )
                     // "Pin all N": the channels the viewer keeps coming back to are listed first. Chosen from the
                     // whole visible catalogue (not the capped one) so a rarely-scrolled-to channel can still qualify.
@@ -535,12 +579,13 @@ class XtreamLiveGuideViewModel @Inject constructor(
                         suggested = suggested.map { row -> (cappedById[row.contentId] ?: row).copy(suggested = true) },
                         idOf = { it.contentId },
                     )
-                } else if (overlay.isEmpty()) {
-                    channels
+                } else if (overlay.isEmpty() && sort != com.nuvio.tv.core.iptv.overlay.ChannelSortMode.ALPHABETICAL) {
+                    channels.mapIndexed { i, c -> c.copy(orderKey = i) }
                 } else {
-                    val tagged = channels.mapIndexed { i, c -> com.nuvio.tv.core.iptv.overlay.IptvChannelOverlayPolicy.Tagged(c.entityId, i, c) }
+                    val tagged = channels.mapIndexed { i, c -> com.nuvio.tv.core.iptv.overlay.IptvChannelOverlayPolicy.Tagged(c.entityId, i, c.copy(orderKey = i)) }
                     com.nuvio.tv.core.iptv.overlay.IptvChannelOverlayPolicy.displayed(
                         tagged, overlay, honorOrder = true, withName = { row, newName -> row.copy(name = newName) },
+                        sort = sort, nameOf = { it.name },
                     )
                 }
                 // Stamp the visible pin marker's source onto each displayed row (pure; a row without an
@@ -639,7 +684,9 @@ class XtreamLiveGuideViewModel @Inject constructor(
             val groups = if (accountId == null) emptyList() else com.nuvio.tv.core.iptv.overlay.IptvCustomGroupPolicy.groupsFor(
                 accountId, XtreamAccount.TYPE_LIVE, overlayRepository.uiState.value.groups,
             )
-            if ((overlay.isEmpty() && groups.isEmpty()) || accountId == null) return specials + rawCats
+            // F32: the viewer's category sort (Custom with no edits is provider order).
+            val sort = overlayRepository.uiState.value.listPrefs.categorySort
+            if ((overlay.isEmpty() && groups.isEmpty() && sort != com.nuvio.tv.core.iptv.overlay.ChannelSortMode.ALPHABETICAL) || accountId == null) return specials + rawCats
             val tagged = rawCats.mapIndexed { i, c ->
                 com.nuvio.tv.core.iptv.overlay.IptvCategoryOverlayPolicy.TaggedCategory(
                     key = com.nuvio.tv.core.iptv.identity.IptvIdentity.categoryKey(accountId, "live", c.name),
@@ -647,7 +694,7 @@ class XtreamLiveGuideViewModel @Inject constructor(
                 )
             }
             specials + com.nuvio.tv.core.iptv.overlay.IptvCategoryOverlayPolicy
-                .displayed(tagged, overlay, customGroups = groups)
+                .displayed(tagged, overlay, customGroups = groups, sort = sort)
                 .map {
                     if (it.custom) GuideCategory(com.nuvio.tv.core.iptv.overlay.IptvCustomGroupPolicy.rowId(it.id), it.name, GuideSpecial.GROUP)
                     else GuideCategory(it.id, it.name)
@@ -989,7 +1036,76 @@ class XtreamLiveGuideViewModel @Inject constructor(
             )
             return
         }
+        loadGuideCoverage(acc)
         loadCategoryColumn(acc, accountToken)
+    }
+
+    // ---- F32 / F3: sort modes + quick filters -------------------------------------------------------
+
+    /** Content ids with stored listings that have not ended; null = no stored guide (Has guide not offered). */
+    @Volatile private var guideCovered: Set<String>? = null
+
+    private fun loadGuideCoverage(acc: XtreamAccount) {
+        guideCovered = null
+        _uiState.update { it.copy(guideKnown = false) }
+        viewModelScope.launch {
+            val covered = try {
+                val listed = contentDb.epgKeysWithListings(xmltv.partitionOf(acc), System.currentTimeMillis())
+                if (listed.isEmpty()) null
+                else xmltv.guideKeysBySid(acc).filterValues { it in listed }.keys.mapTo(HashSet()) { XtreamItemRegistry.liveId(acc.id, it) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null // unreadable = unknown: the filter is simply not offered, the list is never emptied
+            }
+            if (account?.id != acc.id) return@launch
+            guideCovered = covered
+            _uiState.update { it.copy(guideKnown = covered != null) }
+            if (com.nuvio.tv.core.iptv.overlay.ChannelQuickFilter.HAS_GUIDE in _uiState.value.listPrefs.filters) reloadSelected()
+        }
+    }
+
+    /** The active quick filters applied to a provider/All list. Favourites are the library's live items. */
+    private suspend fun quickFiltered(channels: List<GuideChannel>): List<GuideChannel> {
+        val prefs = overlayRepository.uiState.value.listPrefs
+        if (prefs.filters.isEmpty()) return channels
+        val covered = guideCovered
+        val favourites = if (com.nuvio.tv.core.iptv.overlay.ChannelQuickFilter.FAVOURITES in prefs.filters) {
+            libraryRepository.libraryItems.first().filter { XtreamItemRegistry.isLiveContentId(it.id) }.mapTo(HashSet()) { it.id }
+        } else emptySet()
+        return com.nuvio.tv.core.iptv.overlay.ChannelOrderPolicy.filter(
+            channels, prefs.filters,
+            isFavourite = { it.contentId in favourites },
+            hasGuide = { covered?.contains(it.contentId) == true },
+            hasCatchUp = { it.hasArchive },
+            guideKnown = covered != null,
+        )
+    }
+
+    /** The filters the Sort & filter panel offers for this playlist. */
+    fun offeredFilters(): List<com.nuvio.tv.core.iptv.overlay.ChannelQuickFilter> =
+        com.nuvio.tv.core.iptv.overlay.ChannelOrderPolicy.offeredFilters(_uiState.value.guideKnown, anyCatchUp = _uiState.value.catchUpSupported)
+
+    /** The filters actually narrowing the list now (their tags show above it). */
+    fun activeFilters(): List<com.nuvio.tv.core.iptv.overlay.ChannelQuickFilter> =
+        com.nuvio.tv.core.iptv.overlay.ChannelOrderPolicy.activeFilters(_uiState.value.listPrefs.filters, _uiState.value.guideKnown)
+
+    fun setChannelSort(mode: com.nuvio.tv.core.iptv.overlay.ChannelSortMode) = overlayRepository.setChannelSort(mode)
+    fun setCategorySort(mode: com.nuvio.tv.core.iptv.overlay.ChannelSortMode) = overlayRepository.setCategorySort(mode)
+    fun toggleQuickFilter(filter: com.nuvio.tv.core.iptv.overlay.ChannelQuickFilter) = overlayRepository.toggleQuickFilter(filter)
+    fun clearQuickFilters() = overlayRepository.clearQuickFilters()
+
+    /** F32: with the Custom sort, an unpinned channel in All channels or a provider category moves one step. */
+    private fun customMoveWrites(channel: GuideChannel, delta: Int): Map<String, Int> {
+        val state = _uiState.value
+        if (state.listPrefs.channelSort != com.nuvio.tv.core.iptv.overlay.ChannelSortMode.CUSTOM) return emptyMap()
+        val special = state.categories.firstOrNull { it.id == state.selectedCategoryId }?.special
+        if (special != null && special != GuideSpecial.ALL) return emptyMap()
+        val overlay = overlayRepository.uiState.value.channels
+        val slots = state.channels.map { ch ->
+            com.nuvio.tv.core.iptv.overlay.ChannelOrderPolicy.Slot(ch.entityId, overlay[ch.entityId]?.position ?: ch.orderKey, pinned = ch.pinned)
+        }
+        return com.nuvio.tv.core.iptv.overlay.ChannelOrderPolicy.customMove(slots, channel.entityId, delta)
     }
 
     /**
@@ -1174,7 +1290,7 @@ class XtreamLiveGuideViewModel @Inject constructor(
         if (category.special == null || category.special == GuideSpecial.ALL) {
             channelsCache["${acc.id}|${categoryId}"]?.let { cached ->
                 channelsJob = viewModelScope.launch {
-                    val shown = displayChannels(acc.id, cached, isAllView = category.special == GuideSpecial.ALL)
+                    val shown = quickFiltered(displayChannels(acc.id, cached, isAllView = category.special == GuideSpecial.ALL))
                     if (!publishPlaybackLineup(acc.id, token, shown)) {
                         // Never strand a cancelled load's spinner: this path does not load, so nothing is waiting.
                         _uiState.update { it.copy(channelsLoad = LoadStatus.Idle) }
@@ -1273,6 +1389,9 @@ class XtreamLiveGuideViewModel @Inject constructor(
         } else {
             displayChannels(acc.id, rawChannels, isAllView = isAllView)
         }
+        // F3: the quick filters narrow "All channels" and the provider categories (the cache below keeps the
+        // unfiltered list, so turning a filter off never needs a re-fetch).
+        val shownChannels = if (keepsOwnOrder) channels else quickFiltered(channels)
         // Cache network-backed lists so revisiting the category is instant. Never cache an empty
         // list: a transient panel failure must not pin a category empty all session. "All channels"
         // caches the CAPPED display list (not the full catalog) to bound memory on weak TV boxes;
@@ -1281,19 +1400,19 @@ class XtreamLiveGuideViewModel @Inject constructor(
         if ((category.special == null || isAllView) && rawChannels.isNotEmpty()) {
             channelsCache["${acc.id}|${category.id}"] = if (isAllView) channels else rawChannels
         }
-        if (!publishPlaybackLineup(acc.id, token, channels)) {
+        if (!publishPlaybackLineup(acc.id, token, shownChannels)) {
             if (isCurrentAccount(token)) _uiState.update { it.copy(channelsLoad = LoadStatus.Failed(timedOut = false)) }
             return
         }
         _uiState.update {
             it.copy(
-                channels = channels,
-                channelsLoad = if (channels.isEmpty()) LoadStatus.Empty else LoadStatus.Loaded,
-                focusedChannelId = if (preserveFocus) GuideCustomGroupDisplayPolicy.focusAfterRefresh(it.focusedChannelId, channels, previous = it.channels)
-                    else channels.firstOrNull()?.contentId,
+                channels = shownChannels,
+                channelsLoad = if (shownChannels.isEmpty()) LoadStatus.Empty else LoadStatus.Loaded,
+                focusedChannelId = if (preserveFocus) GuideCustomGroupDisplayPolicy.focusAfterRefresh(it.focusedChannelId, shownChannels, previous = it.channels)
+                    else shownChannels.firstOrNull()?.contentId,
             )
         }
-        if (isCurrentAccount(token)) primeEpgFor(channels)
+        if (isCurrentAccount(token)) primeEpgFor(shownChannels)
     }
 
     /** Publishes a profile-fenced URL-free lineup before the clean guide can select or zap. */
@@ -1415,10 +1534,64 @@ class XtreamLiveGuideViewModel @Inject constructor(
      */
     fun focusChannel(contentId: String): ProviderSelectionId? {
         val channels = _uiState.value.channels
-        val index = channels.indexOfFirst { it.contentId == contentId }
+        // F1: a copy folded into another row (the sources panel's pick) aims that row and tunes the copy itself.
+        val index = channels.indexOfFirst { row -> row.contentId == contentId || row.alternates.any { it.contentId == contentId } }
         if (index < 0) return null
         onChannelFocused(channels[index], index)
         return ProviderSelectionId(contentId)
+    }
+
+    // ---- F1/F2: copies of a channel and the automatic backup failover ----------------------------------------------
+
+    private val channelCopies = com.nuvio.tv.core.iptv.ChannelCopies { acc ->
+        if (acc.sourceType == XtreamAccount.SOURCE_XTREAM) {
+            matchIndex.liveLineup(acc.id).map { com.nuvio.tv.core.iptv.ChannelCopies.LineupEntry(it.sid, it.name, it.epgId) }
+        } else {
+            contentDb.liveLineup(acc.id).map { (sid, name, tvg) -> com.nuvio.tv.core.iptv.ChannelCopies.LineupEntry(sid, name, tvg) }
+        }
+    }
+    private val failover = com.nuvio.tv.core.iptv.SourceFailoverSession()
+    /** The copy the last automatic switch tuned; its arrival is not a viewer tune. */
+    private var failoverTarget: String? = null
+    private var copiesJob: Job? = null
+
+    /** Every copy of [channel] across enabled playlists (the sources panel); the channel itself first. */
+    suspend fun copiesOf(channel: GuideChannel): List<com.nuvio.tv.core.iptv.ChannelCopies.Copy> =
+        channelCopies.copiesOf(channel.contentId, channel.name, channel.guideId, accountStore.accounts.first())
+
+    /**
+     * F2: the playback owner's target changed to [contentId]. A change the viewer made (a tune, a zap, a sources pick)
+     * starts a new backup walk for that channel; the copy an automatic switch asked for continues the current one.
+     */
+    fun onPlaybackTarget(contentId: String?) {
+        if (contentId == null) return
+        if (contentId == failoverTarget) { failoverTarget = null; return }
+        failoverTarget = null
+        failover.start(contentId, emptyList())
+        _uiState.update { if (it.playingBackup == null) it else it.copy(playingBackup = null) }
+        val row = _uiState.value.channels.firstOrNull { r -> r.contentId == contentId || r.alternates.any { it.contentId == contentId } }
+            ?.let { r -> if (r.contentId == contentId) r else r.alternates.first { it.contentId == contentId } }
+        copiesJob?.cancel()
+        copiesJob = viewModelScope.launch {
+            val copies = if (row != null) copiesOf(row) else emptyList()
+            if (failover.pickedContentId == contentId) failover.addSources(copies.map { it.asFailoverSource() })
+        }
+    }
+
+    /**
+     * F2: the playback owner reported a TERMINAL failure of [contentId] (its own recovery is spent). Returns the backup
+     * copy to tune, or null to leave the error and Retry up (nothing left, or the failure is not one a copy can fix).
+     */
+    fun onTerminalFailure(contentId: String, code: com.nuvio.tv.playback.core.FailureCode?): ProviderSelectionId? {
+        val backup = failover.onTerminalFailure(
+            failedContentId = contentId,
+            offline = false,
+            replay = false,
+            playlistWide = com.nuvio.tv.core.iptv.SourceFailoverPolicy.isPlaylistWide(code),
+        ) ?: return null
+        failoverTarget = backup.contentId
+        _uiState.update { it.copy(playingBackup = backup) }
+        return ProviderSelectionId(backup.contentId)
     }
 
     /**
@@ -1429,7 +1602,11 @@ class XtreamLiveGuideViewModel @Inject constructor(
         val special = state.categories.firstOrNull { it.id == state.selectedCategoryId }?.special
         val favouritesView = special == GuideSpecial.FAVORITES || special == GuideSpecial.ALL_FAVORITES
         val list = if (favouritesView) state.channels else state.channels.filter { it.pinned }
-        return GuideChannelMenuPolicy.menu(special, channel.pinned, list.indexOfFirst { it.contentId == channel.contentId }, list.size)
+        return GuideChannelMenuPolicy.menu(
+            special, channel.pinned, list.indexOfFirst { it.contentId == channel.contentId }, list.size,
+            customUp = customMoveWrites(channel, -1).isNotEmpty(),
+            customDown = customMoveWrites(channel, +1).isNotEmpty(),
+        )
     }
 
     /** F03: move a favourite (favourites order) or a pinned channel (pin positions) one step. */
@@ -1445,6 +1622,13 @@ class XtreamLiveGuideViewModel @Inject constructor(
                 val changes = com.nuvio.tv.core.iptv.LiveFavouritesOrder.nudge(ordered, channel.contentId, delta)
                 if (libraryRepository.setFavoritesOrder(changes) > 0) reloadSelected()
             }
+            return
+        }
+        val playlistIdOf = { XtreamItemRegistry.parseId(channel.contentId)?.accountId ?: lastOverlayAccountId }
+        if (!channel.pinned) {
+            // F32: Custom sort — swap with the neighbour (two synced writes, never a renumber of the list).
+            val writes = customMoveWrites(channel, delta)
+            if (writes.isNotEmpty()) overlayRepository.setChannelPositions(playlistIdOf(), writes.toList())
             return
         }
         val pinned = state.channels.filter { it.pinned && it.entityId.isNotBlank() }.map { it.entityId }
@@ -1505,6 +1689,27 @@ class XtreamLiveGuideViewModel @Inject constructor(
     }
 
     fun dismissMultiviewNotice() = _uiState.update { it.copy(multiviewNotice = null) }
+
+    /** F61: contentId -> learned quality badge (fresh entries only). */
+    val qualityBadges: kotlinx.coroutines.flow.StateFlow<Map<String, com.nuvio.tv.core.iptv.quality.StreamQuality>> =
+        qualityStore?.badges ?: MutableStateFlow(emptyMap())
+
+    /**
+     * F61 / S3a: the user's "Recheck quality" for one channel. One request at most, and only for an M3U's own .m3u8
+     * master playlist (StreamQualityProbePolicy: never Stalker, Xtream, a panel-shaped URL or the channel playing);
+     * the outcome is a passive notice. Runs in the view model's scope, so closing the panel does not cancel it.
+     */
+    fun recheckQuality(channel: GuideChannel, playingContentId: String?) {
+        val store = qualityStore ?: return
+        viewModelScope.launch {
+            val outcome = store.recheck(channel.contentId, playingContentId)
+            _uiState.update {
+                it.copy(qualityNotice = com.nuvio.tv.core.iptv.quality.StreamQualityBadgeStore.recheckMessage(outcome, channel.name))
+            }
+        }
+    }
+
+    fun dismissQualityNotice() = _uiState.update { it.copy(qualityNotice = null) }
 
     fun toggleFavorite(channel: GuideChannel) {
         viewModelScope.launch {
@@ -1650,7 +1855,8 @@ class XtreamLiveGuideViewModel @Inject constructor(
                     streamId = ch.streamId, categoryId = ch.categoryId,
                     hasArchive = ch.hasArchive, catchUpDays = ch.catchUpDays, m3uCatchUp = ch.m3uCatchUp,
                     replayNeedsProgrammeId = acc.sourceType == XtreamAccount.SOURCE_STALKER,
-                    entityId = com.nuvio.tv.core.iptv.identity.IptvIdentity.entityId(acc.id, ch.name, ch.epgChannelId)
+                    entityId = com.nuvio.tv.core.iptv.identity.IptvIdentity.entityId(acc.id, ch.name, ch.epgChannelId),
+                    guideId = ch.epgChannelId,
                 )
             }
         }
@@ -2087,3 +2293,9 @@ class XtreamLiveGuideViewModel @Inject constructor(
         private const val PROGRAMME_CAP = 2_000          // a corrupt feed must not materialize a catalog
     }
 }
+
+/** F1: copies of one channel in [rows] collapse into the first copy's row ([preferredContentId] leads its group). */
+internal fun groupDuplicateRows(rows: List<GuideChannel>, preferredContentId: String?): List<GuideChannel> =
+    com.nuvio.tv.core.iptv.DuplicateChannelGrouping.group(rows, preferredContentId) {
+        com.nuvio.tv.core.iptv.DuplicateChannelGrouping.Candidate(it.contentId, it.name, it.guideId)
+    }.map { g -> if (g.alternates.isEmpty()) g.primary else g.primary.copy(alternates = g.alternates) }

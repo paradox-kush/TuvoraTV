@@ -7,4 +7,9 @@ data class ListingInfo(
     val startMs: Long,
     val endMs: Long,
     val episodeText: String? = null,
+    /**
+     * The guide's own "new" verdict: true = XMLTV `<new/>` (first showing), false = `<previously-shown>`,
+     * null = the guide said nothing. Read by "new episodes only" before any title mark.
+     */
+    val firstShowing: Boolean? = null,
 )

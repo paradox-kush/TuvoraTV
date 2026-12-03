@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.player.clean
 
+import com.nuvio.tv.ui.screens.player.clean.live.LiveSpeedFollower
 import com.nuvio.tv.core.contracts.LivePauseControl
 import com.nuvio.tv.core.contracts.LivePauseControlFactory
 import com.nuvio.tv.core.contracts.LivePauseControlRequest
@@ -9,6 +10,11 @@ import com.nuvio.tv.ui.screens.player.clean.live.CleanLivePauseEngine
 import com.nuvio.tv.core.picture.LivePicturePort
 import com.nuvio.tv.core.picture.PictureChoice
 import com.nuvio.tv.data.local.LivePicturePreferences
+import com.nuvio.tv.data.local.LiveSoundTimingPreferences
+import com.nuvio.tv.core.sound.LiveSoundTimingPort
+import com.nuvio.tv.ui.screens.player.clean.live.LiveSoundTimingActions
+import com.nuvio.tv.ui.screens.player.clean.live.LiveSoundTimingFollower
+import com.nuvio.tv.ui.screens.player.clean.live.LiveSoundTimingState
 import com.nuvio.tv.ui.screens.player.clean.live.LivePictureFollower
 import com.nuvio.tv.ui.screens.player.clean.live.LiveReportController
 import com.nuvio.tv.ui.screens.player.clean.live.LiveReportState
@@ -137,10 +143,13 @@ internal class CleanLivePlayerViewModel private constructor(
     private val releaseRetryWait: CleanLiveReleaseRetryWait,
     private val zapSettleWait: CleanLiveZapSettleWait,
     picturePort: LivePicturePort,
+    soundPort: LiveSoundTimingPort,
     private val livePauseFactory: LivePauseControlFactory,
     telemetry: TelemetryPort,
     reportDispatcher: CoroutineDispatcher,
     private val playingChannels: com.nuvio.tv.core.contracts.SportsAlertsPlayingChannels,
+    /** F61: the channel quality badge learns from what this player shows; a no-op in tests. */
+    qualityPort: com.nuvio.tv.playback.live.LiveStreamQualityPort = com.nuvio.tv.playback.live.LiveStreamQualityPort.None,
 ) : ViewModel() {
     @Inject
     internal constructor(
@@ -151,9 +160,11 @@ internal class CleanLivePlayerViewModel private constructor(
         liveNavigation: LiveChannelNavigationPort,
         playedHistory: LivePlayedHistoryPort,
         livePicture: LivePicturePreferences,
+        liveSound: LiveSoundTimingPreferences,
         livePauseFactory: LivePauseControlFactory,
         telemetry: TelemetryService,
         playingChannels: com.nuvio.tv.core.contracts.SportsAlertsPlayingChannels,
+        qualityPort: com.nuvio.tv.playback.live.LiveStreamQualityPort,
     ) : this(
         appContext = context.applicationContext,
         launchConsumer = CleanLiveDestinationLaunchConsumer(launchStore::consume),
@@ -165,10 +176,12 @@ internal class CleanLivePlayerViewModel private constructor(
         releaseRetryWait = CleanLiveReleaseRetryWait { delay(it) },
         zapSettleWait = CleanLiveZapSettleWait { delay(LiveZapSettlePolicy.SETTLE_MS) },
         picturePort = livePicture,
+        soundPort = liveSound,
         livePauseFactory = livePauseFactory,
         telemetry = telemetry,
         reportDispatcher = Dispatchers.IO,
         playingChannels = playingChannels,
+        qualityPort = qualityPort,
     )
 
     internal constructor(
@@ -184,6 +197,7 @@ internal class CleanLivePlayerViewModel private constructor(
         releaseRetryWait: CleanLiveReleaseRetryWait = CleanLiveReleaseRetryWait {},
         zapSettleWait: CleanLiveZapSettleWait = CleanLiveZapSettleWait {},
         picturePort: LivePicturePort = LivePicturePort.Unremembered,
+        soundPort: LiveSoundTimingPort = LiveSoundTimingPort.Unremembered,
         livePauseFactory: LivePauseControlFactory = LivePauseControlFactory { null },
         telemetry: TelemetryPort = UnsentTelemetryPort,
         playingChannels: com.nuvio.tv.core.contracts.SportsAlertsPlayingChannels = com.nuvio.tv.core.contracts.SportsAlertsPlayingChannels.None,
@@ -199,12 +213,15 @@ internal class CleanLivePlayerViewModel private constructor(
         releaseRetryWait = releaseRetryWait,
         zapSettleWait = zapSettleWait,
         picturePort = picturePort,
+        soundPort = soundPort,
         livePauseFactory = livePauseFactory,
         telemetry = telemetry,
         reportDispatcher = ownerDispatcher,
         playingChannels = playingChannels,
     )
 
+    /** F61: one quality session per player; it resets itself when the channel changes. */
+    private val qualitySession = qualityPort.session()
     private val ownerJob = SupervisorJob()
     private val ownerScope = CoroutineScope(ownerJob + ownerDispatcher)
     private val ownershipMutex = Mutex()
@@ -223,6 +240,15 @@ internal class CleanLivePlayerViewModel private constructor(
     fun requestPictureChange(update: (PictureChoice) -> PictureChoice) {
         pictureFollower.change(update) { choice -> command { it.applyPicture(choice.aspectMode, choice.zoom) } }
     }
+
+    // B268: the channel on screen's sound timing (notice, "Line up sound" panel, per-channel record).
+    private val soundFollower = LiveSoundTimingFollower(
+        port = soundPort,
+        scope = ownerScope,
+        applyOffset = { offsetMs -> command { it.setAudioDelayOffsetMs(offsetMs) } },
+    )
+    val soundTiming: StateFlow<LiveSoundTimingState> = soundFollower.state
+    internal val soundTimingActions: LiveSoundTimingActions = soundFollower.actions
 
     // Telemetry v2: the overlay's one-press "Send report", owned here so recomposition can't drop it.
     private val reportController = LiveReportController(telemetry, ownerScope, reportDispatcher)
@@ -262,6 +288,7 @@ internal class CleanLivePlayerViewModel private constructor(
             host = current,
             metadata = { activeMetadata ?: mediaSessionMetadata(launch) },
             retuneLive = { retuneActive(current) },
+            onNewSession = speedFollower::onSessionStarted,
         )
         val control = livePauseFactory.create(
             LivePauseControlRequest(
@@ -273,7 +300,12 @@ internal class CleanLivePlayerViewModel private constructor(
             ),
         ) ?: return
         livePauseControl = control
-        livePauseJob = ownerScope.launch { control.view.collect { mutableLivePause.value = it } }
+        livePauseJob = ownerScope.launch {
+            control.view.collect {
+                mutableLivePause.value = it
+                speedFollower.onView(it)
+            }
+        }
         control.onLiveStarted()
     }
 
@@ -283,7 +315,14 @@ internal class CleanLivePlayerViewModel private constructor(
         livePauseControl?.dispose()
         livePauseControl = null
         mutableLivePause.value = LivePauseView.OFF
+        speedFollower.onView(LivePauseView.OFF)
     }
+
+    // F58: speed while time-shifted only (LiveSpeedPolicy). Leaving the shift (Go live, a zap) is 1x again.
+    private val speedFollower = LiveSpeedFollower { rate -> ownerScope.launch { command { it.setPlaybackRate(rate) } } }
+    val liveSpeed: StateFlow<Float> = speedFollower.speed
+
+    fun setLiveSpeed(rate: Float) = speedFollower.request(rate)
 
     /** "Live": the normal channel open path again (re-mints a single-use link). */
     private suspend fun retuneActive(current: CleanLiveHost) {
@@ -442,6 +481,7 @@ internal class CleanLivePlayerViewModel private constructor(
             generation = acceptedGeneration,
         )
         followPicture(launch.target.contentId.value)
+        soundFollower.follow(launch.target.contentId.value)
         bindLivePause(created, launch)
         publishReady(created, launch.metadata, launch.origin)
     }
@@ -612,6 +652,7 @@ internal class CleanLivePlayerViewModel private constructor(
             activeLaunch = nextLaunch
             activeMetadata = nextMediaMetadata
             followPicture(target.contentId.value)
+            soundFollower.follow(target.contentId.value)
             bindLivePause(currentHost, nextLaunch)
             pendingPlayed = LivePlayedIdentity(
                 target = target,
@@ -682,6 +723,17 @@ internal class CleanLivePlayerViewModel private constructor(
                 presentation = LivePlaybackUiPresenter.present(snapshot),
             )
             acceptRenderedVideoEvidence(snapshot)
+            activeLaunch?.let { launch ->
+                val dims = snapshot.videoOutputFacts.dimensions ?: snapshot.tracks.videoDimensions
+                qualitySession.onSnapshot(
+                    contentId = launch.target.contentId.value,
+                    started = snapshot.progress.renderedVideoFrame && !snapshot.isBuffering && !snapshot.isReconnecting,
+                    width = dims?.width,
+                    height = dims?.height,
+                    fps = snapshot.videoOutputFacts.frameRate,
+                    nowMs = System.currentTimeMillis(),
+                )
+            }
             playbackBreadcrumbs.onPhase(
                 LivePlaybackBreadcrumbs.phaseOf(snapshot),
                 // After onCleared the viewer has left: a late frame from a retrying release

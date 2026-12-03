@@ -7,6 +7,10 @@ import com.nuvio.tv.core.iptv.M3uCatchUpInfo
 import com.nuvio.tv.core.iptv.M3uCatchUpType
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -74,6 +78,14 @@ data class EpgCensusRow(
 @Singleton
 class IptvContentDb internal constructor(context: Context, dbName: String) {
     @Inject constructor(@ApplicationContext context: Context) : this(context, "iptv_content.db")
+
+    private val _epgGeneration = MutableStateFlow(0L)
+
+    /**
+     * Bumped each time a whole-guide swap ([replaceEpg]: the playlist XMLTV ingest, a Stalker bulk guide) put new
+     * programmes in. An event for readers of the stored guide (recording rules), never a timer.
+     */
+    val epgGeneration: StateFlow<Long> = _epgGeneration.asStateFlow()
 
 
     // v4 (memory/catch-up pre-work, one migration): epg_programmes.has_archive, the
@@ -921,6 +933,8 @@ class IptvContentDb internal constructor(context: Context, dbName: String) {
             db.execSQL("INSERT OR REPLACE INTO epg_meta(playlist_id, epg_built_at) VALUES(?, ?)", arrayOf<Any?>(playlistId, builtAtMs))
             db.execSQL("UPDATE ingest_meta SET epg_built_at = ? WHERE playlist_id = ?", arrayOf<Any?>(builtAtMs, playlistId))
         }
+        if (writer.count > 0) _epgGeneration.update { it + 1 }
+        Unit
     }
 
     private fun writeMapping(playlistId: String, m: EpgMappingWrite) {
@@ -1143,6 +1157,17 @@ class IptvContentDb internal constructor(context: Context, dbName: String) {
                 while (c.moveToNext()) add(EpgProgramme(c.getString(0), c.getLong(1), c.getLong(2), c.getString(3), null, c.getInt(4) > 0, c.getStringOrNull(5)))
             }
         }
+    }
+
+    /**
+     * F3 "Has guide": the stored guide keys that still have a programme ending after [nowMs], in one read
+     * over the `epg_prune (playlist_id, end_ms)` index. Empty = no stored guide for this partition.
+     */
+    suspend fun epgKeysWithListings(playlistId: String, nowMs: Long): Set<String> = withContext(Dispatchers.IO) {
+        db.rawQuery(
+            "SELECT DISTINCT channel_id FROM epg_programmes WHERE playlist_id = ? AND end_ms > ?",
+            arrayOf(playlistId, nowMs.toString()),
+        ).use { c -> buildSet { while (c.moveToNext()) add(c.getString(0)) } }
     }
 
     /** F5: every lineup channel's matched stored guide key for one partition (sid → key), in one read. */

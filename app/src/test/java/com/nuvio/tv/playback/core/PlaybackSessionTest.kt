@@ -1161,6 +1161,74 @@ class PlaybackSessionTest {
         close(session)
     }
 
+    private fun TestScope.audioOffsetSession(engine: FakeEngine) = session(
+        engine = engine,
+        requirementsResolver = PlaybackRequirementsResolver { input ->
+            PlaybackResult.Success(
+                requirements(profile = input.profile).copy(audioDelayMs = input.effectivePreferences.audio.delayMs),
+            )
+        },
+    )
+
+    @Test
+    fun `B268 channel audio offset is added to the device delay and applied in place`() = runTest {
+        val engine = FakeEngine()
+        val session = audioOffsetSession(engine)
+        session.dispatch(PlaybackCommand.SurfaceAvailable)
+        session.dispatch(PlaybackCommand.PreferencesChanged(PlaybackPreferences(audio = AudioPreference(delayMs = 100))))
+        session.dispatch(PlaybackCommand.Tune(liveRequest, SessionProfile.FULLSCREEN))
+        advanceUntilIdle()
+        engine.emit(PlaybackEvent.FirstVideoFrame(1))
+        advanceUntilIdle()
+
+        session.setAudioDelayOffset(6000L, applyLive = true)
+        advanceUntilIdle()
+
+        assertEquals("device 100 + channel 6000", 6100L, engine.lastAppliedRequirements?.audioDelayMs)
+        assertEquals("no rebuild for a delay change", 0, engine.releaseCalls)
+        close(session)
+    }
+
+    @Test
+    fun `B268 an offset recorded for the next tune does not touch the running session`() = runTest {
+        val engine = FakeEngine()
+        val session = audioOffsetSession(engine)
+        session.dispatch(PlaybackCommand.SurfaceAvailable)
+        session.dispatch(PlaybackCommand.Tune(liveRequest, SessionProfile.FULLSCREEN))
+        advanceUntilIdle()
+        engine.emit(PlaybackEvent.FirstVideoFrame(1))
+        advanceUntilIdle()
+        val appliedBefore = engine.applyRequirementsCalls
+
+        session.setAudioDelayOffset(6000L, applyLive = false)
+        advanceUntilIdle()
+
+        assertEquals("a zap's target value never shifts the channel still playing", appliedBefore, engine.applyRequirementsCalls)
+        // ...but the next resolution (here a preferences change) carries it.
+        session.dispatch(PlaybackCommand.PreferencesChanged(PlaybackPreferences(audio = AudioPreference(delayMs = 50))))
+        advanceUntilIdle()
+        assertEquals(6050L, engine.lastAppliedRequirements?.audioDelayMs)
+        close(session)
+    }
+
+    @Test
+    fun `B268 the total audio delay is clamped to the engine range`() = runTest {
+        val engine = FakeEngine()
+        val session = audioOffsetSession(engine)
+        session.dispatch(PlaybackCommand.SurfaceAvailable)
+        session.dispatch(PlaybackCommand.PreferencesChanged(PlaybackPreferences(audio = AudioPreference(delayMs = 9000))))
+        session.dispatch(PlaybackCommand.Tune(liveRequest, SessionProfile.FULLSCREEN))
+        advanceUntilIdle()
+        engine.emit(PlaybackEvent.FirstVideoFrame(1))
+        advanceUntilIdle()
+
+        session.setAudioDelayOffset(9000L, applyLive = true)
+        advanceUntilIdle()
+
+        assertEquals(10_000L, engine.lastAppliedRequirements?.audioDelayMs)
+        close(session)
+    }
+
     @Test
     fun `zap releases the provider connection before resolving the next request`() = runTest {
         val engine = FakeEngine()

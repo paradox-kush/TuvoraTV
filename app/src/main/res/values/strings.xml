@@ -3836,6 +3836,13 @@
     <string name="iptv_zap_surf_switch_to">Switch to %1$s?</string>
     <string name="iptv_zap_surf_hint">OK tunes now · Back cancels</string>
     <string name="iptv_panel_watch_fullscreen">Watch full screen</string>
+    <!-- F1/F2: copies of one channel (other qualities, other playlists) and the automatic backup switch. -->
+    <string name="iptv_panel_sources">Sources · %1$d</string>
+    <string name="iptv_panel_sources_sub">Other copies of this channel</string>
+    <string name="iptv_sources_title">Sources for %1$s</string>
+    <string name="iptv_sources_hint">If a source stops working, Tuvora quietly switches to the next one.</string>
+    <string name="iptv_sources_playing">%1$s · Playing</string>
+    <string name="iptv_backup_playing">Backup · %1$s</string>
     <string name="iptv_panel_open_guide">Open the guide</string>
     <string name="iptv_panel_open_guide_sub">The picture keeps playing in the preview.</string>
     <string name="iptv_panel_hide_sub">Leaves the guide. You can undo it right after.</string>
@@ -3861,6 +3868,21 @@
     <string name="iptv_guide_options_resume">Resume the last channel</string>
     <string name="iptv_guide_options_resume_off">Off: opening the guide plays nothing and spends no connection.</string>
     <string name="iptv_guide_options_resume_on">On: the last channel plays in the preview when the guide opens.</string>
+    <string name="iptv_guide_sort_channels">Sort channels</string>
+    <string name="iptv_guide_sort_categories">Sort categories</string>
+    <string name="iptv_guide_sort_playlist">Playlist order</string>
+    <string name="iptv_guide_sort_az">A–Z</string>
+    <string name="iptv_guide_sort_custom">Custom</string>
+    <string name="iptv_guide_show_only">Show only</string>
+    <string name="iptv_guide_filter_favorites">Favorites</string>
+    <string name="iptv_guide_filter_has_guide">Has guide</string>
+    <string name="iptv_guide_filter_catch_up">Catch-up</string>
+    <string name="iptv_guide_filter_on">On</string>
+    <string name="iptv_guide_filter_off">Off</string>
+    <string name="iptv_guide_filters_active">Showing only: %1$s</string>
+    <string name="iptv_guide_filtered_empty_title">No channels match these filters</string>
+    <string name="iptv_guide_filtered_empty_fact">Your quick filters hide every channel here. Clear them, or change them in Guide options.</string>
+    <string name="iptv_guide_clear_filters">Clear filters</string>
     <string name="iptv_guide_recent_groups">Recent groups</string>
     <string name="iptv_guide_all_groups">Groups</string>
     <string name="iptv_guide_history_loading">Loading this channel’s schedule…</string>
@@ -4154,6 +4176,40 @@
         <item quantity="one">Series recording set: %2$d airing of %1$s scheduled</item>
         <item quantity="other">Series recording set: %2$d airings of %1$s scheduled</item>
     </plurals>
+    <!-- Recording rules (R2): series new-only, repeating slots, keywords -->
+    <string name="rec_sheet_more_rules">More ways to record</string>
+    <string name="rec_sheet_series_new_only">New episodes only</string>
+    <string name="rec_sheet_repeat_daily">Every day at %1$s</string>
+    <string name="rec_sheet_repeat_weekdays">Weekdays at %1$s</string>
+    <string name="rec_sheet_repeat_weekly">%1$s at %2$s, weekly</string>
+    <string name="rec_sheet_keyword_channel">Anything called this, this channel</string>
+    <string name="rec_sheet_keyword_any">Anything called this, any channel</string>
+    <string name="rec_notice_rule_saved">Rule saved for %1$s. What it picks up appears under Scheduled in Recordings, and more are added each time the guide updates.</string>
+    <string name="rec_action_skip">Skip this one</string>
+    <string name="rec_rule_from">From a rule</string>
+    <string name="rec_rules_title">Rules</string>
+    <string name="rec_rule_series">Every episode</string>
+    <string name="rec_rule_new_only">New episodes only</string>
+    <string name="rec_rule_daily">Every day at %1$s</string>
+    <string name="rec_rule_weekdays">Weekdays at %1$s</string>
+    <string name="rec_rule_weekly">%1$s at %2$s, weekly</string>
+    <string name="rec_rule_keyword">Titles with “%1$s”</string>
+    <string name="rec_rule_any_channel">Any channel</string>
+    <string name="rec_rule_channels_more">%1$s and %2$d more</string>
+    <plurals name="rec_rule_upcoming">
+        <item quantity="one">%1$d coming up</item>
+        <item quantity="other">%1$d coming up</item>
+    </plurals>
+    <string name="rec_rule_nothing_yet">Nothing in the guide yet</string>
+    <string name="rec_rule_guide_unreadable">Couldn’t read the guide. Tries again when the guide updates.</string>
+    <string name="rec_rule_remove">Remove rule</string>
+    <string name="rec_weekday_0">Mon</string>
+    <string name="rec_weekday_1">Tue</string>
+    <string name="rec_weekday_2">Wed</string>
+    <string name="rec_weekday_3">Thu</string>
+    <string name="rec_weekday_4">Fri</string>
+    <string name="rec_weekday_5">Sat</string>
+    <string name="rec_weekday_6">Sun</string>
     <plurals name="rec_notice_series_late">
         <item quantity="one">Series recording set: %2$d airing of %1$s. It may start a little late; if it can’t start in the background, it saves the next time you open Tuvora.</item>
         <item quantity="other">Series recording set: %2$d airings of %1$s. They may start a little late; if they can’t start in the background, they save the next time you open Tuvora.</item>
@@ -4379,4 +4435,29 @@
     <string name="stream_actions_play">Play</string>
     <string name="stream_actions_download">Download file</string>
     <string name="stream_actions_close">Close</string>
+    <!-- B268 prototype: sound timing on channels with broken audio timestamps -->
+    <string name="live_sound_timing_notice_title">Lips and voices not on speaking terms?</string>
+    <string name="live_sound_timing_notice_body">This channel sends its sound with broken timing. Line it up once and Tuvora remembers it for this channel.</string>
+    <string name="live_sound_timing_notice_action">Line up sound</string>
+    <string name="live_sound_timing_fixed_title">This channel\'s sound timing looks fixed</string>
+    <string name="live_sound_timing_fixed_body">You moved its sound by %1$s. If lips look off now, set it back.</string>
+    <string name="live_sound_timing_fixed_action">Check sound timing</string>
+    <string name="live_sound_timing_title">Sound timing</string>
+    <string name="live_sound_timing_chip">Sound %1$s</string>
+    <string name="live_sound_timing_earlier">Sound earlier</string>
+    <string name="live_sound_timing_later">Sound later</string>
+    <string name="live_sound_timing_step_minus_coarse">-1 s</string>
+    <string name="live_sound_timing_step_minus_fine">-0.05 s</string>
+    <string name="live_sound_timing_step_plus_fine">+0.05 s</string>
+    <string name="live_sound_timing_step_plus_coarse">+1 s</string>
+    <string name="live_sound_timing_plain_as_sent">Sound and picture as sent</string>
+    <string name="live_sound_timing_plain_later">Sound plays %1$s later</string>
+    <string name="live_sound_timing_plain_earlier">Sound plays %1$s earlier</string>
+    <string name="live_sound_timing_hint">Words before the lips move: use Sound later.  Lips first: use Sound earlier.</string>
+    <string name="live_sound_timing_reset">Reset to 0</string>
+    <string name="live_sound_timing_done">Done</string>
+    <string name="live_sound_timing_status_saved">Saved for this channel</string>
+    <string name="live_sound_timing_status_applying">Applying…</string>
+    <string name="live_sound_timing_status_back_to_normal">Back to normal for this channel</string>
+    <string name="live_sound_timing_status_at_limit">That\'s as far as it goes</string>
 </resources>

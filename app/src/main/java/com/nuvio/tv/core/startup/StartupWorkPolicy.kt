@@ -34,6 +34,8 @@ enum class StartupTask(val phase: StartupPhase) {
     SIMKL_ANIME_ID_PREFERENCE(StartupPhase.BACKGROUND),
     /** Offline downloads port published for the (not injected) job / worker and the drawer count. */
     DOWNLOADS_PORT(StartupPhase.BACKGROUND),
+    /** Recording rules listen for guide changes: a guide the refresh worker ingests headless schedules too. */
+    RECORDING_RULES(StartupPhase.BACKGROUND),
 
     /** Startup sync pull on sign-in (network + egress): only worth it when someone is looking. */
     STARTUP_SYNC(StartupPhase.FIRST_UI),

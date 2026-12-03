@@ -27,5 +27,7 @@ internal object GuideVoicePolicy {
         GuideEmptyStatePolicy.Kind.SEARCH_NO_MATCH -> Moment.SEARCH_MISS
         GuideEmptyStatePolicy.Kind.PLAYLIST_EMPTY -> Moment.EMPTY_PLAYLIST
         GuideEmptyStatePolicy.Kind.NO_CHANNELS -> Moment.EMPTY_GROUP
+        // F3: the viewer's own filters did this; the plain line plus Clear filters says enough.
+        GuideEmptyStatePolicy.Kind.FILTERED -> Moment.SEARCH_PROMPT
     }
 }

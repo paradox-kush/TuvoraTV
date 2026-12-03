@@ -31,4 +31,16 @@ class GuideOptionsPolicyTest {
         assertEquals("nothing watched here", false, GuideOptionsPolicy.resumeOnEntry(true, true, lastWatchedListed = false, somethingPlaying = false))
         assertEquals("already playing", false, GuideOptionsPolicy.resumeOnEntry(true, true, true, somethingPlaying = true))
     }
+
+    @Test
+    fun `F32 list rows list every sort twice then only the offered filters`() {
+        val modes = com.nuvio.tv.core.iptv.overlay.ChannelSortMode.entries
+        val rows = GuideOptionsPolicy.listRows(listOf(com.nuvio.tv.core.iptv.overlay.ChannelQuickFilter.FAVOURITES))
+        assertEquals("channel sorts, category sorts, one filter", modes.size * 2 + 1, rows.size)
+        assertEquals("Has guide is not offered without a guide", false,
+            rows.any { it == GuideOptionsPolicy.Row.Filter(com.nuvio.tv.core.iptv.overlay.ChannelQuickFilter.HAS_GUIDE) })
+        val prefs = com.nuvio.tv.core.iptv.overlay.LiveListPrefs(channelSort = com.nuvio.tv.core.iptv.overlay.ChannelSortMode.ALPHABETICAL)
+        assertEquals("only the sort in use reads as on", listOf(GuideOptionsPolicy.Row.ChannelSort(com.nuvio.tv.core.iptv.overlay.ChannelSortMode.ALPHABETICAL)),
+            rows.filter { it is GuideOptionsPolicy.Row.ChannelSort && GuideOptionsPolicy.isOn(it, prefs) })
+    }
 }

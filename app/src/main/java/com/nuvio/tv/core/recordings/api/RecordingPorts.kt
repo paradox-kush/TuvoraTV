@@ -111,6 +111,8 @@ interface RecordingFiles {
 data class RecordingsState(
     val schedules: List<RecordingSchedule> = emptyList(),
     val series: List<SeriesRule> = emptyList(),
+    /** Repeating and keyword rules (series rules stay in [series]). */
+    val rules: List<RecordingRule> = emptyList(),
     val recordings: List<Recording> = emptyList(),
     val exactAllowed: Boolean = true,
     /** False until the persisted state has been read: a screen shows nothing rather than "no recordings". */
@@ -175,8 +177,34 @@ interface RecordingsPort {
         nowMs: Long,
     ): ScheduleResult
 
-    /** Saves the rule and schedules every matching [listings] airing. */
-    suspend fun addSeriesRule(channel: RecordingChannel, title: String, keepLast: Int, listings: List<ListingInfo>, nowMs: Long): List<RecordingSchedule>
+    /** Saves the rule and schedules every matching [listings] airing. [onlyNew]: skip airings the guide marks as repeats. */
+    suspend fun addSeriesRule(
+        channel: RecordingChannel,
+        title: String,
+        keepLast: Int,
+        listings: List<ListingInfo>,
+        nowMs: Long,
+        onlyNew: Boolean = false,
+    ): List<RecordingSchedule>
+
+    /**
+     * Saves a repeating or keyword rule, replacing one with the same id (its skips are kept). Nothing is scheduled
+     * here: the rules runner evaluates it at once and on every guide change ([applyRule]).
+     */
+    suspend fun saveRule(rule: RecordingRule)
+
+    /**
+     * Schedules the airings of rule [ruleId] among [candidates] that are not yet scheduled, recorded or skipped
+     * ([com.nuvio.tv.core.recordings.internal.RecordingRulePolicy.plan]). Idempotent; a rule that is gone
+     * schedules nothing.
+     */
+    suspend fun applyRule(ruleId: String, candidates: List<RuleCandidate>, nowMs: Long): List<RecordingSchedule>
+
+    /**
+     * Skips one waiting airing: removes the schedule and, when a rule made it, remembers the skip on the rule so a
+     * guide refresh does not schedule it again.
+     */
+    suspend fun skip(scheduleId: String)
 
     /** Schedules matching airings of an existing rule from a fresh guide. Idempotent. */
     suspend fun expandSeries(ruleId: String, listings: List<ListingInfo>, nowMs: Long): List<RecordingSchedule>
@@ -185,8 +213,8 @@ interface RecordingsPort {
     suspend fun cancel(scheduleId: String)
 
     /**
-     * Stops a series rule: removes it and, when [cancelUpcoming], cancels its scheduled, not-yet-running
-     * airings. Finished recordings (and a capture already running) are kept.
+     * Stops a rule of any kind (series, repeating, keyword): removes it and, when [cancelUpcoming], cancels its
+     * scheduled, not-yet-running airings. Finished recordings (and a capture already running) are kept.
      */
     suspend fun removeSeriesRule(ruleId: String, cancelUpcoming: Boolean = true)
 

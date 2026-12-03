@@ -232,6 +232,27 @@ class EpgChannelMapperTest {
         assertEquals("bbc.one.hd.uk", index.match("IRE: BBC One", null)?.epgId)
     }
 
+    // B5a follow-up: a channel with no country label still names its country in its tvg-id suffix.
+    @Test
+    fun `an unlabelled channel takes its country from its tvg-id suffix`() {
+        // The tvg-id is not in the guide (no tvg hit), but its ".uk" suffix says which TV1 this is.
+        assertEquals("tvg-id suffix ignored: first-listed (BG) guide won", "tv1.uk", twoCountries.match("TV1", "TV1.HD.uk")?.epgId)
+        assertEquals("a .gb suffix is the UK", "tv1.uk", twoCountries.match("TV1", "tv1.hd.gb")?.epgId)
+        assertEquals("nova.cz", twoCountries.match("Nova HD", "Nova.HD.cz")?.epgId)
+    }
+
+    @Test
+    fun `the name label outranks the tvg-id suffix and a non-country suffix changes nothing`() {
+        // What the user sees wins: panel tvg-ids are operator-entered and often wrong.
+        assertEquals("tv1.bg", twoCountries.match("BG: TV1", "TV1.HD.uk")?.epgId)
+        // ".com" / no suffix: no country, the first-listed guide as before.
+        assertEquals("tv1.bg", twoCountries.match("TV1", "tv1hd.com")?.epgId)
+        assertEquals("tv1.bg", twoCountries.match("TV1", "")?.epgId)
+        assertEquals("uk", EpgNorm.channelCountry("TV1", " TV1.HD.uk "))
+        assertEquals("bg", EpgNorm.channelCountry("BG: TV1", "TV1.uk"))
+        assertEquals(null, EpgNorm.channelCountry("TV1", null))
+    }
+
     @Test
     fun `country aliases and glued prefixes read as the same country`() {
         assertEquals("us", EpgNorm.leadCountry("USA | FOX"))

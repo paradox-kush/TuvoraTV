@@ -45,6 +45,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -68,6 +69,10 @@ import com.nuvio.tv.core.recordings.api.RecordingsLoadAttempt
 import com.nuvio.tv.core.recordings.api.RecordingsLoadPolicy
 import com.nuvio.tv.core.recordings.api.RecordingsPagePolicy
 import com.nuvio.tv.core.recordings.api.RecordingsView
+import com.nuvio.tv.core.recordings.api.RepeatCadence
+import com.nuvio.tv.core.recordings.api.RuleEvaluation
+import com.nuvio.tv.core.recordings.api.RuleKind
+import com.nuvio.tv.core.recordings.api.RuleRow
 import com.nuvio.tv.ui.components.LoadingIndicator
 import com.nuvio.tv.ui.components.NuvioDialog
 import com.nuvio.tv.ui.screens.iptv.GuideFocusRequestLoop
@@ -87,9 +92,29 @@ private val FocusMemoSaver = Saver<FocusMemo, String>(
 )
 
 private sealed interface Entry {
-    data class Header(val section: RecordingSection, val count: Int) : Entry
-    data class Item(val row: RecordingRow) : Entry
+    /** The id the cursor and focus memory use; null for a header (it never takes the cursor). */
+    val focusId: String?
+    val key: String
+
+    data class Header(val section: RecordingSection, val count: Int) : Entry {
+        override val focusId: String? get() = null
+        override val key: String get() = "h:$section"
+    }
+    data class Item(val row: RecordingRow) : Entry {
+        override val focusId: String get() = row.id
+        override val key: String get() = row.id
+    }
+    data class RulesHeader(val count: Int) : Entry {
+        override val focusId: String? get() = null
+        override val key: String get() = "h:rules"
+    }
+    data class Rule(val rule: RuleRow) : Entry {
+        override val focusId: String get() = RULE_PREFIX + rule.id
+        override val key: String get() = RULE_PREFIX + rule.id
+    }
 }
+
+private const val RULE_PREFIX = "rule:"
 
 private const val REMOVAL_WAIT_MS = 3_000L
 
@@ -120,7 +145,7 @@ fun RecordingsScreen(
         }
     }
 
-    val entries = remember(ui.page) {
+    val entries = remember(ui.page, ui.rules) {
         buildList {
             for (section in RecordingsPagePolicy.ORDER) {
                 val rows = ui.page.rows(section)
@@ -128,9 +153,16 @@ fun RecordingsScreen(
                 add(Entry.Header(section, rows.size))
                 rows.forEach { add(Entry.Item(it)) }
             }
+            // R2: the rules that make recordings, after them; each opens a sheet with Remove rule.
+            if (ui.rules.isNotEmpty()) {
+                add(Entry.RulesHeader(ui.rules.size))
+                ui.rules.forEach { add(Entry.Rule(it)) }
+            }
         }
     }
-    val ids = remember(entries) { entries.filterIsInstance<Entry.Item>().map { it.row.id } }
+    val ids = remember(entries) { entries.mapNotNull { it.focusId } }
+    val rulesById = remember(entries) { entries.filterIsInstance<Entry.Rule>().associate { it.focusId to it.rule } }
+    var openRuleFocusId by remember { mutableStateOf<String?>(null) }
     val rowsById = remember(entries) { entries.filterIsInstance<Entry.Item>().associate { it.row.id to it.row } }
 
     val listState = rememberLazyListState()
@@ -144,7 +176,7 @@ fun RecordingsScreen(
     var screenHasFocus by remember { mutableStateOf(false) }
 
     suspend fun focusRow(id: String): Boolean {
-        val index = entries.indexOfFirst { it is Entry.Item && it.row.id == id }
+        val index = entries.indexOfFirst { it.focusId == id }
         if (index < 0) return false
         listState.scrollToItem(index)
         return GuideFocusRequestLoop.requestUntilLanded { requesterFor(id).requestFocusOrFalse() }
@@ -165,7 +197,7 @@ fun RecordingsScreen(
         delay(250)
         val target = RecordingsFocusPolicy.lostFocusTarget(
             listHasFocus = screenHasFocus,
-            overlayOpen = openRowIdState.value != null || actionFailedState.value,
+            overlayOpen = openRowIdState.value != null || openRuleFocusId != null || actionFailedState.value,
             lastId = memo.id,
             ids = ids,
         ) ?: return@LaunchedEffect
@@ -279,9 +311,23 @@ fun RecordingsScreen(
                         verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm),
                         contentPadding = PaddingValues(bottom = NuvioTheme.spacing.xxl),
                     ) {
-                        items(entries, key = { e -> when (e) { is Entry.Header -> "h:${e.section}"; is Entry.Item -> e.row.id } }) { entry ->
+                        items(entries, key = { e -> e.key }) { entry ->
                             when (entry) {
                                 is Entry.Header -> SectionHeader(entry)
+                                is Entry.RulesHeader -> RulesHeader(entry.count)
+                                is Entry.Rule -> RuleRowItem(
+                                    rule = entry.rule,
+                                    requester = requesterFor(entry.focusId),
+                                    onFocused = { memo.id = entry.focusId; entered = true },
+                                    onVertical = { down ->
+                                        when (RecordingsFocusPolicy.vertical(ids, entry.focusId, down, offerExact)) {
+                                            RecordingsFocusPolicy.Vertical.MOVE -> false
+                                            RecordingsFocusPolicy.Vertical.STAY -> true
+                                            RecordingsFocusPolicy.Vertical.TO_BANNER -> { bannerFocus.requestFocusOrFalse(); true }
+                                        }
+                                    },
+                                    onClick = { memo.id = entry.focusId; openRuleFocusId = entry.focusId },
+                                )
                                 is Entry.Item -> RecordingRowItem(
                                     row = entry.row,
                                     nowMs = nowMs,
@@ -318,6 +364,10 @@ fun RecordingsScreen(
                             removal = row.id to ids
                             row.scheduleId?.let(viewModel::cancel)
                         }
+                        RecordingAction.SKIP -> {
+                            removal = row.id to ids
+                            row.scheduleId?.let(viewModel::skip)
+                        }
                         RecordingAction.RETRY -> {
                             removal = row.id to ids
                             row.recordingId?.let(viewModel::retry)
@@ -335,6 +385,28 @@ fun RecordingsScreen(
                     entered = false
                 },
             )
+        }
+
+        openRuleFocusId?.let { focusId ->
+            val rule = rulesById[focusId]
+            if (rule == null) {
+                // Removed (here or by a sync): nothing to show.
+                LaunchedEffect(focusId) { openRuleFocusId = null }
+            } else {
+                RuleDetailsDialog(
+                    rule = rule,
+                    onRemove = {
+                        openRuleFocusId = null
+                        removal = focusId to ids
+                        viewModel.removeRule(rule.id)
+                    },
+                    onDismiss = {
+                        memo.id = focusId
+                        openRuleFocusId = null
+                        entered = false
+                    },
+                )
+            }
         }
 
         if (actionFailed) {
@@ -584,6 +656,13 @@ private fun RecordingDetailsDialog(
                 color = NuvioTheme.colors.TextSecondary,
             )
         }
+        if (row.ruleId != null && row.status == RecordingStatus.SCHEDULED) {
+            Text(
+                text = stringResource(R.string.rec_rule_from),
+                style = MaterialTheme.typography.bodySmall,
+                color = NuvioTheme.colors.TextSecondary,
+            )
+        }
         row.description?.takeIf { it.isNotBlank() }?.let {
             Text(
                 text = it,
@@ -621,6 +700,7 @@ private fun RecordingDetailsDialog(
                                     if (row.status == RecordingStatus.RECORDING) R.string.rec_sheet_stop else R.string.rec_sheet_cancel
                                 RecordingAction.RETRY -> R.string.rec_action_retry
                                 RecordingAction.DELETE -> R.string.rec_action_delete
+                                RecordingAction.SKIP -> R.string.rec_action_skip
                             },
                         ),
                     )
@@ -679,6 +759,138 @@ private fun ActionFailedDialog(onDismiss: () -> Unit) {
         Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth().focusRequester(ok)) { Text(stringResource(R.string.rec_ok)) }
     }
 }
+
+@Composable
+private fun RulesHeader(count: Int) {
+    Text(
+        text = stringResource(R.string.rec_rules_title) + "  ·  $count",
+        style = MaterialTheme.typography.titleSmall,
+        color = NuvioTheme.colors.TextSecondary,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(top = NuvioTheme.spacing.md),
+    )
+}
+
+/** One rule: what it records, where, and how its last look at the guide went (never "nothing" for a failed read). */
+@Composable
+private fun RuleRowItem(
+    rule: RuleRow,
+    requester: FocusRequester,
+    onFocused: () -> Unit,
+    onVertical: (down: Boolean) -> Boolean,
+    onClick: () -> Unit,
+) {
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(NuvioTheme.radii.md)
+    val primary = if (focused) NuvioTheme.colors.FocusContent else NuvioTheme.colors.TextPrimary
+    val secondary = if (focused) NuvioTheme.colors.FocusContent else NuvioTheme.colors.TextSecondary
+    val unreadable = rule.evaluation == RuleEvaluation.GuideUnreadable
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(if (focused) NuvioTheme.colors.FocusBackground else NuvioTheme.colors.BackgroundElevated)
+            .border(if (focused) 2.dp else 0.dp, if (focused) NuvioTheme.colors.BorderFocused else Color.Transparent, shape)
+            .focusRequester(requester)
+            .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocused() }
+            .onPreviewKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when (event.key) {
+                    Key.DirectionDown -> onVertical(true)
+                    Key.DirectionUp -> onVertical(false)
+                    else -> false
+                }
+            }
+            .clickable(onClick = onClick)
+            .padding(horizontal = NuvioTheme.spacing.lg, vertical = NuvioTheme.spacing.md),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.lg),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = ruleTitle(rule),
+                style = MaterialTheme.typography.titleMedium,
+                color = primary,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = listOf(ruleWhat(rule), ruleWhere(rule)).filter { it.isNotBlank() }.joinToString("  ·  "),
+                style = MaterialTheme.typography.bodySmall,
+                color = secondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Text(
+            text = ruleStatus(rule),
+            style = MaterialTheme.typography.labelLarge,
+            color = if (unreadable && !focused) NuvioTheme.colors.Error else secondary,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.width(280.dp),
+            textAlign = TextAlign.End,
+        )
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun RuleDetailsDialog(rule: RuleRow, onRemove: () -> Unit, onDismiss: () -> Unit) {
+    val close = remember { FocusRequester() }
+    // Close takes the first OK: removing a rule cancels its waiting airings.
+    LaunchedEffect(Unit) { GuideFocusRequestLoop.requestUntilLanded(minimumAsks = 2) { close.requestFocusOrFalse() } }
+    NuvioDialog(
+        onDismiss = onDismiss,
+        title = ruleTitle(rule),
+        subtitle = listOf(ruleWhat(rule), ruleWhere(rule)).filter { it.isNotBlank() }.joinToString("  ·  "),
+        width = 560.dp,
+    ) {
+        Text(text = ruleStatus(rule), style = MaterialTheme.typography.bodyMedium, color = NuvioTheme.colors.TextPrimary)
+        Button(onClick = onRemove, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.rec_rule_remove)) }
+        Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth().focusRequester(close)) {
+            Text(stringResource(R.string.rec_sheet_close))
+        }
+    }
+}
+
+@Composable
+private fun ruleTitle(rule: RuleRow): String =
+    if (rule.kind == RuleKind.KEYWORD) stringResource(R.string.rec_rule_keyword, rule.title) else rule.title
+
+@Composable
+private fun ruleWhat(rule: RuleRow): String = when (rule.kind) {
+    RuleKind.SERIES -> stringResource(if (rule.onlyNew) R.string.rec_rule_new_only else R.string.rec_rule_series)
+    RuleKind.KEYWORD -> if (rule.onlyNew) stringResource(R.string.rec_rule_new_only) else ""
+    RuleKind.REPEATING -> {
+        val time = rule.slotAtMs?.let { guideHhMm(it) }.orEmpty()
+        when (rule.cadence) {
+            RepeatCadence.WEEKDAYS -> stringResource(R.string.rec_rule_weekdays, time)
+            RepeatCadence.WEEKLY -> stringResource(R.string.rec_rule_weekly, stringResource(RULE_WEEKDAY_LABELS[rule.weekday.coerceIn(0, 6)]), time)
+            RepeatCadence.DAILY, null -> stringResource(R.string.rec_rule_daily, time)
+        }
+    }
+}
+
+@Composable
+private fun ruleWhere(rule: RuleRow): String = when {
+    rule.channelName == null -> stringResource(R.string.rec_rule_any_channel)
+    rule.channelCount > 1 -> stringResource(R.string.rec_rule_channels_more, rule.channelName, rule.channelCount - 1)
+    else -> rule.channelName
+}
+
+@Composable
+private fun ruleStatus(rule: RuleRow): String = when {
+    rule.evaluation == RuleEvaluation.GuideUnreadable -> stringResource(R.string.rec_rule_guide_unreadable)
+    rule.upcoming > 0 -> pluralStringResource(R.plurals.rec_rule_upcoming, rule.upcoming, rule.upcoming)
+    else -> stringResource(R.string.rec_rule_nothing_yet)
+}
+
+private val RULE_WEEKDAY_LABELS = listOf(
+    R.string.rec_weekday_0, R.string.rec_weekday_1, R.string.rec_weekday_2, R.string.rec_weekday_3,
+    R.string.rec_weekday_4, R.string.rec_weekday_5, R.string.rec_weekday_6,
+)
 
 /** Android 12+ gates exact alarms behind a user setting; earlier versions always allow them. */
 private fun canScheduleExactNow(context: android.content.Context): Boolean =
