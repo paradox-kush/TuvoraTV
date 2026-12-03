@@ -129,6 +129,8 @@ internal class CleanLiveGuidePlaybackViewModel private constructor(
     picturePort: LivePicturePort,
     private val livePauseFactory: LivePauseControlFactory,
     private val clock: () -> Long,
+    /** F61: the channel quality badge learns from what this preview shows; a no-op in tests that do not care. */
+    qualityPort: com.nuvio.tv.playback.live.LiveStreamQualityPort = com.nuvio.tv.playback.live.LiveStreamQualityPort.None,
 ) : ViewModel() {
     @Inject
     internal constructor(
@@ -140,6 +142,7 @@ internal class CleanLiveGuidePlaybackViewModel private constructor(
         playedHistory: LivePlayedHistoryPort,
         livePicture: LivePicturePreferences,
         livePauseFactory: LivePauseControlFactory,
+        qualityPort: com.nuvio.tv.playback.live.LiveStreamQualityPort,
     ) : this(
         appContext = context.applicationContext,
         profileSource = CleanLiveGuideProfileSource { profileManager.activeProfileId.value },
@@ -152,6 +155,7 @@ internal class CleanLiveGuidePlaybackViewModel private constructor(
         picturePort = livePicture,
         livePauseFactory = livePauseFactory,
         clock = { System.currentTimeMillis() },
+        qualityPort = qualityPort,
     )
 
     internal constructor(
@@ -181,6 +185,8 @@ internal class CleanLiveGuidePlaybackViewModel private constructor(
         clock = clock,
     )
 
+    /** F61: one quality session for the guide; it resets itself whenever the tuned channel changes. */
+    private val qualitySession = qualityPort.session()
     private val ownerJob = SupervisorJob()
     private val ownerScope = CoroutineScope(ownerJob + ownerDispatcher)
     private val ownershipMutex = Mutex()
@@ -880,6 +886,7 @@ internal class CleanLiveGuidePlaybackViewModel private constructor(
                 ?.let { LivePlaybackBreadcrumbs.identityOf(snapshot, it.selection, sessionProfile) },
         )
         val target = activeTarget ?: return
+        learnQuality(snapshot, target)
         // The guide renders presentation/target only; live position ticks (500ms) embedded in
         // Ready defeated StateFlow equality and recomposed the whole (already main-thread-bound)
         // guide at 2Hz for zero visual change. The published snapshot is tick-stable; rendered-
@@ -904,6 +911,19 @@ internal class CleanLiveGuidePlaybackViewModel private constructor(
     }
 
     /** B256: one report per failed or timed-out incident; the backstop ends a wait the session never ends. */
+    /** F61: report what is showing so the channel's quality badge is learned for free (LiveStreamQualityPort). */
+    private fun learnQuality(snapshot: PlaybackSnapshot, target: LiveChannelTarget) {
+        val dims = snapshot.videoOutputFacts.dimensions ?: snapshot.tracks.videoDimensions
+        qualitySession.onSnapshot(
+            contentId = target.contentId.value,
+            started = snapshot.progress.renderedVideoFrame && !snapshot.isBuffering && !snapshot.isReconnecting,
+            width = dims?.width,
+            height = dims?.height,
+            fps = snapshot.videoOutputFacts.frameRate,
+            nowMs = clock(),
+        )
+    }
+
     private fun trackOutcome(snapshot: PlaybackSnapshot, target: LiveChannelTarget) {
         if (clearedReleaseLoopStarted) return
         outcomeTracker.observe(

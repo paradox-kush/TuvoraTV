@@ -202,6 +202,8 @@ data class LiveGuideUiState(
     val pendingTune: String? = null,
     /** The answer to "Add to Multiview" for the screen to say aloud; null when none is showing. */
     val multiviewNotice: com.nuvio.tv.core.multiview.QueueResult? = null,
+    /** F61: the last "Recheck quality" outcome, shown as a passive notice. */
+    val qualityNotice: String? = null,
 ) {
     val focusedChannel: GuideChannel? get() = channels.firstOrNull { it.contentId == focusedChannelId }
     val loadingChannels: Boolean get() = channelsLoad is LoadStatus.Loading
@@ -274,6 +276,8 @@ class XtreamLiveGuideViewModel @Inject constructor(
     private val pinSuggestions: com.nuvio.tv.core.iptv.PinSuggestionStore,
     /** "Add to Multiview" fills this; the Multiview screen takes it. One instance app-wide (Hilt singleton). */
     private val multiviewQueue: com.nuvio.tv.core.multiview.MultiviewQueue = com.nuvio.tv.core.multiview.MultiviewQueue(),
+    /** F61: learned channel quality badges; null in tests that do not care. */
+    private val qualityStore: com.nuvio.tv.core.iptv.quality.StreamQualityBadgeStore? = null,
 ) : ViewModel() {
 
     /**
@@ -1505,6 +1509,27 @@ class XtreamLiveGuideViewModel @Inject constructor(
     }
 
     fun dismissMultiviewNotice() = _uiState.update { it.copy(multiviewNotice = null) }
+
+    /** F61: contentId -> learned quality badge (fresh entries only). */
+    val qualityBadges: kotlinx.coroutines.flow.StateFlow<Map<String, com.nuvio.tv.core.iptv.quality.StreamQuality>> =
+        qualityStore?.badges ?: MutableStateFlow(emptyMap())
+
+    /**
+     * F61 / S3a: the user's "Recheck quality" for one channel. One request at most, and only for an M3U's own .m3u8
+     * master playlist (StreamQualityProbePolicy: never Stalker, Xtream, a panel-shaped URL or the channel playing);
+     * the outcome is a passive notice. Runs in the view model's scope, so closing the panel does not cancel it.
+     */
+    fun recheckQuality(channel: GuideChannel, playingContentId: String?) {
+        val store = qualityStore ?: return
+        viewModelScope.launch {
+            val outcome = store.recheck(channel.contentId, playingContentId)
+            _uiState.update {
+                it.copy(qualityNotice = com.nuvio.tv.core.iptv.quality.StreamQualityBadgeStore.recheckMessage(outcome, channel.name))
+            }
+        }
+    }
+
+    fun dismissQualityNotice() = _uiState.update { it.copy(qualityNotice = null) }
 
     fun toggleFavorite(channel: GuideChannel) {
         viewModelScope.launch {
