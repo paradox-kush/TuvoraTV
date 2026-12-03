@@ -66,6 +66,11 @@ class IptvRecentlyAddedPolicyTest {
         val out = IptvRecentlyAddedPolicy.select((1..100).map { c(it, (it % 20).toLong()) } + c(1, 0), now, emptySet(), all)
         assertEquals(IptvRecentlyAddedPolicy.CAP, out.size)
         assertEquals(out.size, out.map { it.sid }.toSet().size)
+        // Ties on the newest stamp (sids 20/40/60/80/100 and the duplicate sid 1) go to the higher sid first.
+        assertEquals("tie-break", 100, out.first().sid)
+        // The duplicate sid is kept once, as its newest copy.
+        assertEquals("sid 1 once", 1, out.count { it.sid == 1 })
+        assertEquals("newest copy kept", now, out.single { it.sid == 1 }.addedAtMs)
     }
 
     @Test
