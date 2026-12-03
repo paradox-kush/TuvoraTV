@@ -57,6 +57,8 @@ import coil3.compose.AsyncImage
 import com.nuvio.tv.core.radar.RadarTime
 import com.nuvio.tv.core.sports.detail.Side
 import com.nuvio.tv.core.sports.detail.screen.GameRevealChip
+import com.nuvio.tv.core.sports.detail.screen.HighlightsLinkPolicy
+import com.nuvio.tv.core.sports.detail.screen.TvHighlights
 import com.nuvio.tv.core.sports.detail.screen.hiddenOverviewEmpty
 import com.nuvio.tv.core.sports.detail.screen.ByPeriodFit
 import com.nuvio.tv.core.sports.detail.screen.FocusKey
@@ -110,6 +112,8 @@ fun GameDetailScreen(
     onAddProvider: () -> Unit,
     onOpenMatchSheet: () -> Unit,
     onPlayCatchUp: (url: String, title: String, contentId: String, startMs: Long, endMs: Long) -> Unit = { _, _, _, _, _ -> },
+    /** S4: plays a highlights media file in the app's player (VOD, no channel identity). */
+    onPlayHighlights: (url: String, title: String) -> Unit = { _, _ -> },
     viewModel: GameDetailViewModel = hiltViewModel(),
 ) {
     val ui by viewModel.ui.collectAsStateWithLifecycle()
@@ -132,6 +136,24 @@ fun GameDetailScreen(
     val playbackState by playback.state.collectAsStateWithLifecycle()
     val context = androidx.compose.ui.platform.LocalContext.current
     val surfaceOwner = remember(context) { android.widget.FrameLayout(context) }
+    // S4: "Watch highlights". A media file plays in the app's player (the preview decoder released first: never two at
+    // once); a YouTube link goes to the YouTube app when the TV has one; anything else says plainly why it can't play.
+    val openHighlights: (TvHighlights, String) -> Unit = { h, gameTitle ->
+        when (h.kind) {
+            HighlightsLinkPolicy.Kind.PLAYABLE -> scope.launch {
+                playback.detach()
+                onPlayHighlights(h.url, listOf(gameTitle, "Highlights").filter { it.isNotBlank() }.joinToString(" · "))
+            }
+            HighlightsLinkPolicy.Kind.YOUTUBE -> {
+                val opened = runCatching {
+                    context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(h.url))
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                }.isSuccess
+                if (!opened) android.widget.Toast.makeText(context, h.notice, android.widget.Toast.LENGTH_LONG).show()
+            }
+            else -> android.widget.Toast.makeText(context, h.notice, android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
     val density = androidx.compose.ui.platform.LocalDensity.current
     val previewViewport = remember(density) {
         // The box is ~16:9 and ~160 dp tall: ask for no more than that, so the engine picks a low variant.
@@ -222,7 +244,7 @@ fun GameDetailScreen(
     val loadedModel = (ui as? GameDetailUiState.Loaded)?.let { GameDetailTvModel.from(it.detail, RadarTime.nowMs()) }
     val chipSections = loadedModel?.takeIf { it.state != com.nuvio.tv.core.sports.detail.GameState.UPCOMING }?.sections.orEmpty()
     val shownSection = selectedSection?.takeIf { it in chipSections } ?: chipSections.firstOrNull()
-    val controls = GameDetailFocus.controls(ui, watch, preview, chipSections)
+    val controls = GameDetailFocus.controls(ui, watch, preview, chipSections, highlights = loadedModel?.highlights != null)
     // The primary action usually appears after the channel match finished, when Channels already holds focus:
     // until the viewer moves focus themselves, Play/Switch takes it the moment it exists.
     // A hidden LIVE/FINAL game opens on its reveal control (the scoreboard chip), not on a section or Play.
@@ -336,8 +358,10 @@ fun GameDetailScreen(
                             if (sectioned) Spacer(Modifier.weight(1f))
                             else model.linescore?.let { ByPeriodCard(it, Modifier.weight(1f)) } ?: Spacer(Modifier.weight(1f))
                         }
-                        if (watch.visible) SourceRow(
-                            watch = watch, requesters = requesters, onFocused = onFocused,
+                        if (watch.visible || model.highlights != null) SourceRow(
+                            watch = watch, showWatch = watch.visible, highlights = model.highlights,
+                            onHighlights = { h -> openHighlights(h, model.title) },
+                            requesters = requesters, onFocused = onFocused,
                             onPrimary = {
                                 when (watch.primary) {
                                     PrimaryAction.AddProvider -> onAddProvider()
@@ -926,19 +950,26 @@ private fun SourceRow(
     onFocused: (FocusKey) -> Unit,
     onPrimary: () -> Unit,
     onChannels: () -> Unit,
+    /** False when only the highlights button has something to say (no Watch block for this game). */
+    showWatch: Boolean = true,
+    highlights: TvHighlights? = null,
+    onHighlights: (TvHighlights) -> Unit = {},
 ) {
-    val status = watchStatusLine(watch)
-    val longStatus = status.length > 38
+    val status = if (showWatch) watchStatusLine(watch) else highlights?.notice.orEmpty()
     Card {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            WatchCopy.primaryLabel(watch.primary)?.let { label ->
+            if (showWatch) WatchCopy.primaryLabel(watch.primary)?.let { label ->
                 TvButton(label, true, requesters.getValue(FocusKey.PRIMARY), { onFocused(FocusKey.PRIMARY) }, onPrimary, Modifier.weight(1f, fill = false))
             }
-            if (watch.showChannels) {
+            if (showWatch && watch.showChannels) {
                 TvButton(
                     if (watch.alternatives > 0) "Channels (${watch.alternatives + 1})" else "Channels",
                     false, requesters.getValue(FocusKey.CHANNELS), { onFocused(FocusKey.CHANNELS) }, onChannels,
                 )
+            }
+            // S4: Mobile's wording. Plays in the app when the link is a media file; otherwise says why it can't (see openHighlights).
+            highlights?.let { h ->
+                TvButton("Watch highlights", !showWatch, requesters.getValue(FocusKey.HIGHLIGHTS), { onFocused(FocusKey.HIGHLIGHTS) }, { onHighlights(h) })
             }
         }
         // The status line always gets the card's full width under the buttons, so it never squeezes them.

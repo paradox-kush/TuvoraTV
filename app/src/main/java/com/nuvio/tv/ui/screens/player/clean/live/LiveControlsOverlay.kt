@@ -136,6 +136,8 @@ internal class LiveOverlayActions(
     val onSendReport: (() -> Unit)? = null,
     /** Opens Multiview with the channel on screen as its first tile. Null = not offered here (no channel id, or a replay). */
     val onMultiview: (() -> Unit)? = null,
+    /** S1b: opens the game page for the Sports game this channel is confidently showing. Null = no such game, no button. */
+    val onOpenGame: (() -> Unit)? = null,
 )
 
 /**
@@ -353,6 +355,17 @@ internal fun BoxScope.LiveControlsOverlay(
                                 onClick = it, onDownKey = actions.onHide, onFocused = actions.onKeepAlive,
                             )
                         }
+                    }
+                    // S1b: labelled ("Game"), like Retry: an icon would not say which page it opens.
+                    actions.onOpenGame?.let { open ->
+                        RetryButton(
+                            label = stringResource(R.string.clean_live_action_game_label),
+                            description = stringResource(R.string.clean_live_action_game),
+                            onClick = open,
+                            focusRequester = null,
+                            onDownKey = actions.onHide,
+                            onFocused = actions.onKeepAlive,
+                        )
                     }
                     actions.onMultiview?.let {
                         ControlButton(
