@@ -73,6 +73,14 @@ data class GuideChannel(
     val pinned: Boolean = false,
     /** True on the (up to 4) channels "Pin all N" offers; they are listed first. Stamped by [displayChannels]. */
     val suggested: Boolean = false,
+    /** The channel's guide id (tvg-id / epg_channel_id); F1 matches copies of one channel on it. */
+    val guideId: String? = null,
+    /**
+     * F1: the other copies of this channel in this list ("BBC One FHD" beside "BBC One HD"), folded into this row by
+     * [com.nuvio.tv.core.iptv.DuplicateChannelGrouping]. Still pickable from the channel panel's "Sources"; F2 fails
+     * over to them.
+     */
+    val alternates: List<GuideChannel> = emptyList(),
 )
 
 internal object GuideRapidZapPolicy {
@@ -198,6 +206,8 @@ data class LiveGuideUiState(
     val favoriteNotice: FavoriteNotice? = null,
     /** F03: an All-favorites channel of ANOTHER playlist was chosen — the host switches the guide to it. */
     val switchAccountRequest: String? = null,
+    /** F2: the backup copy now playing after an automatic failover (its playlist is named on screen); null otherwise. */
+    val playingBackup: com.nuvio.tv.core.iptv.SourceFailoverPolicy.Source? = null,
     /** F03: tune this channel once it is in the list (after such a switch). */
     val pendingTune: String? = null,
     /** The answer to "Add to Multiview" for the screen to say aloud; null when none is showing. */
@@ -494,7 +504,18 @@ class XtreamLiveGuideViewModel @Inject constructor(
      * edit arriving via sync while the guide is open) re-applies through here without a re-fetch —
      * including re-floating a beyond-cap pin, because the FULL pre-cap list is what is kept here.
      */
+    /**
+     * F1: [displayChannelsUngrouped], then copies of one channel collapse into the first copy's row (the focused channel
+     * leads its group). After the overlay and the cap, so hidden copies stay hidden and the viewer's order decides
+     * where the entry sits.
+     */
     private suspend fun displayChannels(accountId: String?, channels: List<GuideChannel>, isAllView: Boolean): List<GuideChannel> {
+        val shown = displayChannelsUngrouped(accountId, channels, isAllView)
+        val preferred = _uiState.value.focusedChannelId
+        return withContext(Dispatchers.Default) { groupDuplicateRows(shown, preferred) }
+    }
+
+    private suspend fun displayChannelsUngrouped(accountId: String?, channels: List<GuideChannel>, isAllView: Boolean): List<GuideChannel> {
         lastRawChannels = channels; lastOverlayAccountId = accountId; lastAllChannelsView = isAllView
         // F10: cleaned names when the user opted in for this playlist — before the overlay, so an
         // explicit rename still wins. The raw list above stays raw (identity is computed from it).
@@ -1415,10 +1436,64 @@ class XtreamLiveGuideViewModel @Inject constructor(
      */
     fun focusChannel(contentId: String): ProviderSelectionId? {
         val channels = _uiState.value.channels
-        val index = channels.indexOfFirst { it.contentId == contentId }
+        // F1: a copy folded into another row (the sources panel's pick) aims that row and tunes the copy itself.
+        val index = channels.indexOfFirst { row -> row.contentId == contentId || row.alternates.any { it.contentId == contentId } }
         if (index < 0) return null
         onChannelFocused(channels[index], index)
         return ProviderSelectionId(contentId)
+    }
+
+    // ---- F1/F2: copies of a channel and the automatic backup failover ----------------------------------------------
+
+    private val channelCopies = com.nuvio.tv.core.iptv.ChannelCopies { acc ->
+        if (acc.sourceType == XtreamAccount.SOURCE_XTREAM) {
+            matchIndex.liveLineup(acc.id).map { com.nuvio.tv.core.iptv.ChannelCopies.LineupEntry(it.sid, it.name, it.epgId) }
+        } else {
+            contentDb.liveLineup(acc.id).map { (sid, name, tvg) -> com.nuvio.tv.core.iptv.ChannelCopies.LineupEntry(sid, name, tvg) }
+        }
+    }
+    private val failover = com.nuvio.tv.core.iptv.SourceFailoverSession()
+    /** The copy the last automatic switch tuned; its arrival is not a viewer tune. */
+    private var failoverTarget: String? = null
+    private var copiesJob: Job? = null
+
+    /** Every copy of [channel] across enabled playlists (the sources panel); the channel itself first. */
+    suspend fun copiesOf(channel: GuideChannel): List<com.nuvio.tv.core.iptv.ChannelCopies.Copy> =
+        channelCopies.copiesOf(channel.contentId, channel.name, channel.guideId, accountStore.accounts.first())
+
+    /**
+     * F2: the playback owner's target changed to [contentId]. A change the viewer made (a tune, a zap, a sources pick)
+     * starts a new backup walk for that channel; the copy an automatic switch asked for continues the current one.
+     */
+    fun onPlaybackTarget(contentId: String?) {
+        if (contentId == null) return
+        if (contentId == failoverTarget) { failoverTarget = null; return }
+        failoverTarget = null
+        failover.start(contentId, emptyList())
+        _uiState.update { if (it.playingBackup == null) it else it.copy(playingBackup = null) }
+        val row = _uiState.value.channels.firstOrNull { r -> r.contentId == contentId || r.alternates.any { it.contentId == contentId } }
+            ?.let { r -> if (r.contentId == contentId) r else r.alternates.first { it.contentId == contentId } }
+        copiesJob?.cancel()
+        copiesJob = viewModelScope.launch {
+            val copies = if (row != null) copiesOf(row) else emptyList()
+            if (failover.pickedContentId == contentId) failover.addSources(copies.map { it.asFailoverSource() })
+        }
+    }
+
+    /**
+     * F2: the playback owner reported a TERMINAL failure of [contentId] (its own recovery is spent). Returns the backup
+     * copy to tune, or null to leave the error and Retry up (nothing left, or the failure is not one a copy can fix).
+     */
+    fun onTerminalFailure(contentId: String, code: com.nuvio.tv.playback.core.FailureCode?): ProviderSelectionId? {
+        val backup = failover.onTerminalFailure(
+            failedContentId = contentId,
+            offline = false,
+            replay = false,
+            playlistWide = com.nuvio.tv.core.iptv.SourceFailoverPolicy.isPlaylistWide(code),
+        ) ?: return null
+        failoverTarget = backup.contentId
+        _uiState.update { it.copy(playingBackup = backup) }
+        return ProviderSelectionId(backup.contentId)
     }
 
     /**
@@ -1650,7 +1725,8 @@ class XtreamLiveGuideViewModel @Inject constructor(
                     streamId = ch.streamId, categoryId = ch.categoryId,
                     hasArchive = ch.hasArchive, catchUpDays = ch.catchUpDays, m3uCatchUp = ch.m3uCatchUp,
                     replayNeedsProgrammeId = acc.sourceType == XtreamAccount.SOURCE_STALKER,
-                    entityId = com.nuvio.tv.core.iptv.identity.IptvIdentity.entityId(acc.id, ch.name, ch.epgChannelId)
+                    entityId = com.nuvio.tv.core.iptv.identity.IptvIdentity.entityId(acc.id, ch.name, ch.epgChannelId),
+                    guideId = ch.epgChannelId,
                 )
             }
         }
@@ -2087,3 +2163,9 @@ class XtreamLiveGuideViewModel @Inject constructor(
         private const val PROGRAMME_CAP = 2_000          // a corrupt feed must not materialize a catalog
     }
 }
+
+/** F1: copies of one channel in [rows] collapse into the first copy's row ([preferredContentId] leads its group). */
+internal fun groupDuplicateRows(rows: List<GuideChannel>, preferredContentId: String?): List<GuideChannel> =
+    com.nuvio.tv.core.iptv.DuplicateChannelGrouping.group(rows, preferredContentId) {
+        com.nuvio.tv.core.iptv.DuplicateChannelGrouping.Candidate(it.contentId, it.name, it.guideId)
+    }.map { g -> if (g.alternates.isEmpty()) g.primary else g.primary.copy(alternates = g.alternates) }

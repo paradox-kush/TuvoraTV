@@ -276,6 +276,13 @@ internal class CleanLiveGuidePlaybackViewModel private constructor(
      */
     val stalled: StateFlow<Boolean> = mutableStalled.asStateFlow()
 
+    /** F2: one event per terminal live failure (the session's own recovery spent); the guide may fail over on it. */
+    class TerminalFailure(val contentId: ProviderSelectionId, val code: com.nuvio.tv.playback.core.FailureCode?) {
+        override fun toString(): String = "TerminalFailure(code=$code)"
+    }
+    private val mutableTerminalFailures = kotlinx.coroutines.flow.MutableSharedFlow<TerminalFailure>(extraBufferCapacity = 4)
+    val terminalFailures: kotlinx.coroutines.flow.SharedFlow<TerminalFailure> = mutableTerminalFailures
+
     private val tuneWorker = ownerScope.launch {
         for (contentId in tuneRequests) {
             try {
@@ -938,6 +945,8 @@ internal class CleanLiveGuidePlaybackViewModel private constructor(
 
     /** Closed vocabulary only (bounded-load rule 5): never a host, URL, account or channel name. */
     private fun reportOutcome(report: LivePlaybackOutcomePolicy.Report, target: LiveChannelTarget) {
+        // F2: the same once-per-incident point is the terminal failure the guide's backup failover listens for.
+        mutableTerminalFailures.tryEmit(TerminalFailure(target.contentId, report.failureCode))
         BoundedLoad.report(
             surface = LoadSurface.LIVE_PLAYBACK,
             timedOut = report.outcome == LivePlaybackOutcomePolicy.Outcome.TIMED_OUT,

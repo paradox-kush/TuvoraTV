@@ -416,6 +416,9 @@ fun LiveGuide(
     var sheetProgramme by remember { mutableStateOf<XtreamProgram?>(null) }
     // F03: MENU on a favourite or a pinned channel: Move up / Move down / Remove or Hide.
     var channelMenuAsk by remember { mutableStateOf<Pair<GuideChannel, List<GuideChannelMenuPolicy.Action>>?>(null) }
+    // F1: the copies read for the channel whose panel is open, and whether its "Sources" panel is up.
+    var sourcesOf by remember { mutableStateOf<Pair<GuideChannel, List<com.nuvio.tv.core.iptv.ChannelCopies.Copy>>?>(null) }
+    var sourcesOpen by remember { mutableStateOf(false) }
     // Redesign change 3: the panel row the cursor returns to after a row that keeps the panel open (Move up / down).
     var panelFocusRow by remember { mutableStateOf<GuideChannelPanelPolicy.Row?>(null) }
     // "Watch full screen" on a channel not yet playing: full screen once that channel is the one playing.
@@ -563,6 +566,17 @@ fun LiveGuide(
     DisposableEffect(playbackViewModel) {
         onDispose { playbackViewModel.detachGuide() }
     }
+    // F2: every change of the playing copy tells the guide (a viewer tune starts a new backup walk), and a terminal
+    // failure (the session's own recovery spent) tunes the next copy of the channel instead of leaving the error up.
+    LaunchedEffect(playingContentId) { viewModel.onPlaybackTarget(playingContentId) }
+    LaunchedEffect(playbackViewModel, viewModel) {
+        playbackViewModel.terminalFailures.collect { failure ->
+            viewModel.onTerminalFailure(failure.contentId.value, failure.code)?.let { backup ->
+                requestedContentId = backup.value
+                playbackViewModel.requestTune(backup)
+            }
+        }
+    }
     LaunchedEffect(resumeEntryTarget) {
         val target = resumeEntryTarget ?: return@LaunchedEffect
         resumeEntryTarget = null
@@ -677,7 +691,7 @@ fun LiveGuide(
     val liveChrome = playbackUi?.let { CleanLivePlayerUiPolicy.present(it) }
     val liveFailed = playbackUi?.bottomErrorCode != null || playbackState is CleanLiveGuidePlaybackState.Rejected ||
         pauseFailed || playbackStalled
-    val livePanelOpen = channelListOpen || livePanel != null || channelMenuAsk != null || layoutPickerOpen || uiState.hideNotice != null || uiState.favoriteNotice != null || uiState.multiviewNotice?.offersOpenNow == true || uiState.replayRetry != null
+    val livePanelOpen = channelListOpen || livePanel != null || channelMenuAsk != null || sourcesOpen || layoutPickerOpen || uiState.hideNotice != null || uiState.favoriteNotice != null || uiState.multiviewNotice?.offersOpenNow == true || uiState.replayRetry != null
     // A zap retunes: the aimed channel isn't the playing one yet, or the spinner is up. Read at event time
     // (B180: the body's uiState has the aim cleared, so it must come from the view model, not composition).
     fun liveTuningNow(): Boolean = GuideZapTuningPolicy.tuning(
@@ -724,7 +738,7 @@ fun LiveGuide(
     }
     /** True when the key was one of the remote's shortcuts (and is consumed). */
     fun remoteShortcut(event: androidx.compose.ui.input.key.KeyEvent): Boolean {
-        val overlayUp = channelMenuAsk != null || pinMenuOpen || layoutPickerOpen || guideOptionsOpen || searchDialogOpen || sheetProgramme != null ||
+        val overlayUp = channelMenuAsk != null || sourcesOpen || pinMenuOpen || layoutPickerOpen || guideOptionsOpen || searchDialogOpen || sheetProgramme != null ||
             (fullscreen && livePanelOpen)
         if (overlayUp) return false
         val down = event.type == KeyEventType.KeyDown
@@ -1465,6 +1479,13 @@ fun LiveGuide(
                     modifier = Modifier.align(Alignment.TopStart).padding(NuvioTheme.spacing.sm),
                 )
             }
+            // F2: after an automatic switch, say which playlist's copy is on screen (preview and full screen alike).
+            uiState.playingBackup?.takeIf { it.contentId == playingContentId }?.let { backup ->
+                LiveRetryStatus(
+                    message = stringResource(R.string.iptv_backup_playing, backup.playlistName),
+                    modifier = Modifier.align(Alignment.TopEnd).padding(NuvioTheme.spacing.sm),
+                )
+            }
         }
 
         NumberEntryReadout(
@@ -1618,6 +1639,9 @@ fun LiveGuide(
         // "Watch full screen" (full screen: "Open the guide"). Start over left the channel's options (UX392): it is
         // RIGHT into the schedule, then OK. Back or MENU close; Move up / Move down keep the panel open.
         channelMenuAsk?.let { (channel, _) ->
+            // F1: the channel's copies across playlists, read from the on-device lineups when its panel opens.
+            LaunchedEffect(channel.contentId) { sourcesOf = channel to viewModel.copiesOf(channel) }
+            val sourceCount = sourcesOf?.takeIf { it.first.contentId == channel.contentId }?.second?.size ?: (1 + channel.alternates.size)
             // Live: a move changes the channel's index, so the rows follow the list rather than the opening snapshot.
             val actions = remember(uiState.channels, channel.contentId) { viewModel.channelMenu(channel) }
             val favorite = channel.contentId in favoriteIds
@@ -1628,6 +1652,7 @@ fun LiveGuide(
                 noGuide = noGuide,
                 // A9: the size lives in Guide options now.
                 guideSizeHere = false,
+                sourceCount = sourceCount,
             )
             val lastRows = remember(channel.contentId) { arrayOf(rows) }
             val focusRow = panelFocusRow?.let { GuideChannelPanelPolicy.focusAfter(it, lastRows[0], rows) }
@@ -1672,9 +1697,38 @@ fun LiveGuide(
                             panelFocusRow = null
                             livePanel = LivePanel.STREAM_INFO
                         }
+                        GuideChannelPanelPolicy.Row.SOURCES -> {
+                            channelMenuAsk = null
+                            panelFocusRow = null
+                            sourcesOpen = true
+                        }
                     }
                 },
                 onClose = ::returnFromMenu,
+                sourceCount = sourceCount,
+            )
+        }
+        // F1: every copy of the channel; OK tunes that copy (a viewer pick: the backup walk starts over from it).
+        sourcesOf?.takeIf { sourcesOpen }?.let { (channel, copies) ->
+            fun closeSources() { sourcesOpen = false; returnFromMenu() }
+            GuideSidePanel(
+                title = stringResource(R.string.iptv_sources_title, channel.name),
+                subtitle = stringResource(R.string.iptv_sources_hint),
+                items = copies.map { copy ->
+                    val playing = copy.contentId == playingContentId
+                    GuidePanelItem(
+                        key = copy.contentId,
+                        label = copy.channelName,
+                        sub = if (playing) stringResource(R.string.iptv_sources_playing, copy.playlistName) else copy.playlistName,
+                        selected = playing,
+                    )
+                },
+                focusKey = playingContentId?.takeIf { id -> copies.any { it.contentId == id } },
+                onItem = { id ->
+                    closeSources()
+                    if (id != playingContentId) commitPreview(id)
+                },
+                onClose = ::closeSources,
             )
         }
         if (guideOptionsOpen) {

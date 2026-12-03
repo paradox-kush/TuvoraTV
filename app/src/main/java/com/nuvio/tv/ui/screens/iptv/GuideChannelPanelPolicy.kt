@@ -21,6 +21,9 @@ internal object GuideChannelPanelPolicy {
     enum class Row(val section: Section, val keepsPanelOpen: Boolean = false) {
         WATCH_FULLSCREEN(Section.WATCH),
         OPEN_GUIDE(Section.WATCH),
+
+        /** F1: the channel's other copies (other qualities, other playlists); shown only when it has some. */
+        SOURCES(Section.WATCH),
         ADD_FAVORITE(Section.FAVORITES),
         REMOVE_FAVORITE(Section.FAVORITES),
 
@@ -46,10 +49,13 @@ internal object GuideChannelPanelPolicy {
         menuActions: List<GuideChannelMenuPolicy.Action>,
         noGuide: Boolean,
         guideSizeHere: Boolean,
+        /** F1: how many copies the channel has across playlists (itself included); "Sources" shows from 2. */
+        sourceCount: Int = 1,
     ): List<Row> = buildList {
         when (variant) {
             Variant.CHANNEL -> {
                 add(Row.WATCH_FULLSCREEN)
+                if (sourceCount > 1) add(Row.SOURCES)
                 add(if (favorite) Row.REMOVE_FAVORITE else Row.ADD_FAVORITE)
                 add(Row.ADD_TO_MULTIVIEW)
                 if (GuideChannelMenuPolicy.Action.MOVE_UP in menuActions) add(Row.MOVE_UP)
@@ -62,6 +68,7 @@ internal object GuideChannelPanelPolicy {
             }
             Variant.FULLSCREEN -> {
                 add(Row.OPEN_GUIDE)
+                if (sourceCount > 1) add(Row.SOURCES)
                 add(if (favorite) Row.REMOVE_FAVORITE else Row.ADD_FAVORITE)
                 add(Row.ADD_TO_MULTIVIEW)
                 add(Row.STREAM_INFO)

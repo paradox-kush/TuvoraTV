@@ -3828,6 +3828,13 @@
     <string name="iptv_zap_surf_switch_to">Switch to %1$s?</string>
     <string name="iptv_zap_surf_hint">OK tunes now · Back cancels</string>
     <string name="iptv_panel_watch_fullscreen">Watch full screen</string>
+    <!-- F1/F2: copies of one channel (other qualities, other playlists) and the automatic backup switch. -->
+    <string name="iptv_panel_sources">Sources · %1$d</string>
+    <string name="iptv_panel_sources_sub">Other copies of this channel</string>
+    <string name="iptv_sources_title">Sources for %1$s</string>
+    <string name="iptv_sources_hint">If a source stops working, Tuvora quietly switches to the next one.</string>
+    <string name="iptv_sources_playing">%1$s · Playing</string>
+    <string name="iptv_backup_playing">Backup · %1$s</string>
     <string name="iptv_panel_open_guide">Open the guide</string>
     <string name="iptv_panel_open_guide_sub">The picture keeps playing in the preview.</string>
     <string name="iptv_panel_hide_sub">Leaves the guide. You can undo it right after.</string>
