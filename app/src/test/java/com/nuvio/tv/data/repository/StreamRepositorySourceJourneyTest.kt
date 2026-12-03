@@ -120,7 +120,11 @@ class StreamRepositorySourceJourneyTest {
         val results = mutableListOf<NetworkResult<List<AddonStreams>>>()
         withTimeout(5_000) { repository().getStreamsFromAllAddons("movie", "tt1", null, null, false).collect { results += it } }
         assertTrue("Outcomes: $results", results.last() is NetworkResult.Success)
-        assertTrue((results.last() as NetworkResult.Success).data.isEmpty())
+        // F38: the add-on that answered empty is a lane with no streams (named on screen as "No links from: empty"),
+        // never a stream row and never a fetch failure.
+        val data = (results.last() as NetworkResult.Success).data
+        assertTrue("Outcomes: $results", com.nuvio.tv.core.player.NoLinkSourcePolicy.visibleGroups(data).isEmpty())
+        assertEquals("Outcomes: $results", listOf("empty"), com.nuvio.tv.core.player.NoLinkSourcePolicy.noLinkSources(data).map { it.name })
     }
 
     @Test fun aFailedProviderAlongsideAnEmptyProviderDoesNotClaimACompleteNoMatch() = runBlocking {

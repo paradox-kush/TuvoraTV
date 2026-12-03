@@ -148,7 +148,9 @@ internal class StreamSearchSessionCache(
         session.job = scope.launch(start = CoroutineStart.LAZY) {
             try {
                 producer().collect { result ->
-                    if (result is NetworkResult.Success && result.data.isNotEmpty()) {
+                    // Only a result with something to play is worth keeping: lanes that answered with no
+                    // links (F38) must never stand in for a later failure, which would show it as "no links".
+                    if (result is NetworkResult.Success && result.data.any { it.streams.isNotEmpty() }) {
                         session.lastSuccessfulResult = result
                     }
                     session.state.update { current ->
