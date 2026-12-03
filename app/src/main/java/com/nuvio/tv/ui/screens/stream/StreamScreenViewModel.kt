@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.stream
 
+import com.nuvio.tv.core.player.NoLinkSourcePolicy
 import com.nuvio.tv.core.diagnostics.LogRedaction
 import android.content.Context
 import android.util.Log
@@ -602,6 +603,7 @@ class StreamScreenViewModel @Inject constructor(
                 it.copy(
                     isLoading = forceRefresh || it.allStreams.isEmpty(),
                     error = null,
+                    noLinkSources = if (forceRefresh) emptyList() else it.noLinkSources,
                     showDirectAutoPlayOverlay = if (directFlowActive) true else it.showDirectAutoPlayOverlay
                 )
             }
@@ -875,7 +877,19 @@ class StreamScreenViewModel @Inject constructor(
                     forceRefresh = forceRefresh,
                     priorityBingeGroup = persistedBingeGroup,
                     contentId = contentId
-                ).collect { result ->
+                ).collect { rawResult ->
+                    // F38: add-ons that answered with no links are named, then kept out of the list, chips and auto-play.
+                    if (rawResult is NetworkResult.Success) {
+                        val noLinks = NoLinkSourcePolicy.noLinkSources(rawResult.data)
+                        val noLinkNames = noLinks.map { it.name }.toSet()
+                        publishSourceState { state ->
+                            state.copy(
+                                noLinkSources = noLinks,
+                                sourceChips = state.sourceChips.filterNot { it.name in noLinkNames }
+                            )
+                        }
+                    }
+                    val result = NoLinkSourcePolicy.visibleResult(rawResult)
                     when (result) {
                         is NetworkResult.Success -> {
                             lastSuccessData = result.data

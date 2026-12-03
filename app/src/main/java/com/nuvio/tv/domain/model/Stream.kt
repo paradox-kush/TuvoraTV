@@ -367,7 +367,9 @@ data class ProxyHeaders(
 data class AddonStreams(
     val addonName: String,
     val addonLogo: String?,
-    val streams: List<Stream>
+    val streams: List<Stream>,
+    /** F38: what the add-on said in a placeholder entry when it answered with no playable links. */
+    val noLinkNote: String? = null
 )
 
 private fun String?.isMagnetLink(): Boolean =

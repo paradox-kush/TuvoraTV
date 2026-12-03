@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.player
 
+import kotlinx.coroutines.flow.map
 import android.content.Intent
 import android.net.Uri
 import android.util.Log
@@ -245,7 +246,7 @@ internal fun PlayerRuntimeController.loadSourceStreams(forceRefresh: Boolean) {
             forceRefresh = forceRefresh,
             priorityBingeGroup = currentStreamBingeGroup,
             contentId = contentId
-        ).collect { result ->
+        ).map(com.nuvio.tv.core.player.NoLinkSourcePolicy::visibleResult).collect { result ->
             when (result) {
                 is NetworkResult.Success -> {
                     val addonStreams = StreamAutoPlaySelector.orderAddonStreams(result.data, sourceOrder, preferredServerNames)
@@ -1465,7 +1466,7 @@ internal fun PlayerRuntimeController.loadStreamsForEpisode(
             forceRefresh = forceRefresh,
             priorityBingeGroup = currentStreamBingeGroup,
             contentId = contentId
-        ).collect { result ->
+        ).map(com.nuvio.tv.core.player.NoLinkSourcePolicy::visibleResult).collect { result ->
             when (result) {
                 is NetworkResult.Success -> {
                     val addonStreams = StreamAutoPlaySelector.orderAddonStreams(result.data, sourceOrder, preferredServerNames)
@@ -2121,7 +2122,7 @@ internal fun PlayerRuntimeController.preloadNextEpisodeSources() {
             preferredPluginOnly = continuingPlugin,
             continuePluginOnly = continuingPlugin,
             contentId = contentId
-        ).collect { /* results cached by StreamSearchSessionCache */ }
+        ).map(com.nuvio.tv.core.player.NoLinkSourcePolicy::visibleResult).collect { /* results cached by StreamSearchSessionCache */ }
     }
 }
 
@@ -2359,7 +2360,7 @@ internal fun PlayerRuntimeController.playNextEpisode(userInitiated: Boolean = fa
                     preferredPluginOnly = continuingPlugin,
                     continuePluginOnly = continuingPlugin,
                     contentId = contentId
-                ).collect { result ->
+                ).map(com.nuvio.tv.core.player.NoLinkSourcePolicy::visibleResult).collect { result ->
                     when (result) {
                         is NetworkResult.Success -> {
                             lastSuccessData = result.data

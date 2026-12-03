@@ -31,6 +31,7 @@ import com.nuvio.tv.core.iptv.isXtream
 import com.nuvio.tv.core.iptv.rebuildFromId
 import com.nuvio.tv.core.iptv.toAddonStreams
 import com.nuvio.tv.domain.model.AddonStreams
+import com.nuvio.tv.core.player.NoLinkSourcePolicy
 import com.nuvio.tv.domain.model.LocalScraperResult
 import com.nuvio.tv.domain.model.PluginRepository
 import com.nuvio.tv.domain.model.ProxyHeaders
@@ -344,6 +345,7 @@ class StreamRepositoryImpl @Inject constructor(
     ): List<AddonStreams>? {
         if (sourceStreams.isHandledId(videoId) || xtreamRegistry.isXtreamId(videoId) || hasForkMatchSources(type)) return null
         return streamSearchSessions.peek(buildStreamSearchRequestKey(captureSourceConfiguration(), type, videoId, season, episode))
+            ?.let(NoLinkSourcePolicy::visibleGroups)
     }
 
     private fun buildStreamSearchRequestKey(
@@ -544,8 +546,10 @@ class StreamRepositoryImpl @Inject constructor(
                             val streamsResult = getStreamsFromAddon(addon, type, videoId)
                             when (streamsResult) {
                                 is NetworkResult.Success -> {
-                                    if (streamsResult.data.isNotEmpty()) {
-                                        val namedStreams = streamsResult.data.map {
+                                    // F38: placeholder entries (nothing to play) never reach the list.
+                                    val (playableStreams, noLinkNote) = NoLinkSourcePolicy.split(streamsResult.data)
+                                    if (playableStreams.isNotEmpty()) {
+                                        val namedStreams = playableStreams.map {
                                             it.copy(addonName = addon.displayName, addonLogo = addon.logo, deviceSourceKind = "addon", deviceSourceRef = addon.baseUrl)
                                         }
                                         resultChannel.send(
@@ -571,6 +575,10 @@ class StreamRepositoryImpl @Inject constructor(
                                             )
                                         } else {
                                             attemptedFailures += buildMissingStreamFailure(addon)
+                                            // F38: the add-on answered with no links: a lane with no streams, named on screen.
+                                            resultChannel.send(
+                                                AddonStreams(addon.displayName, addon.logo, emptyList(), noLinkNote = noLinkNote)
+                                            )
                                         }
                                     }
                                 }
@@ -648,9 +656,11 @@ class StreamRepositoryImpl @Inject constructor(
                                     context.getString(R.string.stream_source_configuration_failed))
                             } else if (addon.enabled && addon.supportsStreamResource(type, videoId)) {
                                 when (val result = getStreamsFromAddon(addon, type, videoId)) {
-                                    is NetworkResult.Success -> if (result.data.isNotEmpty()) {
+                                    is NetworkResult.Success -> {
+                                        val (playableStreams, noLinkNote) = NoLinkSourcePolicy.split(result.data)
                                         resultChannel.send(AddonStreams(addon.displayName, addon.logo,
-                                            result.data.map { it.copy(addonName = addon.displayName, addonLogo = addon.logo, deviceSourceKind = "addon", deviceSourceRef = addon.baseUrl) }))
+                                            playableStreams.map { it.copy(addonName = addon.displayName, addonLogo = addon.logo, deviceSourceKind = "addon", deviceSourceRef = addon.baseUrl) },
+                                            noLinkNote = noLinkNote.takeIf { playableStreams.isEmpty() }))
                                     }
                                     is NetworkResult.Error -> attemptedFailures += buildAddonFailure(addon, result)
                                     NetworkResult.Loading -> Unit
@@ -830,8 +840,9 @@ class StreamRepositoryImpl @Inject constructor(
                 }
             }
 
-            // Emit final result (even if empty)
-            if (accumulatedResults.isEmpty()) {
+            // Emit final result (even if empty). Lanes that answered with no links (F38) do not count as results:
+            // a failure elsewhere still ends as Failed with Retry, never as "no links".
+            if (accumulatedResults.all { NoLinkSourcePolicy.isNoLinkLane(it) }) {
                 val errorMessage = buildAggregateFailureMessage(
                     attemptedAddonNames = attemptedAddonNames,
                     failures = attemptedFailures.toList()
@@ -839,7 +850,7 @@ class StreamRepositoryImpl @Inject constructor(
                 if (errorMessage != null) {
                     emit(NetworkResult.Error(errorMessage))
                 } else {
-                    emit(NetworkResult.Success(emptyList()))
+                    emit(NetworkResult.Success(accumulatedResults.toList()))
                 }
             }
         } catch (e: Exception) {

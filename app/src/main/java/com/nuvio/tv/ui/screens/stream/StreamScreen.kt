@@ -2,6 +2,7 @@
 
 package com.nuvio.tv.ui.screens.stream
 
+import com.nuvio.tv.core.player.NoLinkSource
 import com.nuvio.tv.ui.util.towardEnd
 import com.nuvio.tv.ui.util.isRtlLayout
 import android.content.Intent
@@ -534,6 +535,7 @@ fun StreamScreen(
                     streams = uiState.filteredStreams,
                     availableAddons = uiState.availableAddons,
                     sourceChips = uiState.sourceChips,
+                    noLinkSources = uiState.noLinkSources,
                     selectedAddonFilter = uiState.selectedAddonFilter,
                     showFileSizeBadges = streamBadgeSettings.showFileSizeBadges,
                     showAddonLogo = streamBadgeSettings.showAddonLogo,
@@ -849,6 +851,7 @@ internal fun RightStreamSection(
     resumeText: String? = null,
     error: String?,
     streams: List<Stream>,
+    noLinkSources: List<NoLinkSource> = emptyList(),
     availableAddons: List<String>,
     sourceChips: List<SourceChipItem>,
     selectedAddonFilter: String?,
@@ -1040,6 +1043,11 @@ internal fun RightStreamSection(
                     }
                 }
 
+                // F38: add-ons that answered with no links are not listed; they are named here, never silently dropped.
+                if (noLinkSources.isNotEmpty() && !isLoading) {
+                    NoLinkSourcesNote(noLinkSources)
+                }
+
                 // Streams / loading / error / empty
                 Box(
                     modifier = Modifier
@@ -1058,7 +1066,10 @@ internal fun RightStreamSection(
                             )
                         }
                         sharedStream == null && streams.isEmpty() -> {
-                            EmptyState()
+                            EmptyState(
+                                // F38: the add-ons answered with no links; often temporary, so the user may ask again.
+                                onRetry = onRetry.takeIf { noLinkSources.isNotEmpty() }
+                            )
                         }
                         else -> {
                             StreamsList(
@@ -1157,8 +1168,25 @@ private fun ErrorState(
     }
 }
 
+/** F38: names the add-ons that answered with no links, with what each one said. Informational, not focusable. */
 @Composable
-private fun EmptyState() {
+private fun NoLinkSourcesNote(sources: List<NoLinkSource>) {
+    Text(
+        text = stringResource(
+            R.string.stream_no_link_sources_note,
+            sources.joinToString(", ") { source -> source.note?.let { "${source.name} ($it)" } ?: source.name }
+        ),
+        style = MaterialTheme.typography.bodySmall,
+        color = NuvioTheme.extendedColors.textSecondary,
+        maxLines = 2,
+        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        modifier = Modifier.padding(horizontal = NuvioTheme.spacing.sm, vertical = NuvioTheme.spacing.xs)
+    )
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun EmptyState(onRetry: (() -> Unit)? = null) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
@@ -1192,6 +1220,34 @@ private fun EmptyState() {
             color = NuvioTheme.extendedColors.textSecondary,
             textAlign = TextAlign.Center
         )
+
+        if (onRetry != null) {
+            Spacer(modifier = Modifier.height(NuvioTheme.spacing.xl))
+            var isFocused by remember { mutableStateOf(false) }
+            Card(
+                onClick = onRetry,
+                modifier = Modifier.onFocusChanged { isFocused = it.isFocused },
+                colors = CardDefaults.colors(
+                    containerColor = NuvioTheme.colors.BackgroundCard,
+                    focusedContainerColor = NuvioTheme.colors.Secondary
+                ),
+                border = CardDefaults.border(
+                    focusedBorder = Border(
+                        border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
+                        shape = RoundedCornerShape(NuvioTheme.radii.sm)
+                    )
+                ),
+                shape = CardDefaults.shape(shape = RoundedCornerShape(NuvioTheme.radii.sm)),
+                scale = CardDefaults.scale(focusedScale = 1.02f)
+            ) {
+                Text(
+                    text = stringResource(R.string.stream_retry),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (isFocused) NuvioTheme.colors.OnSecondary else NuvioTheme.colors.TextPrimary,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
+                )
+            }
+        }
     }
 }
 
