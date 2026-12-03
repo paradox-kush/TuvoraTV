@@ -1,5 +1,6 @@
 package com.nuvio.tv.core.radar
 
+import com.nuvio.tv.core.contracts.LiveGameLookup
 import com.nuvio.tv.core.iptv.IptvClientFactory
 import com.nuvio.tv.core.iptv.XtreamItemRegistry
 import com.nuvio.tv.core.iptv.XtreamProgram
@@ -25,11 +26,11 @@ class LiveNowShowingGame @Inject constructor(
     private val repository: RadarRepository,
     private val accountStore: XtreamAccountStore,
     private val clientFactory: IptvClientFactory,
-) {
+) : LiveGameLookup {
     private val mutex = Mutex()
     private val guides = HashMap<String, GuideCache.Entry>()
 
-    suspend fun gameIdFor(channelId: String, channelName: String, nowMs: Long): String? {
+    override suspend fun gameIdFor(channelId: String, channelName: String, nowMs: Long): String? {
         repository.ensureLoaded()
         val airing = programmeNow(channelId, nowMs)
         val slate = NowShowingGamePolicy.slate(repository.uiState.value)
