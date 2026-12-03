@@ -97,4 +97,14 @@ class GuideChannelPanelPolicyTest {
         assertTrue("a fresh press", gate.admit(isKeyDown = true, repeatCount = 0))
         assertTrue("its KeyUp", gate.admit(isKeyDown = false, repeatCount = 0))
     }
+
+    @Test
+    fun `sources shows only for a channel with copies`() {
+        val single = GuideChannelPanelPolicy.rows(Variant.CHANNEL, favorite = false, hideOnly, noGuide = false, guideSizeHere = false)
+        assertFalse("one copy: no Sources row", Row.SOURCES in single)
+        val copies = GuideChannelPanelPolicy.rows(Variant.CHANNEL, favorite = false, hideOnly, noGuide = false, guideSizeHere = false, sourceCount = 3)
+        assertEquals("Sources sits right under Watch full screen", Row.SOURCES, copies[1])
+        val fullscreen = GuideChannelPanelPolicy.rows(Variant.FULLSCREEN, favorite = false, hideOnly, noGuide = false, guideSizeHere = false, sourceCount = 2)
+        assertEquals("full screen offers it under Open the guide", Row.SOURCES, fullscreen[1])
+    }
 }
