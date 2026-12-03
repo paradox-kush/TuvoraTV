@@ -1131,6 +1131,7 @@ fun LiveGuide(
                         val kind = GuideEmptyStatePolicy.kind(
                             uiState.categories.firstOrNull { it.id == uiState.selectedCategoryId }?.special,
                             uiState.searchQuery,
+                            filtersActive = viewModel.activeFilters().isNotEmpty(),
                         )
                         GuideEmptyActionState(
                             kind = kind,
@@ -1147,11 +1148,15 @@ fun LiveGuide(
                                     GuideEmptyStatePolicy.Action.CLEAR_SEARCH -> viewModel.clearSearch()
                                     GuideEmptyStatePolicy.Action.PLAYLIST_SETTINGS -> onFixGuide(account.id)
                                     GuideEmptyStatePolicy.Action.PICK_GROUP -> exitCategory()
+                                    GuideEmptyStatePolicy.Action.CLEAR_FILTERS -> viewModel.clearQuickFilters()
                                 }
                             },
                         )
                     }
-                    else -> LazyColumn(
+                    // F3: while a quick filter is on, a tag line above the list says so: a narrowed list is never a mystery.
+                    else -> Column(Modifier.fillMaxSize()) {
+                    GuideActiveFilterTags(viewModel.activeFilters())
+                    LazyColumn(
                         state = channelListState,
                         modifier = Modifier.fillMaxSize()
                             .focusRequester(channelListFocus)
@@ -1288,6 +1293,7 @@ fun LiveGuide(
                                 } else null,
                             )
                         }
+                    }
                     }
                 }
                 } // Restyle B guide panel
@@ -1679,7 +1685,9 @@ fun LiveGuide(
         }
         if (guideOptionsOpen) {
             fun closeOptions() { guideOptionsOpen = false; onGuideOptionsClosed() }
-            val rows = GuideOptionsPolicy.rows()
+            // F32 + F3: the sort modes and quick filters follow the size and opening rows.
+            val listPrefs = uiState.listPrefs
+            val rows = GuideOptionsPolicy.rows() + GuideOptionsPolicy.listRows(viewModel.offeredFilters())
             GuideSidePanel(
                 title = stringResource(R.string.iptv_guide_options),
                 subtitle = null,
@@ -1700,6 +1708,27 @@ fun LiveGuide(
                             sectionLabel = stringResource(R.string.iptv_guide_options_opening),
                             selected = resumeOnOpen,
                         )
+                        is GuideOptionsPolicy.Row.ChannelSort -> GuidePanelItem<GuideOptionsPolicy.Row>(
+                            key = row,
+                            label = stringResource(guideSortLabel(row.mode)),
+                            sub = if (GuideOptionsPolicy.isOn(row, listPrefs)) stringResource(R.string.iptv_guide_size_current) else null,
+                            sectionLabel = if (row.mode == com.nuvio.tv.core.iptv.overlay.ChannelSortMode.entries.first()) stringResource(R.string.iptv_guide_sort_channels) else null,
+                            selected = GuideOptionsPolicy.isOn(row, listPrefs),
+                        )
+                        is GuideOptionsPolicy.Row.CategorySort -> GuidePanelItem<GuideOptionsPolicy.Row>(
+                            key = row,
+                            label = stringResource(guideSortLabel(row.mode)),
+                            sub = if (GuideOptionsPolicy.isOn(row, listPrefs)) stringResource(R.string.iptv_guide_size_current) else null,
+                            sectionLabel = if (row.mode == com.nuvio.tv.core.iptv.overlay.ChannelSortMode.entries.first()) stringResource(R.string.iptv_guide_sort_categories) else null,
+                            selected = GuideOptionsPolicy.isOn(row, listPrefs),
+                        )
+                        is GuideOptionsPolicy.Row.Filter -> GuidePanelItem<GuideOptionsPolicy.Row>(
+                            key = row,
+                            label = stringResource(guideFilterLabel(row.filter)),
+                            sub = stringResource(if (GuideOptionsPolicy.isOn(row, listPrefs)) R.string.iptv_guide_filter_on else R.string.iptv_guide_filter_off),
+                            sectionLabel = if (row == rows.firstOrNull { it is GuideOptionsPolicy.Row.Filter }) stringResource(R.string.iptv_guide_show_only) else null,
+                            selected = GuideOptionsPolicy.isOn(row, listPrefs),
+                        )
                     }
                 },
                 focusKey = GuideOptionsPolicy.entryRow(guideLayout),
@@ -1708,6 +1737,9 @@ fun LiveGuide(
                     when (row) {
                         is GuideOptionsPolicy.Row.Size -> displayScope.launch { displayPreferences.setLayout(row.preset) }
                         GuideOptionsPolicy.Row.ResumeOnOpen -> displayScope.launch { displayPreferences.setResumeOnOpen(!resumeOnOpen) }
+                        is GuideOptionsPolicy.Row.ChannelSort -> viewModel.setChannelSort(row.mode)
+                        is GuideOptionsPolicy.Row.CategorySort -> viewModel.setCategorySort(row.mode)
+                        is GuideOptionsPolicy.Row.Filter -> viewModel.toggleQuickFilter(row.filter)
                     }
                 },
                 onClose = ::closeOptions,
@@ -2754,6 +2786,7 @@ private fun GuideEmptyActionState(
         GuideEmptyStatePolicy.Kind.SEARCH_NO_MATCH -> stringResource(R.string.iptv_guide_search_no_match, searchQuery)
         GuideEmptyStatePolicy.Kind.PLAYLIST_EMPTY -> stringResource(R.string.iptv_guide_empty_playlist_title)
         GuideEmptyStatePolicy.Kind.NO_CHANNELS -> stringResource(R.string.iptv_guide_no_channels)
+        GuideEmptyStatePolicy.Kind.FILTERED -> stringResource(R.string.iptv_guide_filtered_empty_title)
     }
     val fact = when (kind) {
         GuideEmptyStatePolicy.Kind.FAVORITES_HINT -> stringResource(R.string.iptv_guide_favorites_empty)
@@ -2762,6 +2795,7 @@ private fun GuideEmptyActionState(
         GuideEmptyStatePolicy.Kind.SEARCH_NO_MATCH -> stringResource(R.string.iptv_guide_empty_search_miss_fact)
         GuideEmptyStatePolicy.Kind.PLAYLIST_EMPTY -> stringResource(R.string.iptv_guide_empty_playlist_fact)
         GuideEmptyStatePolicy.Kind.NO_CHANNELS -> stringResource(R.string.iptv_guide_empty_group_fact)
+        GuideEmptyStatePolicy.Kind.FILTERED -> stringResource(R.string.iptv_guide_filtered_empty_fact)
     }
     // B12 / A7: a quip above the plain lines in the quiet moments; the facts below never change.
     val quip = if (GuideVoicePolicy.joking(GuideVoicePolicy.momentOf(kind))) {
@@ -2771,7 +2805,7 @@ private fun GuideEmptyActionState(
             GuideEmptyStatePolicy.Kind.SEARCH_NO_MATCH -> R.string.iptv_voice_search_miss
             GuideEmptyStatePolicy.Kind.PLAYLIST_EMPTY -> R.string.iptv_voice_empty_playlist
             GuideEmptyStatePolicy.Kind.NO_CHANNELS -> R.string.iptv_voice_empty_group
-            GuideEmptyStatePolicy.Kind.SEARCH_PROMPT -> null
+            GuideEmptyStatePolicy.Kind.SEARCH_PROMPT, GuideEmptyStatePolicy.Kind.FILTERED -> null
         }?.let { stringResource(it) }
     } else null
     val action = GuideEmptyStatePolicy.action(kind)
@@ -2782,6 +2816,7 @@ private fun GuideEmptyActionState(
             GuideEmptyStatePolicy.Action.CLEAR_SEARCH -> R.string.iptv_guide_empty_clear_search
             GuideEmptyStatePolicy.Action.PLAYLIST_SETTINGS -> R.string.iptv_guide_playlist_settings
             GuideEmptyStatePolicy.Action.PICK_GROUP -> R.string.iptv_guide_empty_pick_group
+            GuideEmptyStatePolicy.Action.CLEAR_FILTERS -> R.string.iptv_guide_clear_filters
         }
     )
     Column(
@@ -2940,5 +2975,33 @@ private fun FocusedPreviewInfoPane(
         categoryFocused = categoryFocused,
         aimedIsPlaying = focused != null && focused.contentId == playingContentId,
         modifier = modifier,
+    )
+}
+
+/** F32: the sort mode's label in Guide options. */
+private fun guideSortLabel(mode: com.nuvio.tv.core.iptv.overlay.ChannelSortMode): Int = when (mode) {
+    com.nuvio.tv.core.iptv.overlay.ChannelSortMode.PLAYLIST -> R.string.iptv_guide_sort_playlist
+    com.nuvio.tv.core.iptv.overlay.ChannelSortMode.ALPHABETICAL -> R.string.iptv_guide_sort_az
+    com.nuvio.tv.core.iptv.overlay.ChannelSortMode.CUSTOM -> R.string.iptv_guide_sort_custom
+}
+
+/** F3: the quick filter's label in Guide options and in the tag above the list. */
+private fun guideFilterLabel(filter: com.nuvio.tv.core.iptv.overlay.ChannelQuickFilter): Int = when (filter) {
+    com.nuvio.tv.core.iptv.overlay.ChannelQuickFilter.FAVOURITES -> R.string.iptv_guide_filter_favorites
+    com.nuvio.tv.core.iptv.overlay.ChannelQuickFilter.HAS_GUIDE -> R.string.iptv_guide_filter_has_guide
+    com.nuvio.tv.core.iptv.overlay.ChannelQuickFilter.CATCH_UP -> R.string.iptv_guide_filter_catch_up
+}
+
+/** F3: "Showing only: Favorites · Has guide" above the channel list while any quick filter is on. */
+@Composable
+private fun GuideActiveFilterTags(active: List<com.nuvio.tv.core.iptv.overlay.ChannelQuickFilter>) {
+    if (active.isEmpty()) return
+    val labels = active.map { stringResource(guideFilterLabel(it)) }.joinToString(" · ")
+    Text(
+        text = stringResource(R.string.iptv_guide_filters_active, labels),
+        style = MaterialTheme.typography.labelMedium,
+        color = NuvioTheme.colors.TextSecondary,
+        maxLines = 1,
+        modifier = Modifier.padding(horizontal = NuvioTheme.spacing.md, vertical = NuvioTheme.spacing.sm),
     )
 }

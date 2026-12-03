@@ -49,6 +49,7 @@ class IptvOverlayDb @Inject constructor(@ApplicationContext context: Context) {
         override fun onOpen(db: SQLiteDatabase) {
             super.onOpen(db)
             db.execSQL(EPG_OVERRIDE_DDL)
+            db.execSQL(LIST_PREFS_DDL)
         }
 
         override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -87,7 +88,11 @@ class IptvOverlayDb @Inject constructor(@ApplicationContext context: Context) {
                 groups.add(CustomGroup(gid, c.getString(2), if (c.isNull(1)) null else c.getString(1), c.getString(3), c.getInt(4), members[gid]?.sortedBy { it.first }?.map { it.second } ?: emptyList()))
             }
         }
-        return OverlaySnapshot(channels, categories, groups)
+        val listPrefs = db.rawQuery(
+            "SELECT value FROM list_prefs WHERE profile_id=? AND scope=? AND deleted=0",
+            arrayOf(profileId.toString(), ChannelOrderPolicy.LIVE_SCOPE),
+        ).use { c -> if (c.moveToNext()) ChannelOrderPolicy.decodeJson(c.getString(0)) else LiveListPrefs.DEFAULT }
+        return OverlaySnapshot(channels, categories, groups, listPrefs)
     }
 
     @Synchronized
@@ -154,6 +159,27 @@ class IptvOverlayDb @Inject constructor(@ApplicationContext context: Context) {
                 "guide_name=excluded.guide_name, updated_at=excluded.updated_at, deleted=excluded.deleted, dirty=0 " +
                 "WHERE excluded.updated_at >= epg_override.updated_at",
             arrayOf<Any?>(profileId, entityId, playlistId, guideId, guideName, updatedAt, if (deleted || guideId.isNullOrBlank()) 1 else 0),
+        )
+
+    // ---- F32/F3: Live TV sort modes + quick filters (overlay kind "sort") ------------------------
+
+    /** A local sort/filter choice: stored dirty, so the next push carries it. */
+    @Synchronized
+    fun setListPrefs(profileId: Int, scope: String, prefs: LiveListPrefs, updatedAt: Long) =
+        db.execSQL(
+            "INSERT INTO list_prefs(profile_id, scope, value, updated_at, deleted, dirty) VALUES(?,?,?,?,0,1) " +
+                "ON CONFLICT(profile_id, scope) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at, deleted=0, dirty=1",
+            arrayOf<Any?>(profileId, scope, ChannelOrderPolicy.encode(prefs), updatedAt),
+        )
+
+    /** A pulled choice (another device). LWW-guarded: an older event never beats a newer local choice. */
+    @Synchronized
+    fun applyRemoteListPrefs(profileId: Int, scope: String, valueJson: String, updatedAt: Long, deleted: Boolean) =
+        db.execSQL(
+            "INSERT INTO list_prefs(profile_id, scope, value, updated_at, deleted) VALUES(?,?,?,?,?) " +
+                "ON CONFLICT(profile_id, scope) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at, " +
+                "deleted=excluded.deleted, dirty=0 WHERE excluded.updated_at >= list_prefs.updated_at",
+            arrayOf<Any?>(profileId, scope, valueJson, updatedAt, if (deleted) 1 else 0),
         )
 
     /** One profile's picks for a playlist: entity id -> guide channel id. */
@@ -247,6 +273,10 @@ class IptvOverlayDb @Inject constructor(@ApplicationContext context: Context) {
                 out.add(OverlayPushRow(EPG_KIND, c.getString(0), if (c.isNull(1)) null else c.getString(1), v, c.getLong(4), c.getInt(5) != 0))
             }
         }
+        // F32/F3 sort + filter choice: same delta discipline (dirty rows only).
+        db.rawQuery("SELECT scope, value, updated_at, deleted FROM list_prefs WHERE profile_id=? AND dirty=1", arrayOf(profileId.toString())).use { c ->
+            while (c.moveToNext()) out.add(OverlayPushRow(ChannelOrderPolicy.SORT_KIND, c.getString(0), null, c.getString(1), c.getLong(2), c.getInt(3) != 0))
+        }
         return out
     }
 
@@ -264,6 +294,7 @@ class IptvOverlayDb @Inject constructor(@ApplicationContext context: Context) {
                 "channel" -> "UPDATE channel_overlay SET dirty=0 WHERE profile_id=? AND entity_id=? AND updated_at=? AND dirty=1"
                 "category" -> "UPDATE category_overlay SET dirty=0 WHERE profile_id=? AND category_key=? AND updated_at=? AND dirty=1"
                 EPG_KIND -> "UPDATE epg_override SET dirty=0 WHERE profile_id=? AND entity_id=? AND updated_at=? AND dirty=1"
+                ChannelOrderPolicy.SORT_KIND -> "UPDATE list_prefs SET dirty=0 WHERE profile_id=? AND scope=? AND updated_at=? AND dirty=1"
                 else -> continue
             }
             db.execSQL(sql, arrayOf<Any?>(profileId, r.okey, r.updatedAt))
@@ -273,6 +304,11 @@ class IptvOverlayDb @Inject constructor(@ApplicationContext context: Context) {
     companion object {
         /** Overlay kind of a manual guide pick (F14) — the same string the KMP clients and the web use. */
         const val EPG_KIND = "epg"
+        /** F32/F3: one row per profile+scope, created on open like [EPG_OVERRIDE_DDL] (no version bump). */
+        private const val LIST_PREFS_DDL =
+            "CREATE TABLE IF NOT EXISTS list_prefs(profile_id INTEGER NOT NULL, scope TEXT NOT NULL, value TEXT NOT NULL, " +
+                "updated_at INTEGER NOT NULL DEFAULT 0, deleted INTEGER NOT NULL DEFAULT 0, dirty INTEGER NOT NULL DEFAULT 0, " +
+                "PRIMARY KEY(profile_id, scope)) WITHOUT ROWID"
         private const val EPG_OVERRIDE_DDL =
             "CREATE TABLE IF NOT EXISTS epg_override(profile_id INTEGER NOT NULL, entity_id TEXT NOT NULL, playlist_id TEXT, " +
                 "guide_id TEXT, guide_name TEXT, updated_at INTEGER NOT NULL DEFAULT 0, deleted INTEGER NOT NULL DEFAULT 0, " +

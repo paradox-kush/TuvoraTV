@@ -23,13 +23,17 @@ object GuideAllChannelsCapPolicy {
         cap: Int,
         entityId: (T) -> String,
         withName: (T, newName: String) -> T = { r, _ -> r },
+        /** F32: the viewer's channel sort, applied to the FULL list before the cap like the overlay. */
+        sort: com.nuvio.tv.core.iptv.overlay.ChannelSortMode = com.nuvio.tv.core.iptv.overlay.ChannelSortMode.CUSTOM,
+        nameOf: (T) -> String = { "" },
     ): List<T> {
-        // No personalization: keep provider order, cap. (Also skips tagging the whole catalog.)
-        if (overlay.isEmpty()) return channels.take(cap)
+        // No personalization: keep provider order, cap. (Also skips tagging the whole catalog.) A–Z must
+        // still sort the whole list first, or the cap would keep the provider's first 600, not A's.
+        if (overlay.isEmpty() && sort != com.nuvio.tv.core.iptv.overlay.ChannelSortMode.ALPHABETICAL) return channels.take(cap)
         // Apply the overlay to the FULL list (pin-float, hide-drop, reorder, rename) THEN cap, so a
         // channel pinned past the cap floats into the visible window instead of being dropped first.
         val tagged = channels.mapIndexed { i, c -> IptvChannelOverlayPolicy.Tagged(entityId(c), i, c) }
-        return IptvChannelOverlayPolicy.displayed(tagged, overlay, honorOrder = true, withName = withName)
+        return IptvChannelOverlayPolicy.displayed(tagged, overlay, honorOrder = true, withName = withName, sort = sort, nameOf = nameOf)
             .take(cap)
     }
 }

@@ -25,6 +25,9 @@ internal object GuideEmptyStatePolicy {
 
         /** Any provider or custom group with no channels. */
         NO_CHANNELS,
+
+        /** F3: the quick filters left nothing of All channels or a provider group. */
+        FILTERED,
     }
 
     /** The one focused action of an empty state. */
@@ -43,10 +46,19 @@ internal object GuideEmptyStatePolicy {
 
         /** Re-open the group column on the shown group. */
         PICK_GROUP,
+
+        /** F3: turn every quick filter off. */
+        CLEAR_FILTERS,
     }
 
     /** UX13 + B11: [special] is the selected category's kind, [searchQuery] the guide's search text. */
-    fun kind(special: GuideSpecial?, searchQuery: String = ""): Kind = when (special) {
+    fun kind(special: GuideSpecial?, searchQuery: String = "", filtersActive: Boolean = false): Kind = when {
+        // F3: the filters narrow only All channels and provider groups, so only there is "nothing" their doing.
+        filtersActive && (special == null || special == GuideSpecial.ALL) -> Kind.FILTERED
+        else -> kindOf(special, searchQuery)
+    }
+
+    private fun kindOf(special: GuideSpecial?, searchQuery: String): Kind = when (special) {
         GuideSpecial.FAVORITES, GuideSpecial.ALL_FAVORITES -> Kind.FAVORITES_HINT
         GuideSpecial.RECENT -> Kind.RECENT_EMPTY
         GuideSpecial.SEARCH -> if (searchQuery.isBlank()) Kind.SEARCH_PROMPT else Kind.SEARCH_NO_MATCH
@@ -60,6 +72,7 @@ internal object GuideEmptyStatePolicy {
         Kind.SEARCH_NO_MATCH -> Action.CLEAR_SEARCH
         Kind.PLAYLIST_EMPTY -> Action.PLAYLIST_SETTINGS
         Kind.NO_CHANNELS -> Action.PICK_GROUP
+        Kind.FILTERED -> Action.CLEAR_FILTERS
     }
 }
 
