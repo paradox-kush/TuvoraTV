@@ -1782,6 +1782,7 @@ class XtreamLiveGuideViewModel @Inject constructor(
                 // the ingest's channel map (provider id, then cleaned name), not the raw id alone.
                 store = {
                     runCatching {
+                        // Legit fallback (DS lane T1 triage): store rung of the EPG ladder; empty falls through to the provider rung.
                         xmltv.storedNowNext(acc, streamId, nowMs).map {
                             XtreamProgram(
                                 title = it.title,
@@ -1798,6 +1799,7 @@ class XtreamLiveGuideViewModel @Inject constructor(
                 // support — see EpgSourceLadder.Source.UNAVAILABLE.
                 provider = { runCatching { clientFactory.clientFor(acc).shortEpg(acc, streamId).getOrNull() }.getOrNull() },
                 mirror = {
+                    // Legit fallback (DS lane T1 triage): last EPG rung for one cell; the channel list itself is BoundedLoad (GUIDE_CHANNELS) with Retry.
                     runCatching { epgMirror.programmesWindow(acc.id, streamId, nowMs, nowMs + GUIDE_EPG_WINDOW_MS) }
                         .getOrDefault(emptyList())
                         .map { XtreamProgram(it.title, it.desc.orEmpty(), it.startMs, it.endMs, nowPlaying = nowMs in it.startMs until it.endMs) }
@@ -2068,6 +2070,7 @@ class XtreamLiveGuideViewModel @Inject constructor(
         val published = LinkedHashMap<Int, List<XtreamProgram>>()
         for (channel in channels) {
             if (channel.streamId <= 0 || channel.streamId in published) continue
+            // Legit fallback (DS lane T1 triage): local stored-guide reads for one window; a miss leaves the cell blank, never the list.
             val table = runCatchingCancellable {
                 contentDb.epgWindow(acc.id, epgChannelKey(channel.streamId), fromMs, toMs)
             }.getOrDefault(emptyList())

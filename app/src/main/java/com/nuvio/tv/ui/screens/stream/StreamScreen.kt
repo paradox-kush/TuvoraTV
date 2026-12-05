@@ -46,6 +46,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
+import com.nuvio.tv.ui.components.NuvioUndoToast
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
@@ -162,6 +163,8 @@ fun StreamScreen(
     )
     val lifecycleOwner = LocalLifecycleOwner.current
     val context = LocalContext.current
+    // Download and P2P feedback, drawn in-app: DR-12, it stays until dismissed (never a fading system toast).
+    var streamNotice by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(viewModel) {
         viewModel.downloadResults.collect { result ->
             val text = context.getString(
@@ -173,7 +176,7 @@ fun StreamScreen(
                     com.nuvio.tv.core.downloads.api.DownloadEnqueueResult.LINK_UNAVAILABLE -> R.string.downloads_enqueue_link_unavailable
                 }
             )
-            Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+            streamNotice = text
         }
     }
     var focusedStreamIndex by rememberSaveable { mutableStateOf(0) }
@@ -276,7 +279,7 @@ fun StreamScreen(
             false
         }
         TorrentGateDecision.UNAVAILABLE -> {
-            Toast.makeText(context, R.string.stream_p2p_unavailable, Toast.LENGTH_LONG).show()
+            streamNotice = context.getString(R.string.stream_p2p_unavailable)
             false
         }
     }
@@ -672,6 +675,25 @@ fun StreamScreen(
             )
         }
 
+        streamNotice?.let { notice ->
+            // Close takes focus while the notice is up; dismissing hands it back to the focused stream.
+            NuvioUndoToast(
+                message = notice,
+                actionLabel = stringResource(R.string.action_close),
+                onAction = {
+                    streamNotice = null
+                    restoreFocusedStream = true
+                },
+                onDismiss = {
+                    streamNotice = null
+                    restoreFocusedStream = true
+                },
+                durationMillis = Long.MAX_VALUE,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(NuvioTheme.spacing.xl),
+            )
+        }
     }
 }
 

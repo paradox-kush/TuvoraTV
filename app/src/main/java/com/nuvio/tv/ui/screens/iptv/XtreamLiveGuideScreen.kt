@@ -1,6 +1,7 @@
 package com.nuvio.tv.ui.screens.iptv
 
 
+import com.nuvio.tv.ui.components.LoadingIndicator
 import com.nuvio.tv.core.picture.VideoZoom
 import com.nuvio.tv.core.picture.VideoZoomPolicy
 import com.nuvio.tv.core.picture.aspectModeLabel
@@ -127,7 +128,6 @@ import com.nuvio.tv.ui.components.NuvioUndoToast
 import com.nuvio.tv.ui.components.placeholderCardShimmer
 import com.nuvio.tv.ui.components.rememberPlaceholderShimmerOffsetState
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.material3.CircularProgressIndicator
 import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.screens.player.clean.CleanLivePlayerUiPolicy
 import kotlinx.coroutines.launch
@@ -1380,7 +1380,7 @@ fun LiveGuide(
                 Box(Modifier.fillMaxSize().background(Color.Black))
             }
             if (playbackUi?.spinnerVisible == true) {
-                CircularProgressIndicator(Modifier.align(Alignment.Center))
+                LoadingIndicator(Modifier.align(Alignment.Center))
             }
             GuideZapBanner(
                 fullscreen = fullscreen,
@@ -2793,11 +2793,7 @@ private fun LiveRetryStatus(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm),
     ) {
-        CircularProgressIndicator(
-            modifier = Modifier.size(18.dp),
-            color = NuvioTheme.colors.Primary,
-            strokeWidth = 2.dp,
-        )
+        LoadingIndicator(modifier = Modifier.size(18.dp))
         Text(
             text = message,
             style = MaterialTheme.typography.bodySmall,

@@ -29,6 +29,12 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.stringResource
+import com.nuvio.tv.ui.components.NuvioUndoToast
+import com.nuvio.tv.ui.theme.NuvioTheme
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import androidx.lifecycle.Lifecycle
@@ -146,6 +152,14 @@ private fun PlaybackNavHost(
     val cleanLiveIngressViewModel =
         androidx.hilt.navigation.compose.hiltViewModel<CleanLiveIngressViewModel>()
     val cleanLiveIngressJob = remember { AtomicReference<Job?>(null) }
+    // Live TV ingress feedback, drawn in-app (DR-12: it stays until dismissed, never a fading system toast)
+    // and cleared when the user navigates away from the screen that raised it.
+    var hostNotice by remember { mutableStateOf<String?>(null) }
+    DisposableEffect(navController) {
+        val listener = NavController.OnDestinationChangedListener { _, _, _ -> hostNotice = null }
+        navController.addOnDestinationChangedListener(listener)
+        onDispose { navController.removeOnDestinationChangedListener(listener) }
+    }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -182,11 +196,7 @@ private fun PlaybackNavHost(
                         owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
                             navController.currentBackStackEntry === owner
                     if (ownerCanPresent) {
-                        Toast.makeText(
-                            context,
-                            cleanLiveFeedbackMessage(outcome.feedback),
-                            Toast.LENGTH_SHORT,
-                        ).show()
+                        hostNotice = context.getString(cleanLiveFeedbackMessage(outcome.feedback))
                     }
                 }
             }
@@ -211,7 +221,7 @@ private fun PlaybackNavHost(
                     if (ownerCanPresent) {
                         val message =
                             cleanLiveFeedbackMessage(CleanLiveIngressFallbackPolicy.feedback(result.reason))
-                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                        hostNotice = context.getString(message)
                     }
                 }
             }
@@ -2134,6 +2144,19 @@ private fun PlaybackNavHost(
                 onNavigateToDetail = { itemId, itemType, addonBaseUrl ->
                     navController.navigate(Screen.Detail.createRoute(itemId, itemType, addonBaseUrl))
                 }
+            )
+        }
+    }
+
+    hostNotice?.let { notice ->
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+            NuvioUndoToast(
+                message = notice,
+                actionLabel = stringResource(R.string.action_close),
+                onAction = { hostNotice = null },
+                onDismiss = { hostNotice = null },
+                durationMillis = Long.MAX_VALUE,
+                modifier = Modifier.padding(NuvioTheme.spacing.xl),
             )
         }
     }

@@ -95,6 +95,21 @@ class RadarChannelMatcherSourcesTest {
     }
 
     @Test
+    fun `a failed panel download ends as a surfaced failure - never an empty lineup`() = runTest {
+        // Old behaviour: getOrDefault(emptyList()) read the failure as "no channel shows this game".
+        val account = xtreamAccount()
+        val client = clientWith(channel(1, "Spain vs Austria", XTREAM_URL))
+        coEvery { client.liveChannels(any(), any()) } returns Result.failure(java.io.IOException("panel down"))
+        val matcher = matcher(account to client)
+        val outcome = runCatching { matcher.match(FIXTURE, null) }
+        assertTrue("failure surfaced, got ${outcome.getOrNull()}", outcome.isFailure)
+        assertEquals("no leaked job", 0, matcher.inFlightLineupLoads())
+        // The failure is not cached: the next lookup (Retry) asks the panel again and matches.
+        coEvery { client.liveChannels(any(), any()) } returns Result.success(listOf(channel(1, "Spain vs Austria", XTREAM_URL)))
+        assertEquals("retry finds the channel", 1, matcher.match(FIXTURE, null).size)
+    }
+
+    @Test
     fun `a profile switch cancels an in-flight download`() = runTest {
         val account = xtreamAccount()
         val client = clientWith(channel(1, "Spain vs Austria", XTREAM_URL))

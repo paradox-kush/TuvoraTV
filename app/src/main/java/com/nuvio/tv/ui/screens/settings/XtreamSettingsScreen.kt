@@ -121,6 +121,7 @@ fun XtreamSettingsContent(
     val indexProgress by viewModel.indexProgress.collectAsStateWithLifecycle()
     val epgRegions by viewModel.epgRegions.collectAsStateWithLifecycle()
     val selectedEpgRegions by viewModel.selectedEpgRegions.collectAsStateWithLifecycle()
+    val epgRegionsLoad by viewModel.epgRegionsLoad.collectAsStateWithLifecycle()
     val suggestPins by viewModel.suggestPins.collectAsStateWithLifecycle()
     // "Clear play counts" confirms on its own row (F-8 / UX-35), exactly like phone: Clear, then Clear again.
     var clearConfirm by remember { mutableStateOf(ClearConfirmPolicy.State()) }
@@ -171,12 +172,12 @@ fun XtreamSettingsContent(
     val ownAddRowFocus = remember { FocusRequester() }
     val addRowFocus = initialFocusRequester ?: ownAddRowFocus
     val accountRowFocus = remember { mutableMapOf<String, FocusRequester>() }
-    val context = LocalContext.current
-    val playlistRemovedText = stringResource(R.string.iptv_playlist_removed)
     // The focus hand-off runs in this scope, not in the effect below: clearing pendingRemoval (one
     // of the effect's own keys) restarts the effect on the next frame, which cancelled the old
-    // coroutine inside requestFocusAfterFrames' frame wait — the toast showed but the request never
-    // ran, and focus stayed wherever the removed row's loss had dropped it (the side menu).
+    // coroutine inside requestFocusAfterFrames' frame wait — the request never ran, and focus stayed
+    // wherever the removed row's loss had dropped it (the side menu).
+    // No "Playlist removed" message: on TV a plain confirmation lives in the screen (catalog E6, DR-12) —
+    // the row leaves the list and focus lands on its neighbour.
     val removalFocusScope = rememberCoroutineScope()
     LaunchedEffect(pendingRemoval, uiState.accounts) {
         val (removedId, removedIndex) = pendingRemoval ?: return@LaunchedEffect
@@ -187,7 +188,6 @@ fun XtreamSettingsContent(
             ?.let { accountRowFocus[it.id] }
             ?: addRowFocus
         pendingRemoval = null
-        android.widget.Toast.makeText(context, playlistRemovedText, android.widget.Toast.LENGTH_SHORT).show()
         removalFocusScope.launch { target.requestFocusAfterFrames() }
     }
 
@@ -344,6 +344,8 @@ fun XtreamSettingsContent(
     if (showRegionPicker) {
         EpgRegionPickerDialog(
             regions = epgRegions,
+            load = com.nuvio.tv.ui.screens.iptv.rememberEffectiveLoadStatus(epgRegionsLoad),
+            onRetry = viewModel::refreshEpgRegions,
             initiallySelected = selectedEpgRegions,
             onApply = {
                 viewModel.setEpgRegions(it)
@@ -818,6 +820,8 @@ private fun epgRegionSummaryValue(
 @Composable
 private fun EpgRegionPickerDialog(
     regions: List<com.nuvio.tv.core.epg.EpgRegion>,
+    load: com.nuvio.tv.core.iptv.LoadStatus,
+    onRetry: () -> Unit,
     initiallySelected: Set<String>,
     onApply: (Set<String>) -> Unit,
     onDismiss: () -> Unit,
@@ -836,11 +840,29 @@ private fun EpgRegionPickerDialog(
         },
     ) {
         if (regions.isEmpty()) {
+            // A failed read is never "available after the first guide sync" (failure is never empty).
+            val failed = load is com.nuvio.tv.core.iptv.LoadStatus.Failed
             Text(
-                text = "Available after the first guide sync.",
+                text = when {
+                    failed -> "Couldn't load the guide regions."
+                    load is com.nuvio.tv.core.iptv.LoadStatus.Loading -> "Loading guide regions…"
+                    else -> "Available after the first guide sync."
+                },
                 style = MaterialTheme.typography.bodyMedium,
                 color = NuvioTheme.colors.TextSecondary,
             )
+            if (failed) {
+                val retryFocus = remember { FocusRequester() }
+                LaunchedEffect(Unit) { retryFocus.requestFocusAfterFrames() }
+                SettingsDialogActionRow(horizontalAlignment = Alignment.Start) {
+                    SettingsDialogActionButton(
+                        stringResource(R.string.action_retry),
+                        onClick = onRetry,
+                        primary = true,
+                        modifier = Modifier.focusRequester(retryFocus),
+                    )
+                }
+            }
             return@NuvioDialog
         }
         Column(verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)) {

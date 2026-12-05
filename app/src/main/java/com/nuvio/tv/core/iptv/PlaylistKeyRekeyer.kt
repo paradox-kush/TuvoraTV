@@ -40,6 +40,7 @@ class PlaylistKeyRekeyer @Inject constructor(
 ) {
     /** Resolves [pulled] against [profileId]'s stored playlists and executes every re-key it decides. */
     suspend fun adoptFromPull(profileId: Int, pulled: List<PulledPlaylist>): PlaylistKeyAdoption.Result {
+        // Legit fallback (DS lane T1 triage): sync re-key; an unreadable store adopts no re-keys this pull and the next pull retries. Nothing is drawn.
         val local = runCatching { accountStore.accountsForProfile(profileId) }.getOrDefault(emptyList())
         val result = PlaylistKeyAdoption.resolve(pulled, local)
         adopt(profileId, result.rekeys)

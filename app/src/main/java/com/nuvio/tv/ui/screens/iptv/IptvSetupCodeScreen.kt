@@ -2,6 +2,7 @@
 
 package com.nuvio.tv.ui.screens.iptv
 
+import com.nuvio.tv.ui.components.LoadingIndicator
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
@@ -23,7 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -199,7 +199,7 @@ private fun EntryPane(ui: SetupCodeUiState, vm: IptvSetupCodeViewModel) {
                 Text(setupMessageText(message), fontSize = 18.sp, color = NuvioTheme.colors.Error, maxLines = 3)
             } else if (checking) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp), color = NuvioTheme.colors.Primary, strokeWidth = 2.dp)
+                    LoadingIndicator(modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(10.dp))
                     Text(stringResource(R.string.iptv_setup_checking), fontSize = 18.sp, color = NuvioTheme.colors.TextSecondary)
                 }

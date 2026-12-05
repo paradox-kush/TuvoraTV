@@ -138,6 +138,7 @@ class RadarChannelMatcher @Inject constructor(
         stationLookup: (suspend () -> List<RadarTvStation>)? = null,
         onPartial: (List<ChannelMatch>) -> Unit = {},
     ): List<ChannelMatch> = withContext(Dispatchers.Default) {
+        // Legit fallback: broadcaster listings only add matches; without them name/guide matching still runs.
         val stationTask = stationLookup?.let { lookup -> async {
             try { withTimeoutOrNull(4_000L) { lookup() }.orEmpty() }
             catch (error: CancellationException) { throw error } catch (_: Exception) { emptyList() }
@@ -224,6 +225,7 @@ class RadarChannelMatcher @Inject constructor(
             val now = RadarTime.nowMs()
             val cached = probeMutex.withLock { probeCache[key] }
             if (cached != null && now >= cached.first && now - cached.first < 5 * 60_000L) return@probe cached.second
+            // Legit fallback: one channel's short EPG is a probe that only adds evidence (cached 5 min, then re-asked).
             val programmes = try { epgFor(channel) }
                 catch (error: CancellationException) { throw error } catch (_: Exception) { emptyList() }
             probeMutex.withLock {
@@ -257,6 +259,7 @@ class RadarChannelMatcher @Inject constructor(
             for ((playlistId, chans) in candidates.groupBy { it.playlistId }) {
                 val byEpgId = chans.filter { !it.epgChannelId.isNullOrBlank() }.groupBy { it.epgChannelId }
                 if (byEpgId.isEmpty()) continue
+                // Legit fallback: a local guide read only adds matches; the lineup itself already failed loudly if it failed.
                 val hits = try { contentDb.epgSearch(playlistId, tokens,
                     startMs - PROGRAMME_WINDOW_BACK_MS, startMs + PROGRAMME_WINDOW_AHEAD_MS)
                 } catch (error: CancellationException) { throw error } catch (_: Exception) { emptyList() }
@@ -278,6 +281,7 @@ class RadarChannelMatcher @Inject constructor(
     ): List<ChannelMatch> {
         val startMs = prepared.fixture.startEpochMs ?: return emptyList()
         if (prepared.searchTokens.isEmpty()) return emptyList()
+        // Legit fallback: the guide mirror is an extra match tier, never the lineup.
         val hits = try { epgMirror.programmesInWindow(prepared.searchTokens,
             startMs - PROGRAMME_WINDOW_BACK_MS, startMs + PROGRAMME_WINDOW_AHEAD_MS)
         } catch (error: CancellationException) { throw error } catch (_: Exception) { emptyList() }
@@ -288,6 +292,7 @@ class RadarChannelMatcher @Inject constructor(
         if (byGuide.isEmpty()) return emptyList()
         return buildList {
             for ((playlistId, chans) in candidates.groupBy { it.playlistId }) {
+                // Legit fallback: no mirror mapping just means no mirror-tier matches for this playlist.
                 val mapping = try { epgMirror.mappingFor(playlistId) }
                     catch (error: CancellationException) { throw error } catch (_: Exception) { emptyMap() }
                 for (c in chans) {
@@ -543,6 +548,7 @@ class RadarChannelMatcher @Inject constructor(
                             categoryNameCache[catalogKey] ?: run {
                                 val result = clientFactory.clientFor(account).liveCategories(account)
                                 (result.exceptionOrNull() as? CancellationException)?.let { throw it }
+                                // Legit fallback: category names only drive hidden-group filtering; a failure is not cached and is re-asked.
                                 val names = result.getOrDefault(emptyList()).map { IptvHiddenItemsPolicy.NamedCategory(it.id, it.name) }
                                 if (result.isSuccess) {
                                     categoryNameCache.keys.removeAll { it.startsWith(account.id + ":") && it != catalogKey }
@@ -596,8 +602,10 @@ class RadarChannelMatcher @Inject constructor(
                     // A hung panel ends as a failure the caller sees (the game screen shows "couldn't check", with Retry).
                     kotlinx.coroutines.withTimeoutOrNull(lineupDeadlineMs) {
                         val t0 = android.os.SystemClock.elapsedRealtime()
+                        // A failed download fails the load, exactly like a hung one: read as an empty lineup it
+                        // told the game screen "no channel shows this" instead of "couldn't check" (Retry).
                         clientFactory.clientFor(account).liveChannels(account)
-                            .getOrDefault(emptyList())
+                            .getOrThrow()
                             .also { android.util.Log.i("RadarChannelMatcher", "lineup download ${it.size} rows in ${android.os.SystemClock.elapsedRealtime() - t0} ms") }
                             // Only cache success — this is an app-lifetime singleton, and caching a
                             // transient panel failure would leave matching dead until restart.

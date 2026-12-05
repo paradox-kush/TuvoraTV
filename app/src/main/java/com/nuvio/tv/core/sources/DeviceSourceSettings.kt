@@ -9,16 +9,19 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.*
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.Alignment
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Text
+import com.nuvio.tv.ui.components.NuvioDialog
+import com.nuvio.tv.ui.screens.collection.NuvioButton
+import com.nuvio.tv.ui.screens.detail.requestFocusAfterFrames
+import com.nuvio.tv.ui.screens.settings.SettingsToggleRow
+import com.nuvio.tv.ui.theme.NuvioTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -116,97 +119,113 @@ fun DeviceSourceSettings(engine: DeviceSourceEngine, profile: Int, localOnly: Bo
             catch (_: Exception) { error = "Could not save your choice. Please retry." }
             finally { actionBusy = false } }
     }
-    Dialog(onDismissRequest = onClose) {
-        Surface(shape = MaterialTheme.shapes.large) {
-            Column(Modifier.padding(24.dp).widthIn(max = 520.dp).verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(if (choosing && !view.ready) "Set up this TV" else "Sources on this device",style = MaterialTheme.typography.titleLarge)
-                if (view.ready) Text("${view.disk.binding?.label ?: "Local setup"} · Profile $profile")
-                val status = error ?: view.message ?: view.failure?.let { stringResource(when (it) {
-                    DeviceSourceFailure.SIGNED_OUT -> R.string.device_sources_error_signed_out
-                    DeviceSourceFailure.TIMED_OUT -> R.string.device_sources_error_timed_out
-                    DeviceSourceFailure.UNREACHABLE -> R.string.device_sources_error_unreachable
-                }) } ?: when {
-                    view.busy -> "Syncing…"
-                    view.disk.pending.isNotEmpty() -> "Saved on this device · waiting to sync"
-                    else -> null
-                }
-                status?.let { Text(it) }
-                if (view.mode != "unavailable") {
-                    if (view.ready) {
-                        for (kind in listOf("addon","media_server","iptv")) {
-                            Text(when(kind) { "addon" -> "Addons"; "iptv" -> "IPTV playlists"; else -> "Media servers" },style = MaterialTheme.typography.titleMedium)
-                            view.disk.sources[profile].orEmpty().filter { it.kind == kind }.forEach { source ->
-                                Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text(source.name)
-                                        if (!source.accountEnabled) Text("Disabled for all devices")
-                                    }
-                                    Switch(modifier = Modifier.semantics { contentDescription = source.name + " on this device" },
-                                        checked = source.accountEnabled && engine.choice(profile,source.sourceId),
-                                        enabled = source.accountEnabled, onCheckedChange = { on -> action {
-                                            engine.setChoice(profile,source.sourceId,on)
-                                            engine.refresh(profile,refreshSources = false,forceDelta = false)
-                                        } })
-                                }
-                                val pending = view.disk.pending.firstOrNull { it.profile == profile && it.source == source.sourceId && it.conflict }
-                                if (pending != null) {
-                                    Text("Changed elsewhere. Choose which setting to keep.")
-                                    Row {
-                                        TextButton(onClick = { action { engine.resolve(profile,source.sourceId,false) } }) { Text("Use saved choice") }
-                                        TextButton(onClick = { action { engine.resolve(profile,source.sourceId,true); engine.refresh(profile,false,false) } }) { Text("Apply my choice") }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    if (view.mode == "storage_error" && localOnly) {
-                        Text("Saved choices could not be read. Starting again uses account defaults.")
-                        Button(onClick = { action { engine.startLocal() } }) { Text("Start local setup again") }
-                    }
-                    if (view.ready && !localOnly) TextButton(onClick = { managing = !managing }) { Text("Manage saved setups") }
-                    if (choosing) {
-                        Text("Use your account’s addons, servers and IPTV.")
-                        if (!editingName) Text(name)
-                        if (editingName) OutlinedTextField(value = name,onValueChange = { name = it.take(120) },
-                            label = { Text("Device name") }, singleLine = true,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                            keyboardActions = KeyboardActions(onDone = { keyboard?.hide(); continueFocus.requestFocus() }))
-                        Button(modifier = Modifier.focusRequester(continueFocus),
-                            enabled = !view.busy && !actionBusy && name.isNotBlank(),onClick = {
-                                keyboard?.hide()
-                                action { if (view.disk.binding?.registration != null) engine.refresh(profile) else engine.select(name,profile = profile); if (engine.state.value.ready) { onSetupComplete(); onClose() } }
-                            }) { Text(if (view.disk.binding?.registration != null) "Retry" else "Continue") }
-                        TextButton(onClick = { editingName = !editingName }) { Text(if (editingName) "Keep this name" else "Change device name") }
-                        if (view.setups.isNotEmpty()) {
-                            TextButton(onClick = { savedSetupsExpanded = !savedSetupsExpanded }) {
-                                Text(if (savedSetupsExpanded) "Hide saved settings" else "Use saved device settings")
-                            }
-                            if (savedSetupsExpanded) view.setups.forEach { setup ->
-                                Column {
-                                    Text(setup.label)
-                                    Row {
-                                        TextButton(enabled = !view.busy && !actionBusy,onClick = { keyboard?.hide(); replacing = setup }) { Text("Restore") }
-                                        TextButton(enabled = !view.busy && !actionBusy && name.isNotBlank(),onClick = { action {
-                                            engine.select(name,setup,true,profile); if (engine.state.value.ready) { onSetupComplete(); onClose() }
-                                        } }) { Text("Copy to this device") }
-                                    }
-                                }
+    // TV dialog built from upstream's TV components (DR-29): NuvioDialog, SettingsToggleRow per source
+    // (one focus target per row, read-only rows unfocusable) and NuvioButton actions with the focus ring.
+    val bodyColor = NuvioTheme.colors.TextSecondary
+    NuvioDialog(
+        onDismiss = onClose,
+        title = if (choosing && !view.ready) "Set up this TV" else "Sources on this device",
+        subtitle = if (view.ready) "${view.disk.binding?.label ?: "Local setup"} · Profile $profile" else null,
+        width = 560.dp,
+        scrollable = true,
+    ) {
+        val status = error ?: view.message ?: view.failure?.let { stringResource(when (it) {
+            DeviceSourceFailure.SIGNED_OUT -> R.string.device_sources_error_signed_out
+            DeviceSourceFailure.TIMED_OUT -> R.string.device_sources_error_timed_out
+            DeviceSourceFailure.UNREACHABLE -> R.string.device_sources_error_unreachable
+        }) } ?: when {
+            view.busy -> "Syncing…"
+            view.disk.pending.isNotEmpty() -> "Saved on this device · waiting to sync"
+            else -> null
+        }
+        status?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = bodyColor) }
+        if (view.mode != "unavailable") {
+            if (view.ready) {
+                for (kind in listOf("addon","media_server","iptv")) {
+                    Text(when(kind) { "addon" -> "Addons"; "iptv" -> "IPTV playlists"; else -> "Media servers" },
+                        style = MaterialTheme.typography.titleSmall, color = NuvioTheme.colors.TextPrimary)
+                    view.disk.sources[profile].orEmpty().filter { it.kind == kind }.forEach { source ->
+                        val on = source.accountEnabled && engine.choice(profile,source.sourceId)
+                        SettingsToggleRow(
+                            title = source.name,
+                            subtitle = if (!source.accountEnabled) "Disabled for all devices" else null,
+                            checked = on,
+                            enabled = source.accountEnabled,
+                            onToggle = { action {
+                                engine.setChoice(profile,source.sourceId,!on)
+                                engine.refresh(profile,refreshSources = false,forceDelta = false)
+                            } },
+                        )
+                        val pending = view.disk.pending.firstOrNull { it.profile == profile && it.source == source.sourceId && it.conflict }
+                        if (pending != null) {
+                            Text("Changed elsewhere. Choose which setting to keep.", style = MaterialTheme.typography.bodySmall, color = bodyColor)
+                            Row(horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)) {
+                                NuvioButton(onClick = { action { engine.resolve(profile,source.sourceId,false) } }) { Text("Use saved choice") }
+                                NuvioButton(onClick = { action { engine.resolve(profile,source.sourceId,true); engine.refresh(profile,false,false) } }) { Text("Apply my choice") }
                             }
                         }
                     }
                 }
-                Row {
-                    if (view.ready || status != null) TextButton(enabled = !view.busy && !actionBusy,
-                        onClick = { action { engine.refresh(profile) } }) { Text("Refresh") }
-                    if (view.ready || view.mode == "unavailable") TextButton(onClick = onClose) { Text("Done") }
+            }
+            if (view.mode == "storage_error" && localOnly) {
+                Text("Saved choices could not be read. Starting again uses account defaults.", style = MaterialTheme.typography.bodyMedium, color = bodyColor)
+                NuvioButton(onClick = { action { engine.startLocal() } }) { Text("Start local setup again") }
+            }
+            if (view.ready && !localOnly) NuvioButton(onClick = { managing = !managing }) { Text("Manage saved setups") }
+            if (choosing) {
+                Text("Use your account’s addons, servers and IPTV.", style = MaterialTheme.typography.bodyMedium, color = bodyColor)
+                if (!editingName) Text(name, style = MaterialTheme.typography.bodyLarge, color = NuvioTheme.colors.TextPrimary)
+                if (editingName) OutlinedTextField(value = name,onValueChange = { name = it.take(120) },
+                    label = { androidx.compose.material3.Text("Device name") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { keyboard?.hide(); continueFocus.requestFocus() }))
+                NuvioButton(modifier = Modifier.focusRequester(continueFocus),
+                    enabled = !view.busy && !actionBusy && name.isNotBlank(),onClick = {
+                        keyboard?.hide()
+                        action { if (view.disk.binding?.registration != null) engine.refresh(profile) else engine.select(name,profile = profile); if (engine.state.value.ready) { onSetupComplete(); onClose() } }
+                    }) { Text(if (view.disk.binding?.registration != null) "Retry" else "Continue") }
+                NuvioButton(onClick = { editingName = !editingName }) { Text(if (editingName) "Keep this name" else "Change device name") }
+                if (view.setups.isNotEmpty()) {
+                    NuvioButton(onClick = { savedSetupsExpanded = !savedSetupsExpanded }) {
+                        Text(if (savedSetupsExpanded) "Hide saved settings" else "Use saved device settings")
+                    }
+                    if (savedSetupsExpanded) view.setups.forEach { setup ->
+                        Column(verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xs)) {
+                            Text(setup.label, style = MaterialTheme.typography.bodyLarge, color = NuvioTheme.colors.TextPrimary)
+                            Row(horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)) {
+                                NuvioButton(enabled = !view.busy && !actionBusy,onClick = { keyboard?.hide(); replacing = setup }) { Text("Restore") }
+                                NuvioButton(enabled = !view.busy && !actionBusy && name.isNotBlank(),onClick = { action {
+                                    engine.select(name,setup,true,profile); if (engine.state.value.ready) { onSetupComplete(); onClose() }
+                                } }) { Text("Copy to this device") }
+                            }
+                        }
+                    }
                 }
             }
         }
+        Row(horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)) {
+            if (view.ready || status != null) NuvioButton(enabled = !view.busy && !actionBusy,
+                onClick = { action { engine.refresh(profile) } }) { Text("Refresh") }
+            if (view.ready || view.mode == "unavailable") NuvioButton(onClick = onClose) { Text("Done") }
+        }
     }
     replacing?.let { setup ->
-        AlertDialog(onDismissRequest = { replacing = null },title = { Text("Replace previous installation?") },
-            text = { Text("Restore ${setup.label}. Its previous installation will stop saving changes to this setup. Source sign-ins are not copied.") },
-            confirmButton = { TextButton(onClick = { replacing = null; action { engine.select(setup.label,setup,false,profile); if (engine.state.value.ready) { onSetupComplete(); onClose() } } }) { Text("Restore setup") } },
-            dismissButton = { TextButton(onClick = { replacing = null }) { Text("Cancel") } })
+        // Replacing another installation's binding cannot be undone from here, so Cancel takes first focus.
+        val cancelFocus = remember { FocusRequester() }
+        LaunchedEffect(setup) { cancelFocus.requestFocusAfterFrames() }
+        NuvioDialog(
+            onDismiss = { replacing = null },
+            title = "Replace previous installation?",
+            subtitle = "Restore ${setup.label}. Its previous installation will stop saving changes to this setup. Source sign-ins are not copied.",
+            suppressFirstKeyUp = false,
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm, Alignment.End),
+            ) {
+                NuvioButton(onClick = { replacing = null }, modifier = Modifier.focusRequester(cancelFocus)) { Text("Cancel") }
+                NuvioButton(onClick = { replacing = null; action { engine.select(setup.label,setup,false,profile); if (engine.state.value.ready) { onSetupComplete(); onClose() } } }) { Text("Restore setup") }
+            }
+        }
     }
 }
