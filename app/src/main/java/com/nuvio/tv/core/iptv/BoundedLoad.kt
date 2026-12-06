@@ -94,8 +94,11 @@ enum class LoadSurface(val key: String, val stallMs: Long, val reportsEveryOutco
     ASSISTANT_TURN("assistant_turn", 25_000L, reportsEveryOutcome = false),
     /** One Ask DEVICE tool call (titles, watch data, stored guide): 15 s, then the tool returns what it has. Failures only. */
     ASSISTANT_DEVICE_TOOL("assistant_device_tool", 15_000L, reportsEveryOutcome = false),
-    /** The Ask endpoint (tools) and the ChatGPT token refresh on this TV. Failures only. */
-    ASSISTANT_PAIRING("assistant_pairing", 300_000L, reportsEveryOutcome = false),
+    /**
+     * One call to the Ask pairing relay (assistant_pairing_create / take, PAIRING_CONTRACT 2): a single short RPC, so a
+     * 20 s whole-call bound. The 5-minute pairing wait itself is PairingWaitPolicy's, against expires_at. Failures only.
+     */
+    ASSISTANT_PAIRING("assistant_pairing", 20_000L, reportsEveryOutcome = false),
 }
 
 sealed interface LoadStatus {
