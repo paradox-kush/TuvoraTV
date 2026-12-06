@@ -27,9 +27,11 @@ internal object GuideRecordSheetPolicy {
         /** The rule behind "Stop series recording", when one exists for this title on this channel. */
         val stopSeriesRuleId: String?,
         val notes: List<Note>,
+        /** DR-42: "Remind me" beside Record, for a programme that has not started. */
+        val remind: Boolean = false,
     )
 
-    fun plan(offer: RecordOffer, series: SeriesOffer): Plan {
+    fun plan(offer: RecordOffer, series: SeriesOffer, startMs: Long? = null, nowMs: Long = 0L): Plan {
         val notes = ArrayList<Note>(2)
         var primary: Primary? = null
         var scheduleId: String? = null
@@ -52,6 +54,7 @@ internal object GuideRecordSheetPolicy {
             recordSeries = series is SeriesOffer.Record,
             stopSeriesRuleId = (series as? SeriesOffer.Active)?.ruleId,
             notes = notes,
+            remind = startMs != null && com.nuvio.tv.core.reminders.ProgrammeReminderPolicy.canRemind(startMs, nowMs),
         )
     }
 

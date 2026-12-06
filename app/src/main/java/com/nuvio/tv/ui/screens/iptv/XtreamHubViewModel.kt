@@ -252,6 +252,19 @@ class XtreamHubViewModel @Inject constructor(
             IptvImportProgress.completed.collect { onCatalogLanded(it) }
         }
         viewModelScope.launch {
+            // DR-40: a playlist was just saved or paired: show it, on its Live TV tab, once it is in the list.
+            kotlinx.coroutines.flow.combine(
+                com.nuvio.tv.core.iptv.HubLanding.pending,
+                _uiState.map { st -> st.accounts.map { it.id } }.distinctUntilChanged(),
+            ) { request, ids ->
+                request?.let { r -> com.nuvio.tv.core.iptv.HubLanding.resolve(r, ids, System.currentTimeMillis())?.let { r to it } }
+            }.collect { hit ->
+                val (request, id) = hit ?: return@collect
+                landOn(id)
+                com.nuvio.tv.core.iptv.HubLanding.consume(request)
+            }
+        }
+        viewModelScope.launch {
             // Fix 1 (sticky provider): what the last visit left on screen, read BEFORE the first
             // accounts emission so a fresh entry restores it instead of resetting to the first
             // account. The section seeds once; after that the in-memory state is the truth.
@@ -315,6 +328,13 @@ class XtreamHubViewModel @Inject constructor(
         val next = HubEntrySectionPolicy.advanceFrom(section, enabledSections(acc), entryTried)
         if (next == null) { entryAdvancePending = false; return }
         switchSection(next, persist = false)
+    }
+
+    /** DR-40: land on [accountId]'s Live TV tab (a deliberate choice, so the entry hand-over stands down). */
+    private fun landOn(accountId: String) {
+        entryAdvancePending = false
+        selectAccount(accountId)
+        selectSection(XtreamSection.LIVE)
     }
 
     fun selectAccount(accountId: String) {

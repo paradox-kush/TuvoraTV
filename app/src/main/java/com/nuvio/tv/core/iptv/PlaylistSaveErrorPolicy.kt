@@ -67,7 +67,7 @@ object PlaylistSaveErrorPolicy {
     const val WRONG_CREDENTIALS_MESSAGE = "Wrong username or password"
     /** Same first sentence as the hub's shipped iptv_hub_error_blocked. */
     const val PROVIDER_BLOCKED_MESSAGE = "This provider is blocking us"
-    const val SOURCE_DISABLED_MESSAGE = "This playlist is turned off on this device — turn it on under Sources on this device"
+    const val SOURCE_DISABLED_MESSAGE = "This playlist is turned off on this device — turn it on under Playlists on this device"
     const val SOURCE_DISABLED_ACCOUNT_MESSAGE = "This playlist is turned off on your account — turn it on in your playlist settings, then try again"
     const val SIGNING_IN_MESSAGE = "Still signing in — try again in a moment"
     const val SECURE_CONNECTION_MESSAGE = "Secure connection failed — try http:// or check the certificate"

@@ -1,13 +1,13 @@
-@file:OptIn(ExperimentalTvMaterial3Api::class)
+@file:OptIn(ExperimentalTvMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 
 package com.nuvio.tv.ui.screens.iptv
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -113,8 +113,8 @@ private val DestructiveFocused = Color(0xFF5C2727)
  *
  *  - LEFT: read-only facts (never focusable): name, "Managed by X", days left (bar only when the
  *    provider reports an expiry), connections, the lock note for a managed playlist's server and login.
- *  - RIGHT: three labelled shelves of cards (PROVIDER / YOUR LIBRARY / REMOVE). Up/Down changes shelf,
- *    Left/Right moves along it, focus starts on the first card, each shelf remembers its last card, the
+ *  - RIGHT: three labelled shelves of cards (PROVIDER / YOUR LIBRARY / REMOVE). A shelf wraps onto more
+ *    lines rather than scrolling sideways, so no card is ever cut off; the D-pad moves through it as a grid, focus starts on the first card, each shelf remembers its last card, the
  *    labels are never focus stops.
  *
  * Safe margins 48 dp sides / 27 dp top and bottom (5%). The focus outline is white, not the accent, so it
@@ -354,12 +354,15 @@ private fun Shelf(
         )
         val rowFirst = remember { FocusRequester() }
         // focusRestorer: Up/Down back into a shelf lands on the card last focused there, first time on card 1.
-        Row(
+        // F2 (design QA 2026-12-04): the shelf used to scroll sideways inside a pane only two cards wide, so
+        // the third card ("Guide & channel names") was cut off at the pane edge and the first scrolled half
+        // out. The shelf wraps instead: every card is whole and on screen, and D-pad moves through it as a grid.
+        FlowRow(
             modifier = Modifier
-                .horizontalScroll(rememberScrollState())
                 .focusRestorer(firstCardFocus ?: rowFirst)
                 .padding(vertical = 6.dp, horizontal = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             cards.forEachIndexed { i, action ->
                 ShelfCard(

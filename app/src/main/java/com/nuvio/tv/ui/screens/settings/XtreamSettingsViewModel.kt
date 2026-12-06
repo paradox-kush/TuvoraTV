@@ -328,7 +328,7 @@ class XtreamSettingsViewModel @Inject constructor(
     }
 
     /** Add a Stalker portal playlist: persist + sync. Content loads live via the portal session on browse. */
-    fun addStalker(fields: StalkerFields, name: String?, options: PlaylistOptions = PlaylistOptions(), onSuccess: () -> Unit) {
+    fun addStalker(fields: StalkerFields, name: String?, options: PlaylistOptions = PlaylistOptions(), onSuccess: (String) -> Unit) {
         com.nuvio.tv.core.telemetry.FirstRun.saveTried()
         val account = stalkerAccountFrom(fields, name)?.withOptions(options)?.withBackups(options)
         if (account == null) {
@@ -339,7 +339,7 @@ class XtreamSettingsViewModel @Inject constructor(
         viewModelScope.launch {
             if (persistOrError { store.upsert(accountToStore(account)) }) {
                 syncService.triggerRemoteSync()
-                onSuccess()
+                onSuccess(account.id)
             }
         }
     }
@@ -393,7 +393,7 @@ class XtreamSettingsViewModel @Inject constructor(
     }
 
     /** Parse a pasted portal/M3U URL, verify the credentials live, then persist (with form options). */
-    fun addFromUrl(input: String, name: String?, options: PlaylistOptions = PlaylistOptions(), onSuccess: () -> Unit) {
+    fun addFromUrl(input: String, name: String?, options: PlaylistOptions = PlaylistOptions(), onSuccess: (String) -> Unit) {
         verifyAndSave(
             parseXtreamAccount(input, name)?.withOptions(options)?.withBackups(options),
             "Couldn't read a username & password from that URL",
@@ -409,7 +409,7 @@ class XtreamSettingsViewModel @Inject constructor(
         password: String,
         name: String?,
         options: PlaylistOptions = PlaylistOptions(),
-        onSuccess: () -> Unit
+        onSuccess: (String) -> Unit
     ) {
         verifyAndSave(
             xtreamAccountFromFields(serverUrl, username, password, name)?.withOptions(options)?.withBackups(options),
@@ -425,7 +425,7 @@ class XtreamSettingsViewModel @Inject constructor(
      * content DB) in the background. The hub/search show the catalog once the ingest completes;
      * a first hub/search access also triggers ingest if it hasn't run yet.
      */
-    fun addM3UUrl(playlistUrl: String, userAgent: String?, name: String?, options: PlaylistOptions = PlaylistOptions(), onSuccess: () -> Unit) {
+    fun addM3UUrl(playlistUrl: String, userAgent: String?, name: String?, options: PlaylistOptions = PlaylistOptions(), onSuccess: (String) -> Unit) {
         com.nuvio.tv.core.telemetry.FirstRun.saveTried()
         // An Xtream get.php / player_api.php paste is saved as the panel it is (catch-up, VOD
         // metadata, search index) — at ADD time only: m3uAccountFromUrl itself is untouched, so
@@ -448,7 +448,7 @@ class XtreamSettingsViewModel @Inject constructor(
                     if (persistOrError { store.upsert(accountToStore(panel)) }) {
                         resolver.warmUp(listOf(panel))
                         syncService.triggerRemoteSync()
-                        onSuccess()
+                        onSuccess(panel.id)
                     }
                 } else {
                     saveM3UUrl(m3uAccountFromUrl(playlistUrl, userAgent, name)?.withOptions(options)?.withBackups(options), onSuccess)
@@ -460,7 +460,7 @@ class XtreamSettingsViewModel @Inject constructor(
     }
 
     /** Persist a built M3U URL account and kick off its ingest (see [addM3UUrl]). */
-    private fun saveM3UUrl(account: XtreamAccount?, onSuccess: () -> Unit) {
+    private fun saveM3UUrl(account: XtreamAccount?, onSuccess: (String) -> Unit) {
         if (account == null) {
             com.nuvio.tv.core.telemetry.FirstRun.saveFailed(com.nuvio.tv.core.telemetry.FirstRunVocab.SAVE_ERROR_OTHER)
             _uiState.update { it.copy(error = "Enter a valid M3U playlist URL") }
@@ -469,7 +469,7 @@ class XtreamSettingsViewModel @Inject constructor(
         viewModelScope.launch {
             if (persistOrError { store.upsert(accountToStore(account)) }) {
                 syncService.triggerRemoteSync()
-                onSuccess()
+                onSuccess(account.id)
                 // Ingest in the background (M3UClient is single-flight + self-scoped, survives this scope).
                 runCatching { clientFactory.m3u().ensureIngested(account, force = true) }
             }
@@ -508,7 +508,7 @@ class XtreamSettingsViewModel @Inject constructor(
      * display name; [reimportFor] (non-null) re-imports a file playlist that lost its local copy,
      * keeping its id + saved content.
      */
-    fun addM3UFile(uri: Uri, fileName: String, name: String?, options: PlaylistOptions = PlaylistOptions(), reimportFor: XtreamAccount? = null, onSuccess: () -> Unit) {
+    fun addM3UFile(uri: Uri, fileName: String, name: String?, options: PlaylistOptions = PlaylistOptions(), reimportFor: XtreamAccount? = null, onSuccess: (String) -> Unit) {
         com.nuvio.tv.core.telemetry.FirstRun.saveTried()
         val playlistId = reimportFor?.id ?: newM3UFilePlaylistId(fileName)
         val displayName = reimportFor?.name ?: name
@@ -534,7 +534,7 @@ class XtreamSettingsViewModel @Inject constructor(
                 // File playlists aren't synced (contents can't travel), but push keeps the account
                 // list consistent; the sync filters non-xtream rows out anyway.
                 syncService.triggerRemoteSync()
-                onSuccess()
+                onSuccess(account.id)
                 runCatching { clientFactory.m3u().ensureIngested(account, force = true) }
             }
         }
@@ -569,7 +569,7 @@ class XtreamSettingsViewModel @Inject constructor(
         return true
     }
 
-    private fun verifyAndSave(account: XtreamAccount?, parseError: String, parseKind: String, onSuccess: () -> Unit) {
+    private fun verifyAndSave(account: XtreamAccount?, parseError: String, parseKind: String, onSuccess: (String) -> Unit) {
         com.nuvio.tv.core.telemetry.FirstRun.saveTried()
         if (account == null) {
             com.nuvio.tv.core.telemetry.FirstRun.saveFailed(parseKind)
@@ -585,7 +585,7 @@ class XtreamSettingsViewModel @Inject constructor(
                     // Start the catalog index now, not on first play — minutes on budget boxes.
                     resolver.warmUp(listOf(account))
                     syncService.triggerRemoteSync()
-                    onSuccess()
+                    onSuccess(account.id)
                 }
             }.onFailure { e ->
                 com.nuvio.tv.core.telemetry.FirstRun.saveFailed(PlaylistSaveErrorPolicy.classify(e).funnelKind())
@@ -1079,16 +1079,10 @@ class XtreamSettingsViewModel @Inject constructor(
                 total != null -> "Backup guide (EPG mirror): $mapped of $total channels matched"
                 else -> "Backup guide (EPG mirror): $mapped channels matched"
             }
-            val tally = com.nuvio.tv.core.iptv.EpgSourceLadder.sessionMemory.tally(account.id)
-            val line = if (tally.total == 0) coverage else {
-                val parts = buildList {
-                    if (tally.manual > 0) add("manual ${tally.manual}")
-                    if (tally.provider > 0) add("provider ${tally.provider}")
-                    if (tally.mirror > 0) add("backup ${tally.mirror}")
-                    if (tally.none > 0) add("none ${tally.none}")
-                }
-                coverage + " · guide sources this session: " + parts.joinToString(" · ")
-            }
+            val opened = com.nuvio.tv.core.iptv.epg.GuideSourceTallyText.line(
+                com.nuvio.tv.core.iptv.EpgSourceLadder.sessionMemory.tally(account.id),
+            )
+            val line = if (opened == null) coverage else "$coverage. $opened"
             _uiState.update { it.copy(guideEpgCoverage = it.guideEpgCoverage + (account.id to line)) }
         }
     }

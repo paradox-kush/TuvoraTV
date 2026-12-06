@@ -37,6 +37,7 @@ data class IptvPairingUiState(
     val expiresAtMillis: Long? = null,
     /** Name of the just-saved playlist (shown on the success screen). */
     val savedAccountName: String? = null,
+    val savedAccountId: String? = null,
     val errorMessage: String? = null
 )
 
@@ -184,7 +185,7 @@ class IptvPairingViewModel @Inject constructor(
             syncService.triggerRemoteSync()
         }.onSuccess {
             _uiState.update {
-                it.copy(status = IptvPairingStatus.SUCCESS, savedAccountName = account.name)
+                it.copy(status = IptvPairingStatus.SUCCESS, savedAccountName = account.name, savedAccountId = account.id)
             }
         }.onFailure { e ->
             Log.e("IptvPairingViewModel", LogRedaction.text("savePairedAccount failed for ${account.id}"), e)

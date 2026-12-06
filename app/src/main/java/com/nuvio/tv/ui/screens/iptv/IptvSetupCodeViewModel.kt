@@ -213,7 +213,7 @@ class IptvSetupCodeViewModel @Inject constructor(
                 is RedeemFlowResult.Added -> {
                     val provider = r.providerName ?: s.preview?.providerName
                     if (r.inActiveProfile && r.playlistKey != null) {
-                        detailsRequests.open(r.playlistKey, provider)
+                        com.nuvio.tv.core.iptv.HubLanding.request(r.playlistKey)
                         _ui.update { it.copy(typed = "") }
                         _events.send(SetupCodeEvent.Finished)
                     } else {
@@ -291,8 +291,7 @@ class IptvSetupCodeViewModel @Inject constructor(
                 // One pull, then straight to the new playlist's details.
                 runCatching { syncService.pullAndApply() }
                 val key = outcome.newKeys.first()
-                val provider = refresher.infosNow(profileId)[key]?.providerName
-                detailsRequests.open(key, provider)
+                com.nuvio.tv.core.iptv.HubLanding.request(key)
                 repository.clearCode()
                 _events.send(SetupCodeEvent.Finished)
             }

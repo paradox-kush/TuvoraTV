@@ -109,3 +109,38 @@ class GuideRecordSheetPolicyTest {
         assertTrue("channel cannot be saved", GuideRecordSheetPolicy.moreRules(unrecordable, rulesAvailable = true).isEmpty())
     }
 }
+
+/** DR-42: "Remind me" sits beside Record on a future programme, and nowhere else. */
+class GuideRecordSheetRemindTest {
+    private val noSeries = SeriesOffer.Unavailable
+
+    @Test
+    fun `a future programme offers Record and Remind`() {
+        val plan = GuideRecordSheetPolicy.plan(RecordOffer.Record(CaptureMode.CATCH_UP), noSeries, startMs = 10_000, nowMs = 1_000)
+        assertEquals("Record stays", Primary.RECORD, plan.primary)
+        assertTrue("a programme that has not started offers Remind me", plan.remind)
+    }
+
+    @Test
+    fun `an airing programme has no Remind`() {
+        val plan = GuideRecordSheetPolicy.plan(RecordOffer.Record(CaptureMode.CATCH_UP), noSeries, startMs = 1_000, nowMs = 5_000)
+        assertFalse("an airing programme has nothing to be reminded of", plan.remind)
+    }
+
+    @Test
+    fun `a past programme has no Remind`() {
+        val plan = GuideRecordSheetPolicy.plan(RecordOffer.Unavailable(RecordUnavailable.PROGRAMME_OVER), noSeries, startMs = 1_000, nowMs = 5_000_000)
+        assertFalse("a finished programme has no Remind", plan.remind)
+    }
+
+    @Test
+    fun `a future programme with Record unavailable still offers Remind`() {
+        val plan = GuideRecordSheetPolicy.plan(RecordOffer.Unavailable(RecordUnavailable.NEEDS_CATCH_UP), noSeries, startMs = 10_000, nowMs = 1_000)
+        assertTrue("Remind does not depend on recording", plan.remind)
+    }
+
+    @Test
+    fun `the plan without a start time offers no Remind`() {
+        assertFalse("callers that pass no times get none", GuideRecordSheetPolicy.plan(RecordOffer.AlreadySaved, noSeries).remind)
+    }
+}

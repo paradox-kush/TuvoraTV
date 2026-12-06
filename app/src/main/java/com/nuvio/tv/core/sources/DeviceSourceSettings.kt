@@ -124,7 +124,7 @@ fun DeviceSourceSettings(engine: DeviceSourceEngine, profile: Int, localOnly: Bo
     val bodyColor = NuvioTheme.colors.TextSecondary
     NuvioDialog(
         onDismiss = onClose,
-        title = if (choosing && !view.ready) "Set up this TV" else "Sources on this device",
+        title = if (choosing && !view.ready) "Set up this TV" else stringResource(R.string.iptv_hub_playlists_on_device),
         subtitle = if (view.ready) "${view.disk.binding?.label ?: "Local setup"} · Profile $profile" else null,
         width = 560.dp,
         scrollable = true,

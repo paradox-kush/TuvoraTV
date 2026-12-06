@@ -971,7 +971,8 @@ private fun SourceRow(
     val status = if (showWatch) watchStatusLine(watch) else highlights?.notice.orEmpty()
     Card {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            if (showWatch) WatchCopy.primaryLabel(watch.primary)?.let { label ->
+            if (showWatch) (WatchCopy.primaryLabel(watch.primary)
+                ?: if (watch.primary == com.nuvio.tv.core.sports.detail.screen.PrimaryAction.AddProvider) androidx.compose.ui.res.stringResource(com.nuvio.tv.R.string.sports_add_iptv_playlist) else null)?.let { label ->
                 TvButton(label, true, requesters.getValue(FocusKey.PRIMARY), { onFocused(FocusKey.PRIMARY) }, onPrimary, Modifier.weight(1f, fill = false))
             }
             if (showWatch && watch.showChannels) {

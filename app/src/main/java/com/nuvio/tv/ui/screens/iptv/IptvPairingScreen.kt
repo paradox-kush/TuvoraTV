@@ -88,7 +88,11 @@ fun IptvPairingScreen(
             when (uiState.status) {
                 IptvPairingStatus.SUCCESS -> PairingSuccess(
                     accountName = uiState.savedAccountName,
-                    onDone = onPaired
+                    onDone = {
+                        // DR-40: land on the new playlist's Live TV tab (the nav host opens the hub).
+                        uiState.savedAccountId?.let { com.nuvio.tv.core.iptv.HubLanding.request(it) }
+                        onPaired()
+                    }
                 )
                 IptvPairingStatus.EXPIRED -> PairingTerminalMessage(
                     title = stringResource(R.string.iptv_pairing_expired_title),

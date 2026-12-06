@@ -53,4 +53,12 @@ class GuideNoGuidePolicyTest {
         assertTrue(GuideNoGuidePolicy.needsMonogram("  "))
         assertFalse(GuideNoGuidePolicy.needsMonogram("http://x/logo.png"))
     }
+
+    /** F2: a dead logo link drew an empty square; it gets the monogram like a blank one. */
+    @Test
+    fun `a logo that fails to load gets the monogram too`() {
+        assertTrue(GuideNoGuidePolicy.showMonogram("http://x/dead.png", loadFailed = true))
+        assertTrue(GuideNoGuidePolicy.showMonogram(null, loadFailed = false))
+        assertFalse(GuideNoGuidePolicy.showMonogram("http://x/logo.png", loadFailed = false))
+    }
 }

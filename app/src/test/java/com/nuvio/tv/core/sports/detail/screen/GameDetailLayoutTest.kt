@@ -49,7 +49,7 @@ class GameDetailLayoutTest {
         assertEquals("replay", "↩  Watch replay", WatchCopy.primaryLabel(PrimaryAction.Replay(chan)))
         assertEquals("retry", "Retry", WatchCopy.primaryLabel(PrimaryAction.Rematch(failed = true)))
         assertEquals("find", "Find channels", WatchCopy.primaryLabel(PrimaryAction.Rematch(failed = false)))
-        assertEquals("add", "Add IPTV provider", WatchCopy.primaryLabel(PrimaryAction.AddProvider))
+        assertNull("add is a string resource (DR-41), not a literal here", WatchCopy.primaryLabel(PrimaryAction.AddProvider))
         assertNull("none", WatchCopy.primaryLabel(PrimaryAction.None))
     }
 

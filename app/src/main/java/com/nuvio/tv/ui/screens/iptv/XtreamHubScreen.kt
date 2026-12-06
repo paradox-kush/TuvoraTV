@@ -350,47 +350,50 @@ fun XtreamHubScreen(
             if (showSeries) HubSectionTab(stringResource(R.string.type_series), XtreamSection.SERIES, section,
                 headerFocus, seriesTab, selectSection)
             Spacer(Modifier.weight(1f))
-            if (searchApplies || liveSearchApplies) HubChip(
-                label = stringResource(R.string.iptv_hub_search),
-                selected = false,
-                focusRequester = searchChip,
-                onFocusGained = notATab,
-                onClick = { if (liveSearchApplies) liveSearchRequest++ else showSearchDialog = true }
-            )
-            if (uiState.section == XtreamSection.LIVE) HubChip(
-                label = stringResource(R.string.iptv_guide_options),
-                selected = false,
-                focusRequester = guideOptionsChip,
-                onFocusGained = notATab,
-                onClick = { guideOptionsRequest++ },
-            )
-            if (showLive) HubChip(
-                label = stringResource(R.string.multiview_entry),
-                selected = false,
-                focusRequester = multiviewChip,
-                onFocusGained = notATab,
-                onClick = { multiviewOpened = true; onOpenMultiview(null) },
-            )
-            HubChip(
-                label = stringResource(R.string.rec_hub_chip),
-                selected = false,
-                onFocusGained = notATab,
-                onClick = onOpenRecordings,
-            )
-            HubChip(
-                label = uiState.selectedAccount?.let { selected ->
-                    com.nuvio.tv.core.iptv.PlaylistDisplayPolicy.labelOrNull(selected.name)
-                        ?: stringResource(
-                            R.string.multiview_picker_playlist_fallback,
-                            uiState.accounts.indexOfFirst { it.id == selected.id } + 1,
-                        )
-                } ?: stringResource(R.string.iptv_hub_account_fallback),
-                selected = false,
-                focusRequester = firstFocus,
-                onFocusGained = notATab,
-                showDropdownIcon = true,
-                onClick = { showAccountPicker = true }
-            )
+            // F2: the playlist chip gets its width first, so a short header squeezes a utility chip, not it.
+            HubHeaderTrailing(gap = NuvioTheme.spacing.sm, switcherCap = HubSwitcherMaxWidth) {
+                if (searchApplies || liveSearchApplies) HubChip(
+                    label = stringResource(R.string.iptv_hub_search),
+                    selected = false,
+                    focusRequester = searchChip,
+                    onFocusGained = notATab,
+                    onClick = { if (liveSearchApplies) liveSearchRequest++ else showSearchDialog = true }
+                )
+                if (uiState.section == XtreamSection.LIVE) HubChip(
+                    label = stringResource(R.string.iptv_guide_options),
+                    selected = false,
+                    focusRequester = guideOptionsChip,
+                    onFocusGained = notATab,
+                    onClick = { guideOptionsRequest++ },
+                )
+                if (showLive) HubChip(
+                    label = stringResource(R.string.multiview_entry),
+                    selected = false,
+                    focusRequester = multiviewChip,
+                    onFocusGained = notATab,
+                    onClick = { multiviewOpened = true; onOpenMultiview(null) },
+                )
+                HubChip(
+                    label = stringResource(R.string.rec_hub_chip),
+                    selected = false,
+                    onFocusGained = notATab,
+                    onClick = onOpenRecordings,
+                )
+                HubChip(
+                    label = uiState.selectedAccount?.let { selected ->
+                        com.nuvio.tv.core.iptv.PlaylistDisplayPolicy.labelOrNull(selected.name)
+                            ?: stringResource(
+                                R.string.multiview_picker_playlist_fallback,
+                                uiState.accounts.indexOfFirst { it.id == selected.id } + 1,
+                            )
+                    } ?: stringResource(R.string.iptv_hub_account_fallback),
+                    selected = false,
+                    focusRequester = firstFocus,
+                    onFocusGained = notATab,
+                    showDropdownIcon = true,
+                    onClick = { showAccountPicker = true }
+                )
+            }
           }
         }
 
@@ -1023,18 +1026,18 @@ private fun HubNoProviderState(
     ) {
         EmptyScreenState(
             title = if (hasConfiguredAccounts) "No IPTV playlists enabled" else stringResource(R.string.iptv_hub_no_provider_title),
-            subtitle = if (hasConfiguredAccounts) "Your playlists are still saved. Check Sources on this device or manage their account settings." else stringResource(R.string.iptv_hub_no_provider_subtitle),
+            subtitle = if (hasConfiguredAccounts) stringResource(R.string.iptv_hub_blocked_subtitle) else stringResource(R.string.iptv_hub_no_provider_subtitle),
             icon = Icons.Default.LiveTv,
             height = 240.dp
         )
         Spacer(Modifier.height(NuvioTheme.spacing.lg))
         Row(horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)) {
             HubActionButton(
-                text = if (hasConfiguredAccounts) "Sources on this device" else stringResource(R.string.iptv_hub_add_provider),
+                text = if (hasConfiguredAccounts) stringResource(R.string.iptv_hub_playlists_on_device) else stringResource(R.string.iptv_hub_add_provider),
                 focusRequester = firstFocus,
                 onClick = if (hasConfiguredAccounts) ({ com.nuvio.tv.core.sources.DeviceSources.showSettings.value = true }) else onAddProvider
             )
-            if (hasConfiguredAccounts) HubActionButton(text = "Manage playlists", onClick = onAddProvider)
+            if (hasConfiguredAccounts) HubActionButton(text = stringResource(R.string.iptv_hub_manage_playlists), onClick = onAddProvider)
             else {
             // Typing on a TV is painful (and the TV may be signed out) — offer the phone-pairing
             // path as an equal-weight alternative right on the empty state (P5).
@@ -1198,6 +1201,40 @@ internal fun HubChip(
                     tint = contentColor,
                     modifier = Modifier.size(NuvioTheme.spacing.lg)
                 )
+            }
+        }
+    }
+}
+
+/** The most the playlist chip may take; a longer name ellipsizes inside it. */
+private val HubSwitcherMaxWidth = 280.dp
+
+/**
+ * The header's right-hand cluster. Its LAST child must be the playlist chip: [HubHeaderWidthPolicy] gives it
+ * its natural width first (up to [switcherCap]), then the other chips left to right from what remains.
+ */
+@Composable
+private fun HubHeaderTrailing(
+    gap: androidx.compose.ui.unit.Dp,
+    switcherCap: androidx.compose.ui.unit.Dp,
+    content: @Composable () -> Unit,
+) {
+    androidx.compose.ui.layout.Layout(content) { measurables, constraints ->
+        val gapPx = gap.roundToPx()
+        val natural = measurables.map { it.maxIntrinsicWidth(constraints.maxHeight) }
+        val gaps = gapPx * (measurables.size - 1).coerceAtLeast(0)
+        val available = if (constraints.hasBoundedWidth) constraints.maxWidth else natural.sum() + gaps
+        val widths = HubHeaderWidthPolicy.allot(natural, available, gapPx, switcherCap.roundToPx())
+        val placeables = measurables.mapIndexed { i, m ->
+            m.measure(androidx.compose.ui.unit.Constraints(maxWidth = widths[i], maxHeight = constraints.maxHeight))
+        }
+        val width = (placeables.sumOf { it.width } + gaps).coerceAtMost(available)
+        val height = placeables.maxOfOrNull { it.height } ?: 0
+        layout(width, height) {
+            var x = 0
+            placeables.forEach { p ->
+                p.placeRelative(x, (height - p.height) / 2)
+                x += p.width + gapPx
             }
         }
     }

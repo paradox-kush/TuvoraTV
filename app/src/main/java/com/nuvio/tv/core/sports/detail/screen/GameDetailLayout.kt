@@ -38,7 +38,7 @@ object WatchCopy {
     fun primaryLabel(p: PrimaryAction): String? = when (p) {
         is PrimaryAction.Play -> "▶  Play"
         is PrimaryAction.Switch -> "⇄  Switch"
-        PrimaryAction.AddProvider -> "Add IPTV provider"
+        PrimaryAction.AddProvider -> null // "Add playlist": R.string.sports_add_iptv_playlist, drawn by the screen
         is PrimaryAction.Replay -> "↩  Watch replay"
         is PrimaryAction.Rematch -> if (p.failed) "Retry" else "Find channels"
         PrimaryAction.None -> null
