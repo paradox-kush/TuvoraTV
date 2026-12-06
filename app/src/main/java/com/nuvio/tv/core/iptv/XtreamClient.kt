@@ -358,6 +358,13 @@ class XtreamClient @Inject constructor(
     private val failover: PlaylistServerFailover,
 ) : IptvClient {
 
+    /**
+     * B322: where a panel body is MAPPED (URL building, separator filtering over tens of thousands of
+     * rows). Never the caller's thread: a ViewModel on Main would ANR ("Input dispatching timed out").
+     * Not a constructor parameter (Dagger would try to inject it); tests swap it.
+     */
+    internal var mapDispatcher: kotlin.coroutines.CoroutineContext = Dispatchers.Default
+
     /** Per-provider [XtreamApi] cache. Built lazily off a DoH-derived client that shares [baseClient]'s pool. */
     private val apiByProvider = ConcurrentHashMap<String, XtreamApi>()
 
@@ -733,7 +740,11 @@ class XtreamClient @Inject constructor(
         map: (XtreamAccount, R) -> T,
     ): T = failover.run(acc, evidence = { it.second }, probe = ::failoverProbe) { a ->
         val response = fetch(apiForRequest(a), a)
-        map(a, response.requireBody()) to response.servedFrom()
+        val body = response.requireBody()
+        val served = response.servedFrom()
+        // B322: the whole-list mapping runs off the caller's (possibly Main) thread; the pairing with
+        // servedFrom is unchanged and withContext stays cancellable inside the failover walk.
+        withContext(mapDispatcher) { map(a, body) } to served
     }.first
 
     /**
