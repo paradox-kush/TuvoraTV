@@ -3,7 +3,6 @@ package com.nuvio.tv.core.radar
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.lang.management.ManagementFactory
 
 /**
  * B320: `RadarFixture.startEpochMs` is a computed getter hit by every sort / filter / row render on the Sports
@@ -69,16 +68,24 @@ class RadarTimestampParseTest {
 
     @Test
     fun `a fixture start time is parsed without allocating per call`() {
-        val bean = ManagementFactory.getThreadMXBean() as? com.sun.management.ThreadMXBean
-        if (bean == null || !bean.isThreadAllocatedMemorySupported) return
+        // java.lang.management is missing from the android.jar compile classpath but present in the test JVM.
+        val bean = runCatching {
+            Class.forName("java.lang.management.ManagementFactory").getMethod("getThreadMXBean").invoke(null)
+        }.getOrNull() ?: return
+        val api = runCatching { Class.forName("com.sun.management.ThreadMXBean") }.getOrNull() ?: return
+        if (!api.isInstance(bean) || api.getMethod("isThreadAllocatedMemorySupported").invoke(bean) != true) return
+        val allocated = api.getMethod("getThreadAllocatedBytes", Long::class.javaPrimitiveType)
         val ts = "2026-07-02T14:00:00"
         repeat(20_000) { radarTimestampToEpochMs(ts) } // warm up
         val id = Thread.currentThread().id
-        val before = bean.getThreadAllocatedBytes(id)
+        val before = allocated.invoke(bean, id) as Long
         val n = 100_000
         var sink = 0L
         repeat(n) { sink += radarTimestampToEpochMs(ts) ?: 0 }
-        val perCall = (bean.getThreadAllocatedBytes(id) - before) / n
-        assertTrue("startEpochMs must not build strings/lists per call (sink=$sink): $perCall B/call", perCall < 48)
+        val after = allocated.invoke(bean, id) as Long
+        val perCall = (after - before) / n
+        // The boxed Long? results (two of ~24 B; the JIT sometimes removes one) are allowed. The split-based parse
+        // this replaced built a copy, three lists and ~8 substrings per call (several hundred bytes), so it fails this.
+        assertTrue("startEpochMs must not build strings/lists per call (sink=$sink): $perCall B/call", perCall < 128)
     }
 }
