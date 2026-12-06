@@ -119,7 +119,9 @@ class PlayerRuntimeController(
     /** Fork: recognises IPTV ids for the expired-link re-mint (B1); null = no IPTV wiring. */
     internal val iptvClassifier: com.nuvio.tv.core.contracts.IptvContentClassifier? = null,
     /** Fork: per-playlist DNS (DoH) for IPTV VOD (B5); null = system DNS. */
-    internal val playbackDns: com.nuvio.tv.core.contracts.PlaybackDnsPort? = null
+    internal val playbackDns: com.nuvio.tv.core.contracts.PlaybackDnsPort? = null,
+    /** B319: device-tier buffer budget for the stock VOD load control; null = heap-only fallback. */
+    internal val playerMemoryBudget: com.nuvio.tv.core.contracts.PlayerMemoryBudget? = null
 ) {
 
     /** Resolved once so every `context.getString(...)` here follows the app language. */
@@ -569,6 +571,10 @@ class PlayerRuntimeController(
     internal var streamFallbackStartPaused: Boolean = false
     internal var streamFallbackError: String? = null
     internal var sourceBadgeJob: Job? = null
+    // F100: ordering inputs of the latest source load, so the inline "IPTV first" switch can re-order in place.
+    internal var sourceLastOrder: List<String> = emptyList()
+    internal var sourceLastPreferredNames: Set<String> = emptySet()
+    internal var iptvFirstLive: Boolean = false
     internal var sourceFilterFullList: List<com.nuvio.tv.domain.model.Stream> = emptyList()
     internal var sourceBadgedAddonNames: Set<String> = emptySet()
     internal var sourceStreamsScope: kotlinx.coroutines.CoroutineScope? = null

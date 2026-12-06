@@ -9,6 +9,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -28,6 +31,7 @@ import com.nuvio.tv.domain.model.UserProfile
 import com.nuvio.tv.ui.theme.NuvioTheme
 import org.junit.Rule
 import org.junit.Test
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.runner.RunWith
 
@@ -67,8 +71,9 @@ class ProfileEditorFocusTest {
                             profiles = listOf(profile),
                             avatarCatalog = avatars,
                             isCreating = false,
+                            canChangeKidsFlag = true,
                             onDismiss = { showEditor = false },
-                            onCreateProfile = { _, _, _, _, _ -> }
+                            onCreateProfile = { _, _, _, _, _, _ -> }
                         )
                     }
                 }
@@ -105,6 +110,7 @@ class ProfileEditorFocusTest {
                     profileBackgroundCatalog = emptyList(),
                     hasProfileBackgroundAccess = false,
                     isSaving = false,
+                    canChangeKidsFlag = true,
                     avatarUrlResolver = { null },
                     onDismiss = {},
                     onSaveProfile = {}
@@ -125,6 +131,72 @@ class ProfileEditorFocusTest {
     }
 
     @Test
+    fun lockedKidsSwitchIsStillReachableAndReadableButDoesNotToggle() {
+        var saved: UserProfile? = null
+        composeRule.setContent {
+            NuvioTheme {
+                EditProfileOverlay(
+                    profile = profile,
+                    avatarCatalog = avatars,
+                    profileBackgroundCatalog = emptyList(),
+                    hasProfileBackgroundAccess = false,
+                    isSaving = false,
+                    canChangeKidsFlag = false,
+                    avatarUrlResolver = { null },
+                    onDismiss = {},
+                    onSaveProfile = { saved = it }
+                )
+            }
+        }
+
+        val kids = composeRule.onNodeWithText(context.getString(R.string.profile_kids_label))
+        val avatar = composeRule.onNodeWithContentDescription("First avatar")
+        composeRule.onNodeWithText(context.getString(R.string.profile_kids_locked)).assertExists()
+        kids.assertIsNotEnabled().assertIsOff()
+        // Reachable on D-pad: lands, moves out to the avatars, and comes back — not a trap.
+        kids.performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+            .assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+        kids.assertIsOff().performKeyInput { pressKey(Key.DirectionRight) }
+        avatar.assertIsFocused().performKeyInput { pressKey(Key.DirectionLeft) }
+        kids.assertIsFocused()
+
+        composeRule.onNodeWithText(context.getString(R.string.profile_save)).performClick()
+        assertEquals("a locked switch keeps the stored flag", false, saved?.isKids)
+    }
+
+    @Test
+    fun kidsTileShowsTheTagAndReadsAsKidsProfile() {
+        val kid = UserProfile(2, "Kid", "#00FF00", isKids = true)
+        composeRule.setContent {
+            NuvioTheme {
+                ProfileGrid(
+                    profiles = listOf(profile, kid),
+                    activeProfileId = profile.id,
+                    isManagementMode = false,
+                    enabled = true,
+                    canAddProfile = false,
+                    profilePinEnabled = emptyMap(),
+                    avatarImageUrlsById = emptyMap(),
+                    onProfileFocused = {},
+                    onProfileSelected = {},
+                    onProfileLongPress = {},
+                    onAddProfileClick = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(context.getString(R.string.profile_kids_tag), useUnmergedTree = true).assertExists()
+        val kidsLabel = context.getString(R.string.profile_kids_label)
+        composeRule.onNodeWithContentDescription("Kid, $kidsLabel").assertExists()
+            // Focused state keeps the tag and the description.
+            .performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+            .assertIsFocused()
+        composeRule.onNodeWithText(context.getString(R.string.profile_kids_tag), useUnmergedTree = true).assertExists()
+        // Adult tiles are unchanged: exactly one tile carries the kids description.
+        composeRule.onAllNodes(hasContentDescription(kidsLabel, substring = true)).assertCountEquals(1)
+    }
+
+    @Test
     fun avatarEntryTracksTheVisibleRowAndChangesWithCategory() {
         val catalog = (0 until 16).map { index ->
             AvatarCatalogItem("$index", "Avatar $index", "", "anime", index)
@@ -135,8 +207,9 @@ class ProfileEditorFocusTest {
                     profiles = listOf(profile),
                     avatarCatalog = catalog,
                     isCreating = false,
+                    canChangeKidsFlag = true,
                     onDismiss = {},
-                    onCreateProfile = { _, _, _, _, _ -> }
+                    onCreateProfile = { _, _, _, _, _, _ -> }
                 )
             }
         }

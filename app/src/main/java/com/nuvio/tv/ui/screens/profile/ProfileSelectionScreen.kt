@@ -28,7 +28,16 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
+import com.nuvio.tv.ui.screens.settings.SettingsTogglePill
+import com.nuvio.tv.core.profile.KidsProfilePolicy
+import com.nuvio.tv.core.profile.ProfileEditGate
+import com.nuvio.tv.core.profile.ProfileEditGateError
+import com.nuvio.tv.core.profile.ProfileEditGatePolicy
+import com.nuvio.tv.core.profile.ProfileEditGateState
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -75,6 +84,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -188,6 +198,21 @@ enum class ProfileSelectionMode {
     Management
 }
 
+/**
+ * The profile whose session a profile editor is opened FROM, for the kids lock (KidsProfilePolicy).
+ * Management is reached from Settings inside a session, so it is that session's profile. Selection
+ * is the "Who's watching?" picker (startup or Switch profile): nobody is inside a profile, whatever
+ * was active last — null.
+ */
+internal fun kidsEditorOpenedFrom(
+    mode: ProfileSelectionMode,
+    profiles: List<UserProfile>,
+    activeProfileId: Int
+): UserProfile? = when (mode) {
+    ProfileSelectionMode.Management -> profiles.firstOrNull { it.id == activeProfileId }
+    ProfileSelectionMode.Selection -> null
+}
+
 private sealed interface ProfilePinOverlayState {
     val profile: UserProfile
 
@@ -196,6 +221,8 @@ private sealed interface ProfilePinOverlayState {
     data class VerifyCurrentForChange(override val profile: UserProfile) : ProfilePinOverlayState
     data class VerifyCurrentForRemove(override val profile: UserProfile) : ProfilePinOverlayState
     data class VerifyCurrentForDelete(override val profile: UserProfile) : ProfilePinOverlayState
+    /** The profile-management gate: a guardian's PIN before any add / edit / delete. */
+    data class VerifyForEditGate(override val profile: UserProfile) : ProfilePinOverlayState
 }
 
 private enum class ProfilePinEntryStage {
@@ -284,6 +311,77 @@ fun ProfileSelectionScreen(
         }
     }
     val isManagementMode = screenMode == ProfileSelectionMode.Management
+    val editorOpenedFrom = kidsEditorOpenedFrom(screenMode, profiles, activeProfileId)
+    val canChangeKidsFlag = KidsProfilePolicy.canChangeKidsFlag(editorOpenedFrom)
+    val noPinGuardian = ProfileEditGatePolicy.pinGuardians(profiles, profilePinEnabled).isEmpty()
+    val noPinHint = ProfileEditGatePolicy.noPinHint(profiles, profilePinEnabled)
+
+    // Profile-management gate ("require a PIN to edit profiles"). Every management entry point
+    // (options dialog from a tile, Add profile) goes through runGated. The session it is judged
+    // from is the same one as the kids lock: the picker is nobody's session.
+    var editGate by remember { mutableStateOf<ProfileEditGateState>(ProfileEditGateState.Closed) }
+    var pendingManagement by remember { mutableStateOf<((gated: Boolean) -> Unit)?>(null) }
+    fun applyGate(next: ProfileEditGateState) {
+        editGate = next
+        when (next) {
+            is ProfileEditGateState.EnterPin -> {
+                pinOverlayState = ProfilePinOverlayState.VerifyForEditGate(next.guardian)
+                pinOverlayError = when (val error = next.error) {
+                    ProfileEditGateError.WrongPin -> context.getString(R.string.profile_pin_invalid)
+                    is ProfileEditGateError.LockedOut -> context.getString(R.string.profile_pin_locked, error.retryAfterSeconds)
+                    null -> null
+                }
+            }
+            ProfileEditGateState.Unlocked -> {
+                if (pinOverlayState is ProfilePinOverlayState.VerifyForEditGate) {
+                    pinOverlayState = null
+                    pinOverlayError = null
+                }
+                val action = pendingManagement
+                pendingManagement = null
+                action?.invoke(true)
+            }
+            else -> {
+                if (pinOverlayState is ProfilePinOverlayState.VerifyForEditGate) {
+                    pinOverlayState = null
+                    pinOverlayError = null
+                }
+                if (next == ProfileEditGateState.Closed) pendingManagement = null
+            }
+        }
+    }
+    fun runGated(action: (gated: Boolean) -> Unit) {
+        if (editGate == ProfileEditGateState.Unlocked) {
+            action(false)
+            return
+        }
+        val next = ProfileEditGate.start(profiles, profilePinEnabled, editorOpenedFrom)
+        if (next == ProfileEditGateState.Unlocked) {
+            editGate = next
+            action(false)
+        } else {
+            pendingManagement = action
+            applyGate(next)
+        }
+    }
+    // UI backstop: a check still in flight past its deadline fails closed.
+    LaunchedEffect(editGate) {
+        val gate = editGate
+        if (gate is ProfileEditGateState.EnterPin && gate.checking) {
+            delay(ProfileEditGate.PIN_CHECK_DEADLINE_MS + 2_000L)
+            applyGate(ProfileEditGate.onDeadline(editGate))
+        }
+    }
+    // Unlock lasts until leaving profile management. On the picker that is when the last
+    // management surface closes; Settings > Manage profiles keeps it until the screen is left.
+    val managementOpen = longPressedProfile != null || profileToEdit != null || showCreateProfile ||
+        profileToDelete != null || settingsCopyTarget != null ||
+        (pinOverlayState != null && pinOverlayState !is ProfilePinOverlayState.Unlock)
+    LaunchedEffect(managementOpen) {
+        if (!managementOpen && !isManagementMode && editGate == ProfileEditGateState.Unlocked) {
+            editGate = ProfileEditGateState.Closed
+        }
+    }
     val screenTitle = if (isManagementMode) {
         stringResource(R.string.profile_manage_title)
     } else {
@@ -417,8 +515,10 @@ fun ProfileSelectionScreen(
                     onProfileFocused = onProfileFocusedChange,
                     onProfileSelected = { profile ->
                         if (isManagementMode) {
-                            suppressOptionsDialogFirstKeyUp = false
-                            longPressedProfile = profile
+                            runGated {
+                                suppressOptionsDialogFirstKeyUp = false
+                                longPressedProfile = profile
+                            }
                         } else {
                             if (profilePinEnabled[profile.id] == true) {
                                 pinOverlayError = null
@@ -429,23 +529,42 @@ fun ProfileSelectionScreen(
                         }
                     },
                     onProfileLongPress = { profile ->
-                        suppressOptionsDialogFirstKeyUp = true
-                        longPressedProfile = profile
+                        runGated { gated ->
+                            // After a PIN prompt the long-press key-up is long gone; suppressing
+                            // the first key-up then would swallow the user's first real press.
+                            suppressOptionsDialogFirstKeyUp = !gated
+                            longPressedProfile = profile
+                        }
                     },
-                    onAddProfileClick = { showCreateProfile = true }
+                    onAddProfileClick = { runGated { showCreateProfile = true } }
                 )
             } else {
                 ProfilePinOverlay(
                     state = activePinOverlay,
-                    isWorking = isPinOperationInProgress,
+                    isWorking = if (activePinOverlay is ProfilePinOverlayState.VerifyForEditGate) {
+                        (editGate as? ProfileEditGateState.EnterPin)?.checking == true
+                    } else {
+                        isPinOperationInProgress
+                    },
                     errorMessage = pinOverlayError,
                     onClearError = { pinOverlayError = null },
                     onDismiss = {
-                        pinOverlayState = null
-                        pinOverlayError = null
+                        if (activePinOverlay is ProfilePinOverlayState.VerifyForEditGate) {
+                            applyGate(ProfileEditGate.cancel(editGate))
+                        } else {
+                            pinOverlayState = null
+                            pinOverlayError = null
+                        }
                     },
                     onSubmit = { pin ->
                         when (activePinOverlay) {
+                            is ProfilePinOverlayState.VerifyForEditGate -> {
+                                applyGate(ProfileEditGate.submit(editGate))
+                                viewModel.checkEditGatePin(activePinOverlay.profile.id, pin) { check ->
+                                    applyGate(ProfileEditGate.onPinChecked(editGate, check))
+                                }
+                            }
+
                             is ProfilePinOverlayState.Set -> {
                                 viewModel.setProfilePin(
                                     activePinOverlay.profile.id,
@@ -563,14 +682,19 @@ fun ProfileSelectionScreen(
                 profiles = profiles,
                 avatarCatalog = avatarCatalog,
                 isCreating = isCreating,
+                canChangeKidsFlag = canChangeKidsFlag,
+                noPinHint = noPinHint,
+                noPinGuardian = noPinGuardian,
                 onDismiss = { if (!isCreating) showCreateProfile = false },
-                onCreateProfile = { name, colorHex, avatarId, copyFromProfileId, copyProviderCredentials ->
+                onCreateProfile = { name, colorHex, avatarId, copyFromProfileId, copyProviderCredentials, isKids ->
                     viewModel.createProfile(
                         name = name,
                         avatarColorHex = colorHex,
                         avatarId = avatarId,
                         copyFromProfileId = copyFromProfileId,
-                        copyProviderCredentials = copyProviderCredentials
+                        copyProviderCredentials = copyProviderCredentials,
+                        isKids = isKids,
+                        editorOpenedFrom = editorOpenedFrom
                     ) { result ->
                         when (result) {
                             is CreateProfileResult.Created -> {
@@ -604,10 +728,13 @@ fun ProfileSelectionScreen(
                 profileBackgroundCatalog = profileBackgroundCatalog,
                 hasProfileBackgroundAccess = hasProfileBackgroundAccess,
                 isSaving = isSaving,
+                canChangeKidsFlag = canChangeKidsFlag,
+                noPinHint = noPinHint,
+                noPinGuardian = noPinGuardian,
                 avatarUrlResolver = { avatarId -> viewModel.getAvatarImageUrl(avatarId) },
                 onDismiss = { profileToEdit = null },
                 onSaveProfile = { updated ->
-                    viewModel.updateProfile(updated)
+                    viewModel.updateProfile(updated, editorOpenedFrom)
                     profileToEdit = null
                 }
             )
@@ -645,6 +772,76 @@ fun ProfileSelectionScreen(
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Medium
                     )
+                }
+            }
+        }
+
+        // Profile-management gate: which adult approves (several guardians).
+        (editGate as? ProfileEditGateState.ChooseGuardian)?.let { gate ->
+            val firstGuardianFocusRequester = remember(gate) { FocusRequester() }
+            LaunchedEffect(gate) {
+                repeat(2) { withFrameNanos { } }
+                runCatching { firstGuardianFocusRequester.requestFocus() }
+            }
+            NuvioDialog(
+                onDismiss = { applyGate(ProfileEditGate.cancel(editGate)) },
+                title = stringResource(R.string.profile_edit_gate_choose_title),
+                subtitle = stringResource(R.string.profile_edit_gate_choose_subtitle),
+                width = 420.dp,
+                suppressFirstKeyUp = false
+            ) {
+                gate.guardians.forEachIndexed { index, guardian ->
+                    Button(
+                        onClick = { applyGate(ProfileEditGate.choose(editGate, guardian)) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(if (index == 0) Modifier.focusRequester(firstGuardianFocusRequester) else Modifier),
+                        colors = ButtonDefaults.colors(
+                            containerColor = NuvioTheme.colors.BackgroundCard,
+                            contentColor = NuvioTheme.colors.TextPrimary
+                        )
+                    ) {
+                        Text(guardian.name)
+                    }
+                }
+            }
+        }
+
+        // Profile-management gate: the PIN could not be checked. Stays shut; Retry asks again.
+        (editGate as? ProfileEditGateState.CheckFailed)?.let { gate ->
+            val retryFocusRequester = remember(gate) { FocusRequester() }
+            LaunchedEffect(gate) {
+                repeat(2) { withFrameNanos { } }
+                runCatching { retryFocusRequester.requestFocus() }
+            }
+            NuvioDialog(
+                onDismiss = { applyGate(ProfileEditGate.cancel(editGate)) },
+                title = stringResource(R.string.profile_edit_gate_check_failed),
+                subtitle = stringResource(R.string.profile_edit_gate_check_failed_subtitle),
+                width = 420.dp,
+                suppressFirstKeyUp = false
+            ) {
+                Button(
+                    onClick = { applyGate(ProfileEditGate.retry(editGate)) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(retryFocusRequester),
+                    colors = ButtonDefaults.colors(
+                        containerColor = NuvioTheme.colors.BackgroundCard,
+                        contentColor = NuvioTheme.colors.TextPrimary
+                    )
+                ) {
+                    Text(stringResource(R.string.action_retry))
+                }
+                Button(
+                    onClick = { applyGate(ProfileEditGate.cancel(editGate)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.colors(
+                        containerColor = NuvioTheme.colors.BackgroundCard,
+                        contentColor = NuvioTheme.colors.TextPrimary
+                    )
+                ) {
+                    Text(stringResource(R.string.action_cancel))
                 }
             }
         }
@@ -1129,6 +1326,13 @@ private fun ProfileCard(
         focusProgress
     )
     val nameWeight = if (isFocused) FontWeight.SemiBold else FontWeight.Medium
+    val primaryBadgeText = stringResource(R.string.profile_selection_primary_badge)
+    val kidsProfileText = stringResource(R.string.profile_kids_label)
+    val kidsTileDescription = listOfNotNull(
+        profile.name,
+        primaryBadgeText.takeIf { profile.isPrimary },
+        kidsProfileText
+    ).joinToString(", ")
 
     Column(
         modifier = Modifier
@@ -1180,7 +1384,11 @@ private fun ProfileCard(
                 enabled = enabled,
                 onClick = onClick
             )
-            .semantics { role = Role.Button }
+            .semantics {
+                role = Role.Button
+                // Tile reads "<name>, [PRIMARY,] Kids profile" — only kids tiles change.
+                if (profile.isKids) contentDescription = kidsTileDescription
+            }
             .padding(
                 horizontal = ProfileSelectionSpacing.CardPaddingHorizontal,
                 vertical = ProfileSelectionSpacing.CardPaddingVertical
@@ -1269,14 +1477,27 @@ private fun ProfileCard(
             modifier = Modifier.height(ProfileSelectionSpacing.MetaSlotHeight),
             contentAlignment = Alignment.TopCenter
         ) {
-            if (profile.isPrimary) {
-                Text(
-                    text = stringResource(R.string.profile_selection_primary_badge),
-                    color = Color(0xFFFFB300),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 0.8.sp
-                )
+            Row(horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)) {
+                if (profile.isPrimary) {
+                    Text(
+                        text = primaryBadgeText,
+                        color = Color(0xFFFFB300),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 0.8.sp
+                    )
+                }
+                if (profile.isKids) {
+                    // Same meta-slot styling as PRIMARY; follows the name colour so it brightens
+                    // with focus like the rest of the tile.
+                    Text(
+                        text = stringResource(R.string.profile_kids_tag),
+                        color = nameColor,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 0.8.sp
+                    )
+                }
             }
         }
     }
@@ -1426,13 +1647,17 @@ internal fun CreateProfileOverlay(
     profiles: List<UserProfile>,
     avatarCatalog: List<AvatarCatalogItem>,
     isCreating: Boolean,
+    canChangeKidsFlag: Boolean,
+    noPinHint: Boolean = false,
+    noPinGuardian: Boolean = false,
     onDismiss: () -> Unit,
     onCreateProfile: (
         name: String,
         colorHex: String,
         avatarId: String?,
         copyFromProfileId: Int?,
-        copyProviderCredentials: Boolean
+        copyProviderCredentials: Boolean,
+        isKids: Boolean
     ) -> Unit
 ) {
     BackHandler(onBack = onDismiss)
@@ -1444,11 +1669,13 @@ internal fun CreateProfileOverlay(
     var selectedCopySourceId by remember { mutableStateOf<Int?>(null) }
     var copyProviderCredentials by remember { mutableStateOf(false) }
     var showSettingsSourceDialog by remember { mutableStateOf(false) }
+    var isKids by remember { mutableStateOf(false) }
     val selectedAvatar = remember(avatarCatalog, selectedAvatarId) {
         avatarCatalog.find { it.id == selectedAvatarId }
     }
     val nameFocusRequester = remember { FocusRequester() }
     val settingsFocusRequester = remember { FocusRequester() }
+    val kidsFocusRequester = remember { FocusRequester() }
     val avatarFocusRequester = remember { FocusRequester() }
     var leftPanelFocusRequester by remember { mutableStateOf(nameFocusRequester) }
 
@@ -1520,7 +1747,8 @@ internal fun CreateProfileOverlay(
                                 selectedColorHex,
                                 selectedAvatarId,
                                 selectedCopySourceId,
-                                copyProviderCredentials
+                                copyProviderCredentials,
+                                isKids
                             )
                         }
                     )
@@ -1538,6 +1766,9 @@ internal fun CreateProfileOverlay(
                 Column(
                     modifier = Modifier
                         .width(ProfileSelectionSpacing.EditorPreviewWidth)
+                        // The kids row pushes this column past a 540dp-tall TV viewport; D-pad
+                        // focus scrolls it into view instead of the panel clipping.
+                        .verticalScroll(rememberScrollState())
                         .padding(
                             start = NuvioTheme.spacing.xl,
                             top = NuvioTheme.spacing.md,
@@ -1597,6 +1828,23 @@ internal fun CreateProfileOverlay(
                             },
                         enabled = !isCreating,
                         onClick = { showSettingsSourceDialog = true }
+                    )
+
+                    KidsProfileToggleRow(
+                        checked = isKids,
+                        canChange = canChangeKidsFlag && !isCreating,
+                        lockedByKidsProfile = !canChangeKidsFlag,
+                        showNoPinHint = noPinHint || (noPinGuardian && isKids),
+                        onToggle = { isKids = !isKids },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(kidsFocusRequester)
+                            .focusProperties {
+                                if (avatarCatalog.isNotEmpty()) end = avatarFocusRequester
+                            }
+                            .onFocusChanged {
+                                if (it.isFocused) leftPanelFocusRequester = kidsFocusRequester
+                            }
                     )
 
                 }
@@ -1771,6 +2019,9 @@ internal fun EditProfileOverlay(
     profileBackgroundCatalog: List<ProfileBackgroundCatalogItem>,
     hasProfileBackgroundAccess: Boolean,
     isSaving: Boolean,
+    canChangeKidsFlag: Boolean,
+    noPinHint: Boolean = false,
+    noPinGuardian: Boolean = false,
     avatarUrlResolver: (String?) -> String?,
     onDismiss: () -> Unit,
     onSaveProfile: (UserProfile) -> Unit
@@ -1789,6 +2040,7 @@ internal fun EditProfileOverlay(
         mutableStateOf(profile.profileBackgroundUrl?.takeIf { it.isNotBlank() })
     }
     var selectedEditorTab by remember(profile.id) { mutableStateOf(ProfileEditorTab.Avatar) }
+    var isKids by remember(profile.id, profile.isKids) { mutableStateOf(profile.isKids) }
     var focusedAvatarName by remember { mutableStateOf<String?>(null) }
     val selectedAvatar = remember(avatarCatalog, selectedAvatarId) {
         avatarCatalog.find { it.id == selectedAvatarId }
@@ -1802,6 +2054,7 @@ internal fun EditProfileOverlay(
     }
     val nameFocusRequester = remember { FocusRequester() }
     val cancelFocusRequester = remember { FocusRequester() }
+    val kidsFocusRequester = remember { FocusRequester() }
     val avatarFocusRequester = remember { FocusRequester() }
     var leftPanelFocusRequester by remember { mutableStateOf(nameFocusRequester) }
 
@@ -1883,7 +2136,9 @@ internal fun EditProfileOverlay(
                                 avatarId = selectedAvatarId,
                                 avatarUrl = if (hasChangedAvatarSelection) null else profile.avatarUrl,
                                 profileBackgroundId = selectedBackgroundId,
-                                profileBackgroundUrl = selectedBackgroundUrl
+                                profileBackgroundUrl = selectedBackgroundUrl,
+                                // Locked: the toggle can't move, and the VM backstop keeps the stored value.
+                                isKids = isKids
                             )
                         )
                     }
@@ -1901,6 +2156,9 @@ internal fun EditProfileOverlay(
                 Column(
                     modifier = Modifier
                         .width(ProfileSelectionSpacing.EditorPreviewWidth)
+                        // The kids row pushes this column past a 540dp-tall TV viewport; D-pad
+                        // focus scrolls it into view instead of the panel clipping.
+                        .verticalScroll(rememberScrollState())
                         .padding(start = NuvioTheme.spacing.xl, top = NuvioTheme.spacing.xl + ProfileSelectionSpacing.EditorPreviewTopOffset, end = NuvioTheme.spacing.xl, bottom = NuvioTheme.spacing.xl),
                     verticalArrangement = Arrangement.spacedBy(18.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
@@ -1933,6 +2191,25 @@ internal fun EditProfileOverlay(
                             selectedEditorTab == ProfileEditorTab.Avatar && avatarCatalog.isNotEmpty()
                         },
                         onFocused = { leftPanelFocusRequester = nameFocusRequester }
+                    )
+
+                    KidsProfileToggleRow(
+                        checked = isKids,
+                        canChange = canChangeKidsFlag && !isSaving,
+                        lockedByKidsProfile = !canChangeKidsFlag,
+                        showNoPinHint = noPinHint || (noPinGuardian && isKids),
+                        onToggle = { isKids = !isKids },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(kidsFocusRequester)
+                            .focusProperties {
+                                if (selectedEditorTab == ProfileEditorTab.Avatar && avatarCatalog.isNotEmpty()) {
+                                    end = avatarFocusRequester
+                                }
+                            }
+                            .onFocusChanged {
+                                if (it.isFocused) leftPanelFocusRequester = kidsFocusRequester
+                            }
                     )
 
                     OverlayButton(
@@ -2296,6 +2573,7 @@ private fun ProfilePinOverlay(
             state is ProfilePinOverlayState.VerifyCurrentForChange -> stringResource(R.string.profile_pin_overlay_change_verify_heading, state.profile.name)
             state is ProfilePinOverlayState.VerifyCurrentForRemove -> stringResource(R.string.profile_pin_overlay_remove_verify_heading, state.profile.name)
             state is ProfilePinOverlayState.VerifyCurrentForDelete -> stringResource(R.string.profile_pin_overlay_delete_verify_heading, state.profile.name)
+            state is ProfilePinOverlayState.VerifyForEditGate -> stringResource(R.string.profile_edit_gate_pin_heading, state.profile.name)
             entryStage == ProfilePinEntryStage.Confirm -> stringResource(R.string.profile_pin_overlay_confirm_heading)
             else -> stringResource(R.string.profile_pin_overlay_set_heading, state.profile.name)
         }
@@ -2307,6 +2585,7 @@ private fun ProfilePinOverlay(
             state is ProfilePinOverlayState.VerifyCurrentForChange -> stringResource(R.string.profile_pin_overlay_change_verify_support)
             state is ProfilePinOverlayState.VerifyCurrentForRemove -> stringResource(R.string.profile_pin_overlay_remove_verify_support)
             state is ProfilePinOverlayState.VerifyCurrentForDelete -> stringResource(R.string.profile_pin_overlay_delete_verify_support)
+            state is ProfilePinOverlayState.VerifyForEditGate -> stringResource(R.string.profile_edit_gate_pin_support)
             entryStage == ProfilePinEntryStage.Confirm -> stringResource(R.string.profile_pin_overlay_confirm_support)
             else -> stringResource(R.string.profile_pin_overlay_set_support)
         }
@@ -2367,7 +2646,8 @@ private fun ProfilePinOverlay(
             if (state is ProfilePinOverlayState.Unlock ||
                 state is ProfilePinOverlayState.VerifyCurrentForChange ||
                 state is ProfilePinOverlayState.VerifyCurrentForRemove ||
-                state is ProfilePinOverlayState.VerifyCurrentForDelete
+                state is ProfilePinOverlayState.VerifyCurrentForDelete ||
+                state is ProfilePinOverlayState.VerifyForEditGate
             ) {
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
@@ -2530,6 +2810,114 @@ private fun ProfilePinBoxes(
             }
         }
     }
+    }
+}
+
+/**
+ * "Kids profile" switch for the create/edit overlays. Styled like [OverlayButton] (the overlay's
+ * other options) with the settings toggle pill. When the policy locks it, it stays FOCUSABLE so a
+ * D-pad user can still land on it and read why — it just doesn't toggle (never a focus trap: the
+ * surrounding focusProperties still route out of it).
+ */
+@Composable
+private fun KidsProfileToggleRow(
+    checked: Boolean,
+    canChange: Boolean,
+    lockedByKidsProfile: Boolean,
+    showNoPinHint: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var isFocused by remember { mutableStateOf(false) }
+    val interactionSource = remember { MutableInteractionSource() }
+    val bgColor by animateColorAsState(
+        targetValue = if (isFocused) NuvioTheme.colors.FocusBackground else Color.White.copy(alpha = 0.06f),
+        animationSpec = tween(120),
+        label = "kidsRowBg"
+    )
+    val borderWidth by animateDpAsState(
+        targetValue = if (isFocused) NuvioTheme.spacing.xxs else NuvioTheme.spacing.hairline,
+        animationSpec = tween(120),
+        label = "kidsRowBorderWidth"
+    )
+    val titleColor = when {
+        isFocused -> NuvioTheme.colors.FocusContent
+        canChange -> NuvioTheme.colors.TextPrimary
+        else -> NuvioTheme.colors.TextSecondary
+    }
+    val shape = RoundedCornerShape(NuvioTheme.radii.md)
+
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .background(bgColor)
+            .border(
+                border = if (isFocused) {
+                    NuvioTheme.focusRing.border(borderWidth)
+                } else {
+                    BorderStroke(borderWidth, NuvioTheme.colors.Border)
+                },
+                shape = shape
+            )
+            .onFocusChanged { isFocused = it.isFocused }
+            .focusable(interactionSource = interactionSource)
+            .onPreviewKeyEvent { event ->
+                val native = event.nativeKeyEvent
+                if (canChange && native.action == AndroidKeyEvent.ACTION_UP && isProfileSelectKey(native.keyCode)) {
+                    onToggle()
+                    true
+                } else {
+                    false
+                }
+            }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                enabled = canChange,
+                onClick = onToggle
+            )
+            .semantics(mergeDescendants = true) {
+                role = Role.Switch
+                toggleableState = if (checked) ToggleableState.On else ToggleableState.Off
+                if (!canChange) disabled()
+            }
+            .padding(horizontal = NuvioTheme.spacing.lg, vertical = NuvioTheme.spacing.md),
+        verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xs)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = stringResource(R.string.profile_kids_label),
+                color = titleColor,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Spacer(modifier = Modifier.width(NuvioTheme.spacing.sm))
+            SettingsTogglePill(checked = checked, enabled = canChange)
+        }
+        Text(
+            text = stringResource(R.string.profile_kids_supporting),
+            color = if (isFocused) NuvioTheme.colors.FocusContent else NuvioTheme.colors.TextTertiary,
+            fontSize = 12.sp
+        )
+        if (showNoPinHint) {
+            // Hint only (ProfileEditGatePolicy.noPinHint): never blocks anything.
+            Text(
+                text = stringResource(R.string.profile_kids_no_pin_hint),
+                color = if (isFocused) NuvioTheme.colors.FocusContent else NuvioTheme.colors.TextTertiary,
+                fontSize = 12.sp
+            )
+        }
+        if (lockedByKidsProfile) {
+            Text(
+                text = stringResource(R.string.profile_kids_locked),
+                color = if (isFocused) NuvioTheme.colors.FocusContent else NuvioTheme.colors.TextSecondary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium
+            )
+        }
     }
 }
 

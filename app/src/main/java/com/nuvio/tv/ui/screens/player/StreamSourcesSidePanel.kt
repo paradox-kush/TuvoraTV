@@ -54,7 +54,9 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import com.nuvio.tv.domain.model.Stream
+import com.nuvio.tv.ui.components.IptvFirstFilterChip
 import com.nuvio.tv.ui.components.LoadingIndicator
+import com.nuvio.tv.ui.screens.stream.IptvFirstSwitchPolicy
 import com.nuvio.tv.ui.components.SourceChipStatus
 import com.nuvio.tv.ui.theme.NuvioTheme
 import androidx.compose.ui.res.stringResource
@@ -70,6 +72,7 @@ internal fun StreamSourcesSidePanel(
     onClose: () -> Unit,
     onReload: () -> Unit,
     onAddonFilterSelected: (String?) -> Unit,
+    onIptvFirstChanged: (Boolean) -> Unit = {},
     onStreamSelected: (Stream) -> Unit,
     onExpandStreams: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -147,6 +150,14 @@ internal fun StreamSourcesSidePanel(
     var focusedStreamKey by remember { mutableStateOf<String?>(null) }
     var closeButtonHasFocus by remember { mutableStateOf(false) }
     var chipsHasFocus by remember { mutableStateOf(false) }
+    // F100: inline switch between the chips and the list. UP from the first stream lands on it, UP
+    // again returns to the chip, DOWN goes back to the first stream; initial focus is untouched.
+    val showIptvSwitch = remember(uiState.sourceAllStreams) {
+        IptvFirstSwitchPolicy.shouldShowForStreams(uiState.sourceAllStreams)
+    }
+    val iptvSwitchFocusRequester = remember { FocusRequester() }
+    var iptvSwitchHasFocus by remember { mutableStateOf(false) }
+    var chipIndexBehindSwitch by remember { mutableStateOf(1) }
 
     LaunchedEffect(streamKeys, focusedStreamKey, userMovedFromFirstResult) {
         if (!userMovedFromFirstResult) return@LaunchedEffect
@@ -158,7 +169,7 @@ internal fun StreamSourcesSidePanel(
         if (newIndex < firstVisible || newIndex > lastVisible) {
             streamListState.scrollToItem(newIndex)
         }
-        if (closeButtonHasFocus || chipsHasFocus) return@LaunchedEffect
+        if (closeButtonHasFocus || chipsHasFocus || iptvSwitchHasFocus) return@LaunchedEffect
         val requester = if (key == firstStreamKey) {
             streamsFocusRequester
         } else {
@@ -375,6 +386,28 @@ internal fun StreamSourcesSidePanel(
                 }
             }
 
+            if (showIptvSwitch) {
+                IptvFirstFilterChip(
+                    checked = uiState.sourceIptvFirst,
+                    onCheckedChange = onIptvFirstChanged,
+                    modifier = Modifier
+                        .padding(top = NuvioTheme.spacing.sm)
+                        .focusRequester(iptvSwitchFocusRequester)
+                        .onFocusChanged { iptvSwitchHasFocus = it.isFocused }
+                        .onKeyEvent { event ->
+                            if (event.nativeKeyEvent.action != KeyEvent.ACTION_DOWN) return@onKeyEvent false
+                            when (event.key) {
+                                Key.DirectionUp -> { requestChipFocus(chipIndexBehindSwitch); true }
+                                Key.DirectionDown -> {
+                                    runCatching { streamsFocusRequester.requestFocus() }
+                                    true
+                                }
+                                else -> false
+                            }
+                        }
+                )
+            }
+
             Spacer(modifier = Modifier.height(NuvioTheme.spacing.lg))
 
             when {
@@ -516,7 +549,13 @@ internal fun StreamSourcesSidePanel(
                                 onUpKey = if (index == 0 && chipFocusRequesters.isNotEmpty()) {{
                                     val idx = if (uiState.sourceSelectedAddonFilter == null) 1
                                               else orderedAddonNames.indexOf(uiState.sourceSelectedAddonFilter) + 2
-                                    requestChipFocus(idx)
+                                    if (showIptvSwitch) {
+                                        chipIndexBehindSwitch = idx
+                                        userMovedFromFirstResult = true
+                                        runCatching { iptvSwitchFocusRequester.requestFocus() }
+                                    } else {
+                                        requestChipFocus(idx)
+                                    }
                                 }} else null
                             )
                         }

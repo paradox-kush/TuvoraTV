@@ -639,8 +639,21 @@ internal fun PlayerRuntimeController.initializePlayer(
                     "BUFFER_GATE: engine=exo-stock master=off; DefaultLoadControl " +
                             "(1.5s back buffer, no VOD cache) host=${url.safeHost()}"
                 )
+                // B319: no byte target here meant media3's 137.5 MB default on the Java heap.
+                val plan = VodStockLoadControlPolicy.plan(
+                    lowMemoryTier = playerMemoryBudget?.isLowMemoryTier() ?: false,
+                    targetBufferBytes = playerMemoryBudget
+                        ?.exoTargetBufferBytes(Runtime.getRuntime().maxMemory())
+                        ?: VodStockLoadControlPolicy.fallbackTargetBytes(Runtime.getRuntime().maxMemory()),
+                )
                 DefaultLoadControl.Builder()
-                    .setBackBuffer(1_500, /* retainBackBufferFromKeyframe = */ true)
+                    .setTargetBufferBytes(plan.targetBufferBytes)
+                    .setPrioritizeTimeOverSizeThresholds(plan.prioritizeTimeOverSizeThresholds)
+                    .setBufferDurationsMs(
+                        plan.minBufferMs, plan.maxBufferMs,
+                        plan.bufferForPlaybackMs, plan.bufferForPlaybackAfterRebufferMs
+                    )
+                    .setBackBuffer(plan.backBufferMs, plan.retainBackBufferFromKeyframe)
                     .build()
             }
             _loadControl = loadControl

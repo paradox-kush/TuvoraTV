@@ -183,6 +183,24 @@ class BoundedLoadTest {
         assertEquals("at most 10 row failures per process", 10, events.count { it.second["surface"] == "hub_row" })
     }
 
+    // B294 (reopened): an EMPTY Stalker Series row looked exactly like a row that never loaded, and nothing said which.
+    @Test
+    fun `an empty hub row is reported and a full one still is not`() = runTest {
+        val report = mapOf<String, Any>("source_type" to "stalker", "section" to "series")
+        BoundedLoad.run(LoadSurface.HUB_ROW, isEmpty = { it: List<Int> -> it.isEmpty() }, report = report) { listOf(1) }
+        BoundedLoad.run(LoadSurface.HUB_ROW, isEmpty = { it: List<Int> -> it.isEmpty() }, report = report) { emptyList<Int>() }
+
+        val loads = events.filter { it.first == "iptv_load" }.map { it.second }
+        assertEquals("only the empty row is reported", listOf("hub_row" to "empty"), loads.map { it["surface"] to it["outcome"] })
+        assertEquals("the section rides along", "series", loads.single()["section"])
+    }
+
+    @Test
+    fun `empty hub row reports are capped per process like failures`() = runTest {
+        repeat(25) { BoundedLoad.run(LoadSurface.HUB_ROW, isEmpty = { it: List<Int> -> it.isEmpty() }) { emptyList<Int>() } }
+        assertEquals("at most 10 per process", 10, events.count { it.second["surface"] == "hub_row" })
+    }
+
     // Stands in for an R8-renamed class: TV sent error_type=h3 / o3 / y0 for guide_history.
     private class h3(message: String) : IllegalStateException(message)
 

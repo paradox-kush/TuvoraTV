@@ -169,3 +169,9 @@
 # Audio Sync speech recognition uses JNI to read configuration fields by name.
 -keep class com.k2fsa.sherpa.onnx.** { *; }
 -keep interface com.k2fsa.sherpa.onnx.** { *; }
+
+# Crash telemetry sends exception class names to PostHog (B321). Without this, R8 renamed
+# them ("rn", "ao") and merged trivial ones, so TV 1.27.0 process-exit reports arrived typed as
+# IptvSearchNotReadyException. Keep the names of our own Throwables (shrinking still allowed).
+-keepnames class com.nuvio.** extends java.lang.Throwable
+-keepnames class com.tuvora.** extends java.lang.Throwable

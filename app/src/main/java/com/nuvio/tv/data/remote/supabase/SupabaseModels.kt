@@ -265,6 +265,8 @@ data class SupabaseProfile(
     @SerialName("avatar_url") val avatarUrl: String? = null,
     @SerialName("profile_background_id") val profileBackgroundId: String? = null,
     @SerialName("profile_background_url") val profileBackgroundUrl: String? = null,
+    // Absent on servers before 20261206120000_profiles_is_kids — default false.
+    @SerialName("is_kids") val isKids: Boolean = false,
     @SerialName("created_at") val createdAt: String? = null,
     @SerialName("updated_at") val updatedAt: String? = null
 )

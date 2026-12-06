@@ -14,7 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -41,6 +41,38 @@ sealed class SetProfilePinResult {
     object CurrentPinRequired : SetProfilePinResult()
     data class Failure(val throwable: Throwable) : SetProfilePinResult()
 }
+
+/**
+ * One `sync_push_profiles` entry. `is_kids` is ALWAYS sent: the server only changes the flag when
+ * the key is present (so old builds can't reset it), which means a new build that dropped the key
+ * would silently freeze the flag server-side. Pinned by ProfileKidsMarkerTest.
+ */
+internal fun profilePushEntry(profile: UserProfile): JsonObject = buildJsonObject {
+    put("profile_index", profile.id)
+    put("name", profile.name)
+    put("avatar_color_hex", profile.avatarColorHex)
+    put("uses_primary_addons", profile.usesPrimaryAddons)
+    put("uses_primary_plugins", profile.usesPrimaryPlugins)
+    put("avatar_id", if (profile.avatarUrl.isNullOrBlank()) profile.avatarId else null)
+    put("avatar_url", profile.avatarUrl?.takeIf { it.isNotBlank() })
+    put("profile_background_id", profile.profileBackgroundId)
+    put("profile_background_url", profile.profileBackgroundUrl?.takeIf { it.isNotBlank() })
+    put("is_kids", profile.isKids)
+}
+
+/** `sync_pull_profiles` row -> domain. Every field is carried; `is_kids` defaults false when absent. */
+internal fun SupabaseProfile.toUserProfile(): UserProfile = UserProfile(
+    id = profileIndex,
+    name = name,
+    avatarColorHex = avatarColorHex,
+    usesPrimaryAddons = usesPrimaryAddons,
+    usesPrimaryPlugins = usesPrimaryPlugins,
+    avatarId = avatarId,
+    avatarUrl = avatarUrl,
+    profileBackgroundId = profileBackgroundId,
+    profileBackgroundUrl = profileBackgroundUrl,
+    isKids = isKids
+)
 
 @Singleton
 class ProfileSyncService @Inject constructor(
@@ -82,17 +114,7 @@ class ProfileSyncService @Inject constructor(
                 put("p_client_max_profiles", ProfileManager.MAX_PROFILES)
                 put("p_profiles", buildJsonArray {
                     profiles.forEach { profile ->
-                        addJsonObject {
-                            put("profile_index", profile.id)
-                            put("name", profile.name)
-                            put("avatar_color_hex", profile.avatarColorHex)
-                            put("uses_primary_addons", profile.usesPrimaryAddons)
-                            put("uses_primary_plugins", profile.usesPrimaryPlugins)
-                            put("avatar_id", if (profile.avatarUrl.isNullOrBlank()) profile.avatarId else null)
-                            put("avatar_url", profile.avatarUrl?.takeIf { it.isNotBlank() })
-                            put("profile_background_id", profile.profileBackgroundId)
-                            put("profile_background_url", profile.profileBackgroundUrl?.takeIf { it.isNotBlank() })
-                        }
+                        add(profilePushEntry(profile))
                     }
                 })
                 putSyncOriginClientId(syncClientIdentity)
@@ -133,19 +155,7 @@ class ProfileSyncService @Inject constructor(
 
                 Log.d(TAG, "pullFromRemote: fetched ${remote.size} profiles from Supabase")
 
-                val profiles = remote.map { entry ->
-                    UserProfile(
-                        id = entry.profileIndex,
-                        name = entry.name,
-                        avatarColorHex = entry.avatarColorHex,
-                        usesPrimaryAddons = entry.usesPrimaryAddons,
-                        usesPrimaryPlugins = entry.usesPrimaryPlugins,
-                        avatarId = entry.avatarId,
-                        avatarUrl = entry.avatarUrl,
-                        profileBackgroundId = entry.profileBackgroundId,
-                        profileBackgroundUrl = entry.profileBackgroundUrl
-                    )
-                }
+                val profiles = remote.map { it.toUserProfile() }
 
                 if (profiles.isNotEmpty()) {
                     profileManager.replaceAllProfiles(profiles)

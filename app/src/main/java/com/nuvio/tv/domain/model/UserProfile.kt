@@ -9,7 +9,12 @@ data class UserProfile(
     val avatarId: String? = null,
     val avatarUrl: String? = null,
     val profileBackgroundId: String? = null,
-    val profileBackgroundUrl: String? = null
+    val profileBackgroundUrl: String? = null,
+    /**
+     * Kids-profile marker (wire `is_kids`). Today it only turns the Tuvora Assistant off for this
+     * profile (design D52); it does NOT filter what can be watched.
+     */
+    val isKids: Boolean = false
 ) {
     val isPrimary: Boolean get() = id == 1
 }

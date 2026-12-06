@@ -9,6 +9,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
@@ -56,6 +57,8 @@ private fun RatingBadge(
     val squareIconSize = iconSize * 0.75f
 
     val context = LocalContext.current
+    // Spoken name for the logo (TalkBack): the provider, not an unlabeled image.
+    val sourceName = ratingProviderLabelRes(provider)?.let { stringResource(it) }
     Row(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -87,7 +90,7 @@ private fun RatingBadge(
         }
         AsyncImage(
             model = model,
-            contentDescription = null,
+            contentDescription = sourceName,
             modifier = Modifier.size(if (provider == "imdb") iconSize else squareIconSize),
             contentScale = ContentScale.Fit
         )
@@ -97,6 +100,19 @@ private fun RatingBadge(
             color = NuvioTheme.extendedColors.textSecondary
         )
     }
+}
+
+/** The string resource naming a rating provider's logo for accessibility, or null for an unknown provider. */
+internal fun ratingProviderLabelRes(provider: String): Int? = when (provider) {
+    "trakt" -> R.string.mdblist_trakt_title
+    "imdb" -> R.string.mdblist_imdb_title
+    "tmdb" -> R.string.mdblist_tmdb_title
+    "letterboxd" -> R.string.mdblist_letterboxd_title
+    "mal" -> R.string.mdblist_mal_title
+    "tomatoes" -> R.string.mdblist_tomatoes_title
+    "audience" -> R.string.mdblist_audience_title
+    "metacritic" -> R.string.mdblist_metacritic_title
+    else -> null
 }
 
 private fun getRatingValue(ratings: MDBListRatings, provider: String): Double? = when (provider) {

@@ -414,26 +414,83 @@ private fun typicalDurationMs(sport: String?): Long {
     return (hours * 60 * 60 * 1000).toLong()
 }
 
-/** "YYYY-MM-DD" -> epoch ms at 00:00 UTC, or null. */
+/**
+ * "YYYY-MM-DD" -> epoch ms at 00:00 UTC, or null.
+ *
+ * B320: allocation-free. `fixture.startEpochMs` is a computed getter hit per fixture by every sort, filter and
+ * row render on the Sports hub (Main thread); the old `trim().split("-")` / `split("T")` / `split(":")` built
+ * ~10 strings and 3 lists per call, enough churn to OOM a low-RAM TV. Same accepted inputs as before.
+ */
 internal fun radarDateToEpochMs(date: String?): Long? {
-    val parts = date?.trim()?.split("-") ?: return null
-    if (parts.size != 3) return null
-    val y = parts[0].toIntOrNull() ?: return null
-    val m = parts[1].toIntOrNull() ?: return null
-    val d = parts[2].toIntOrNull() ?: return null
+    if (date == null) return null
+    var start = 0
+    var end = date.length
+    while (start < end && date[start].isWhitespace()) start++
+    while (end > start && date[end - 1].isWhitespace()) end--
+    return radarDateRangeToEpochMs(date, start, end)
+}
+
+private fun radarDateRangeToEpochMs(s: String, start: Int, end: Int): Long? {
+    val d1 = s.indexOf('-', start).takeIf { it in start until end } ?: return null
+    val d2 = s.indexOf('-', d1 + 1).takeIf { it in (d1 + 1) until end } ?: return null
+    if (s.indexOf('-', d2 + 1).let { it in (d2 + 1) until end }) return null // exactly 3 parts
+    val y = radarParseInt(s, start, d1) ?: return null
+    val m = radarParseInt(s, d1 + 1, d2) ?: return null
+    val d = radarParseInt(s, d2 + 1, end) ?: return null
     return daysFromCivil(y, m, d) * DAY_MS
 }
 
-/** "2026-07-02T14:00:00" or "2026-07-02 14:00:00" (UTC) -> epoch ms, or null. */
+/** "2026-07-02T14:00:00" or "2026-07-02 14:00:00" (UTC) -> epoch ms, or null. Allocation-free (B320). */
 internal fun radarTimestampToEpochMs(ts: String?): Long? {
-    val t = ts?.trim()?.replace(' ', 'T') ?: return null
-    val dateAndTime = t.split("T")
-    val dayMs = radarDateToEpochMs(dateAndTime.getOrNull(0)) ?: return null
-    val hms = dateAndTime.getOrNull(1)?.removeSuffix("Z")?.split(":") ?: return dayMs
-    val h = hms.getOrNull(0)?.toIntOrNull() ?: 0
-    val min = hms.getOrNull(1)?.toIntOrNull() ?: 0
-    val s = hms.getOrNull(2)?.substringBefore('.')?.toIntOrNull() ?: 0
-    return dayMs + ((h * 60L + min) * 60L + s) * 1000L
+    if (ts == null) return null
+    var start = 0
+    var end = ts.length
+    while (start < end && ts[start].isWhitespace()) start++
+    while (end > start && ts[end - 1].isWhitespace()) end--
+    // ' ' and 'T' both separate the date from the time.
+    fun isSep(c: Char) = c == 'T' || c == ' '
+    var sep = start
+    while (sep < end && !isSep(ts[sep])) sep++
+    val dayMs = radarDateRangeToEpochMs(ts, start, sep) ?: return null
+    if (sep >= end) return dayMs
+    var timeStart = sep + 1
+    var timeEnd = timeStart
+    while (timeEnd < end && !isSep(ts[timeEnd])) timeEnd++
+    if (timeEnd > timeStart && ts[timeEnd - 1] == 'Z') timeEnd-- // removeSuffix("Z")
+    val c1 = ts.indexOf(':', timeStart).takeIf { it in timeStart until timeEnd } ?: timeEnd
+    val c2 = if (c1 < timeEnd) ts.indexOf(':', c1 + 1).takeIf { it in (c1 + 1) until timeEnd } ?: timeEnd else timeEnd
+    val h = radarParseInt(ts, timeStart, c1) ?: 0
+    val min = if (c1 < timeEnd) radarParseInt(ts, c1 + 1, c2) ?: 0 else 0
+    var secEnd = c2
+    if (c2 < timeEnd) {
+        secEnd = timeEnd
+        val dot = ts.indexOf('.', c2 + 1)
+        if (dot in (c2 + 1) until timeEnd) secEnd = dot
+    }
+    val sec = if (c2 < timeEnd) radarParseInt(ts, c2 + 1, secEnd) ?: 0 else 0
+    return dayMs + ((h * 60L + min) * 60L + sec) * 1000L
+}
+
+/** Int.toIntOrNull over `s[from, to)` without the substring: optional leading sign, then digits only. */
+private fun radarParseInt(s: String, from: Int, to: Int): Int? {
+    if (from >= to) return null
+    var i = from
+    var negative = false
+    if (s[i] == '-' || s[i] == '+') {
+        negative = s[i] == '-'
+        i++
+        if (i >= to) return null
+    }
+    var acc = 0L
+    while (i < to) {
+        val c = s[i]
+        if (c !in '0'..'9') return null
+        acc = acc * 10 + (c - '0')
+        if (acc > Int.MAX_VALUE.toLong() + 1) return null
+        i++
+    }
+    if (negative) acc = -acc
+    return if (acc in Int.MIN_VALUE.toLong()..Int.MAX_VALUE.toLong()) acc.toInt() else null
 }
 
 /** Howard Hinnant's days-from-civil: civil UTC date -> days since 1970-01-01. */

@@ -76,6 +76,7 @@ import android.view.KeyEvent
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import androidx.compose.ui.platform.LocalContext
@@ -104,6 +105,7 @@ import com.nuvio.tv.core.streams.StreamBadgePlacement
 import com.nuvio.tv.core.streams.StreamBadgeSettings
 import com.nuvio.tv.data.local.PlayerPreference
 import com.nuvio.tv.domain.model.Stream
+import com.nuvio.tv.ui.components.IptvFirstFilterChip
 import com.nuvio.tv.ui.components.SourceChipItem
 import com.nuvio.tv.ui.components.SourceChipStatus
 import com.nuvio.tv.ui.components.P2pConsentDialog
@@ -561,6 +563,9 @@ fun StreamScreen(
                     hasBadgeRules = streamBadgeSettings.rules.hasImport,
                     onAddonFilterSelected = { viewModel.onEvent(StreamScreenEvent.OnAddonFilterSelected(it)) },
                     onRefresh = { viewModel.onEvent(StreamScreenEvent.OnRefresh) },
+                    showIptvFirstSwitch = uiState.showIptvFirstSwitch,
+                    iptvFirst = uiState.iptvFirst,
+                    onIptvFirstChanged = { viewModel.onEvent(StreamScreenEvent.OnIptvFirstChanged(it)) },
                     sharedStream = sharedStream,
                     partySource = partySource,
                     onSharedStreamSelected = { stream ->
@@ -899,6 +904,9 @@ internal fun RightStreamSection(
     hasBadgeRules: Boolean = false,
     onAddonFilterSelected: (String?) -> Unit,
     onRefresh: () -> Unit,
+    showIptvFirstSwitch: Boolean = false,
+    iptvFirst: Boolean = false,
+    onIptvFirstChanged: (Boolean) -> Unit = {},
     sharedStream: SharedStream?,
     partySource: PartySource?,
     onSharedStreamSelected: (Stream) -> Unit,
@@ -999,6 +1007,12 @@ internal fun RightStreamSection(
         }
         trackedFirstStreamKey = firstStreamKey
     }
+    // F100: the inline switch sits between the chips and the list. UP from the first stream lands on
+    // it (when shown); UP again returns to the chip the list would have gone to; DOWN refocuses the
+    // first stream. Initial focus is untouched: it is still assigned to the first stream.
+    val iptvSwitchFocusRequester = remember { FocusRequester() }
+    var chipIndexBehindSwitch by remember { mutableStateOf(1) }
+    var iptvSwitchHasFocus by remember { mutableStateOf(false) }
     fun requestChipFocus(index: Int) {
         if (index !in chipFocusRequesters.indices) return
         userMovedFromFirstResult = true
@@ -1092,6 +1106,28 @@ internal fun RightStreamSection(
                     }
                 }
 
+                if (showIptvFirstSwitch) {
+                    IptvFirstFilterChip(
+                        checked = iptvFirst,
+                        onCheckedChange = onIptvFirstChanged,
+                        modifier = Modifier
+                            .padding(bottom = NuvioTheme.spacing.sm)
+                            .focusRequester(iptvSwitchFocusRequester)
+                            .onFocusChanged { iptvSwitchHasFocus = it.isFocused }
+                            .onPreviewKeyEvent { event ->
+                                if (event.nativeKeyEvent.action != KeyEvent.ACTION_DOWN) return@onPreviewKeyEvent false
+                                when (event.key) {
+                                    Key.DirectionUp -> { requestChipFocus(chipIndexBehindSwitch); true }
+                                    Key.DirectionDown -> {
+                                        if (streams.isNotEmpty()) firstStreamFocusRequestId += 1
+                                        true
+                                    }
+                                    else -> false
+                                }
+                            }
+                    )
+                }
+
                 // F38: add-ons that answered with no links are not listed; they are named here, never silently dropped.
                 if (noLinkSources.isNotEmpty() && !isLoading) {
                     NoLinkSourcesNote(noLinkSources)
@@ -1140,13 +1176,22 @@ internal fun RightStreamSection(
                                 hasBadgeRules = hasBadgeRules,
                                 onAddonFilterSelected = { onAddonFilterSelectedGuarded(it) },
                                 orderedAddonNames = orderedAddonNames,
-                                onRequestChipFocus = { requestChipFocus(it) },
+                                onRequestChipFocus = { index ->
+                                    if (showIptvFirstSwitch) {
+                                        chipIndexBehindSwitch = index
+                                        userMovedFromFirstResult = true
+                                        runCatching { iptvSwitchFocusRequester.requestFocus() }
+                                    } else {
+                                        requestChipFocus(index)
+                                    }
+                                },
                                 onUserNavigatedFromFirstResult = {
                                     userMovedFromFirstResult = true
                                 },
                                 onFocusedStreamKeyChanged = { focusedStreamKeyInList = it },
                                 onFocusChanged = { listHasFocus = it },
-                                onExpandStreams = onExpandStreams
+                                onExpandStreams = onExpandStreams,
+                                suppressFocusFollow = iptvSwitchHasFocus
                             )
                         }
                     }
@@ -1326,7 +1371,9 @@ private fun StreamsList(
     onUserNavigatedFromFirstResult: () -> Unit = {},
     onFocusedStreamKeyChanged: (String?) -> Unit = {},
     onFocusChanged: (Boolean) -> Unit = {},
-    onExpandStreams: () -> Unit = {}
+    onExpandStreams: () -> Unit = {},
+    // F100: while the inline "IPTV first" switch has focus, a re-order must not pull focus back into the list.
+    suppressFocusFollow: Boolean = false
 ) {
     val isRtl = isRtlLayout()
     val lastKeyRepeatDispatchRef = remember { java.util.concurrent.atomic.AtomicLong(0L) }
@@ -1372,7 +1419,7 @@ private fun StreamsList(
                     streamListState.scrollToItem(correctedFirst, streamListState.firstVisibleItemScrollOffset)
                 } catch (_: Exception) { }
                 withFrameNanos { }
-                runCatching { streamFocusRequesters[key]?.requestFocus() }
+                if (!suppressFocusFollow) runCatching { streamFocusRequesters[key]?.requestFocus() }
             }
         }
     }
