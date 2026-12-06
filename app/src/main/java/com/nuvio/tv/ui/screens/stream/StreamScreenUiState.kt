@@ -39,8 +39,12 @@ data class StreamScreenUiState(
     val error: String? = null,
     val playbackErrorMessage: String? = null,
     /** F38: add-ons that answered with no playable links: hidden from the list, named under the chips. */
-    val noLinkSources: List<NoLinkSource> = emptyList()
+    val noLinkSources: List<NoLinkSource> = emptyList(),
+    /** F100: current "Show IPTV sources first" value, for the inline switch above the list. */
+    val iptvFirst: Boolean = false
 ) {
+    /** F100: the inline "IPTV first" switch shows only when IPTV and add-on sources are both listed. */
+    val showIptvFirstSwitch: Boolean get() = IptvFirstSwitchPolicy.shouldShow(addonStreams)
     val isEpisode: Boolean get() = season != null && episode != null
 }
 
@@ -48,6 +52,7 @@ sealed class StreamScreenEvent {
     data class OnAddonFilterSelected(val addonName: String?) : StreamScreenEvent()
     data class OnStreamSelected(val stream: Stream) : StreamScreenEvent()
     data object OnAutoPlayConsumed : StreamScreenEvent()
+    data class OnIptvFirstChanged(val enabled: Boolean) : StreamScreenEvent()
     data object OnRefresh : StreamScreenEvent()
     data object OnRetry : StreamScreenEvent()
     data object OnBackPress : StreamScreenEvent()
