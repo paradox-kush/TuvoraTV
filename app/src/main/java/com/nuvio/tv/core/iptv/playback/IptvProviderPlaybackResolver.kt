@@ -100,6 +100,8 @@ internal sealed interface ProviderLinkResult {
         val url: String,
         /** B259: the Stalker session's identity right after the mint; null for every other source. */
         val stalkerIdentity: com.nuvio.tv.core.iptv.stalker.StalkerStreamIdentity? = null,
+        /** B275: a Stalker live link that was the channel's static cmd rather than a create_link. */
+        val staticLink: Boolean = false,
     ) : ProviderLinkResult {
         override fun toString(): String = "ProviderLinkResult.Resolved(hasUrl=true)"
     }
@@ -158,7 +160,8 @@ class IptvProviderPlaybackResolverFactory internal constructor(
                         null
                     }
                 }
-                ProviderLinkResult.Resolved(url, identity)
+                val staticLink = kind == "live" && (client as? StalkerClient)?.lastLiveLinkWasStatic(account) == true
+                ProviderLinkResult.Resolved(url, identity, staticLink)
             } else {
                 val reason = when (client.lastResolveError) {
                     StalkerClient.SESSION_LIMIT_MESSAGE -> ProviderLinkFailureReason.SESSION_LIMIT
@@ -327,6 +330,7 @@ class IptvProviderPlaybackResolver internal constructor(
             is ProviderLinkResult.Resolved -> mapped(
                 account, selection, link.url, dialect = null, link.stalkerIdentity, context,
                 channelHeaders = channelHeadersFor(account, selection, streamId),
+                staticLink = link.staticLink,
             )
             is ProviderLinkResult.Unavailable -> unavailable(link.reason)
         }
@@ -463,6 +467,7 @@ class IptvProviderPlaybackResolver internal constructor(
         stalkerIdentity: com.nuvio.tv.core.iptv.stalker.StalkerStreamIdentity? = null,
         context: ProviderResolutionContext? = null,
         channelHeaders: com.nuvio.tv.core.iptv.content.M3uChannelHeaders? = null,
+        staticLink: Boolean = false,
     ): PlaybackResult<ResolvedPlaybackRequest> {
         if (url.isBlank()) return unavailable(deterministic = true)
         val declared = declaredTransport(selection, dialect)
@@ -497,6 +502,22 @@ class IptvProviderPlaybackResolver internal constructor(
             )
         } else {
             null
+        }
+        if (selection.contentType == ContentType.LIVE) {
+            // B275: the failure report's Stalker categories for this tune (an empty map clears a previous channel's).
+            com.nuvio.tv.core.iptv.stalker.StalkerFailureContext.set(
+                if (stalkerHeaders != null) {
+                    com.nuvio.tv.core.iptv.stalker.StalkerFailureFactsPolicy.facts(
+                        profile = stalkerHeaders.profile,
+                        staticUrl = staticLink,
+                        remint = context != null && context.trigger != ProviderResolutionTrigger.INITIAL,
+                        portalBase = stalkerIdentity?.portalBase,
+                        streamUrl = url,
+                    )
+                } else {
+                    emptyMap()
+                },
+            )
         }
         val dnsPolicy = account.cleanDnsPolicy()
         val mapped = mapper.map(

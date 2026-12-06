@@ -68,6 +68,13 @@ class StalkerClient @Inject constructor(
     // (create_link's stable input) is persisted per row; only the single-use play URL never is.
     private val liveMutex = Mutex()
 
+    // B275: whether each playlist's latest live resolve used the channel's static cmd (no create_link), for the failure
+    // report's `stalker_link` category. In memory; read right after the resolve.
+    private val liveLinkStatic = ConcurrentHashMap<String, Boolean>()
+
+    /** True when the latest live resolve for [acc] returned the static cmd URL rather than a create_link. */
+    fun lastLiveLinkWasStatic(acc: XtreamAccount): Boolean = liveLinkStatic[acc.id] == true
+
     // Bulk EPG lands in IptvContentDb.epg_programmes (streamed, chunk-inserted — see
     // [ensureBulkEpg]); nothing guide-sized is retained in memory anymore. This set only marks
     // portals whose get_epg_info genuinely has no data, so they use the per-channel fallback.
@@ -727,7 +734,8 @@ class StalkerClient @Inject constructor(
         return when {
             kind == "live" -> {
                 val cmd = liveCmd(acc, streamId) ?: return null
-                staticUrlOrNull(acc, "itv", streamId, cmd, forceFresh)?.let { return it }
+                staticUrlOrNull(acc, "itv", streamId, cmd, forceFresh)?.let { liveLinkStatic[acc.id] = true; return it }
+                liveLinkStatic[acc.id] = false
                 createLink(session, "itv", cmd)
             }
             kind == "movie" -> {
