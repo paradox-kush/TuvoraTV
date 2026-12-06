@@ -1,0 +1,20 @@
+package com.nuvio.tv.core.contracts
+
+import androidx.compose.runtime.Composable
+import kotlinx.coroutines.flow.StateFlow
+
+/**
+ * Neutral seam between upstream-aligned code (MainActivity's sidebar) and the fork's assistant, "Ask". The fork side
+ * implements and binds it in `core/di/AssistantModule`; nothing upstream-aligned names an assistant type.
+ */
+interface AssistantEntry {
+    /** Whether the sidebar shows "Ask": false on a Kids profile (no assistant for kids) and in self-hosted builds. */
+    val available: StateFlow<Boolean>
+
+    /** The sidebar's "Ask" was pressed (DR-47): opens the panel over the current screen. */
+    fun open()
+
+    /** The panel and its connect screen, drawn inside the activity's root. Draws nothing while closed. */
+    @Composable
+    fun Host()
+}
