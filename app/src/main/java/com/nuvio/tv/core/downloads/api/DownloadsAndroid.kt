@@ -14,7 +14,6 @@ import com.nuvio.tv.core.downloads.internal.DownloadsRunners
 import com.nuvio.tv.core.downloads.internal.DownloadsRuntime
 import com.nuvio.tv.core.downloads.internal.DownloadsStore
 import java.io.File
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -54,10 +53,11 @@ object DownloadsAndroid {
      * or a foreground worker, so this is where interrupted downloads resume.
      */
     fun installAppStartHook(app: Application, port: () -> DownloadsPort) {
-        val done = AtomicBoolean(false)
+        // B322: the port lookup can wait on a Hilt lock behind background start-up work; never do it on Main.
+        val kick = com.nuvio.tv.core.startup.OnceOffMain()
         app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             override fun onActivityStarted(activity: Activity) {
-                if (done.compareAndSet(false, true)) (port() as? DownloadsRepository)?.start()
+                kick.fire { (port() as? DownloadsRepository)?.start() }
             }
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
             override fun onActivityResumed(activity: Activity) = Unit

@@ -472,7 +472,12 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory, Configurat
             com.nuvio.tv.core.startup.StartupTask.DOWNLOADS_RESUME ->
                 com.nuvio.tv.core.downloads.api.DownloadsAndroid.installAppStartHook(this) { downloadsPort.get() }
             com.nuvio.tv.core.startup.StartupTask.CALENDAR_HOME_ROW ->
-                com.nuvio.tv.core.contracts.HomeSectionContributorRegistry.register(calendarComingUpContributor.get())
+                // B322: registered on Main (Home reads the registry once), built off Main.
+                com.nuvio.tv.core.contracts.HomeSectionContributorRegistry.register(
+                    com.nuvio.tv.core.contracts.LazyHomeSectionContributor("calendar", analyticsConsentScope) {
+                        calendarComingUpContributor.get()
+                    },
+                )
         }
     }
 

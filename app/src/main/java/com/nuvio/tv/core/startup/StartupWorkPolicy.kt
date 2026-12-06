@@ -27,8 +27,9 @@ enum class StartupTrigger { PROCESS_START, FIRST_ACTIVITY }
 enum class StartupTask(
     val phase: StartupPhase,
     /**
-     * Must run on Main, before the first frame: a cheap hook registration whose ordering matters (Home reads the
-     * contributor registry once; the downloads hook must see the first onActivityStarted). Everything else builds a
+     * Must run on Main, before the first frame: a hook registration whose ordering matters (Home reads the
+     * contributor registry once; the downloads hook must see the first onActivityStarted). These register only and
+     * build their graphs off Main (LazyHomeSectionContributor, OnceOffMain). Everything else builds a
      * service graph and must not: B322 (1.27.0 TRANSPEED ANRs) had Main stuck in Dagger's DoubleCheck lock building
      * STARTUP_SYNC's graph while a PROCESS_START task held a shared singleton on a GC-starved 32-bit box.
      */
