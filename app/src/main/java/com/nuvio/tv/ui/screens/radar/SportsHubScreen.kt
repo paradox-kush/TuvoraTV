@@ -217,6 +217,21 @@ fun SportsHubScreen(
     var leaguePage by remember { mutableStateOf<RadarLeague?>(null) }
     var fixturesPage by remember { mutableStateOf<SportsFixturesCollection?>(null) }
     val firstFocus = remember { FocusRequester() }
+    // DR-38: Back goes one level, decided by SportsNavPolicy. The category stays set while a league opened
+    // from it is showing, so Back returns to that list.
+    val applyBack: () -> Unit = {
+        SportsNavPolicy.onBack(
+            SportsNavState(
+                categoryOpen = browseCategory != null,
+                leaguePageOpen = leaguePage != null,
+                fixturesPageOpen = fixturesPage != null,
+            ),
+        )?.let { next ->
+            if (!next.fixturesPageOpen) fixturesPage = null
+            if (!next.leaguePageOpen) leaguePage = null
+            if (!next.categoryOpen) browseCategory = null
+        }
+    }
 
     fixturesPage?.let { page ->
         SportsFixturesPage(
@@ -224,7 +239,7 @@ fun SportsHubScreen(
             page = page,
             isLive = state.isLiveCheck(nowMs),
             onMatch = openGame,
-            onBack = { fixturesPage = null },
+            onBack = { applyBack() },
         )
         sheet?.let { s ->
             val hasPlaylistsNow by viewModel.hasPlaylists.collectAsStateWithLifecycle()
@@ -252,7 +267,7 @@ fun SportsHubScreen(
             ensureLoaded = { viewModel.repository.ensureLeagueLoaded(it) },
             onMatch = openGame,
             onToggleFollow = { viewModel.repository.toggleFollow(league) },
-            onBack = { leaguePage = null },
+            onBack = { applyBack() },
         )
         sheet?.let { s ->
             val hasPlaylistsNow by viewModel.hasPlaylists.collectAsStateWithLifecycle()
@@ -638,7 +653,7 @@ fun SportsHubScreen(
         }
     }
 
-    browseCategory?.let { category ->
+    browseCategory?.takeIf { leaguePage == null && fixturesPage == null }?.let { category ->
         NuvioDialog(
             onDismiss = { browseCategory = null },
             title = category.name,
@@ -648,7 +663,7 @@ fun SportsHubScreen(
                 items(category.leagues, key = { it.id }) { league ->
                     val followed = league.id in state.followedLeagueIds
                     // OK = go INSIDE the league (discovery); following happens on its page.
-                    FocusableRow(onClick = { browseCategory = null; leaguePage = league }) {
+                    FocusableRow(onClick = { leaguePage = league }) {
                         AsyncImage(model = league.badge, contentDescription = null, modifier = Modifier.size(32.dp))
                         Spacer(Modifier.width(NuvioTheme.spacing.md))
                         Text(
