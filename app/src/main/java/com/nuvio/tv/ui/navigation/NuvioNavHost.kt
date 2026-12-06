@@ -309,14 +309,27 @@ private fun PlaybackNavHost(
     LaunchedEffect(hubLanding) {
         if (hubLanding == null) return@LaunchedEffect
         val current = navController.currentBackStackEntry?.destination?.route
-        navController.navigate(Screen.XtreamHub.route) {
-            launchSingleTop = true
-            when (current) {
-                Screen.IptvPairing.route, Screen.IptvSetupCode.route ->
-                    popUpTo(current) { inclusive = true }
-                Screen.IptvSettings.route + "?add={add}" ->
-                    popUpTo(current) { inclusive = true }
-            }
+        val hubInStack = runCatching { navController.getBackStackEntry(Screen.XtreamHub.route) }.isSuccess
+        when (val plan = com.nuvio.tv.core.iptv.HubLandingNavPolicy.plan(
+            currentRoute = current,
+            hubInStack = hubInStack,
+            hubRoute = Screen.XtreamHub.route,
+            popRoutes = setOf(
+                Screen.Settings.route,
+                Screen.IptvSettings.route + "?add={add}",
+                Screen.IptvPairing.route,
+                Screen.IptvSetupCode.route,
+            ),
+        )) {
+            com.nuvio.tv.core.iptv.HubLandingNavPolicy.Plan.ReturnToHub ->
+                navController.popBackStack(Screen.XtreamHub.route, inclusive = false)
+            is com.nuvio.tv.core.iptv.HubLandingNavPolicy.Plan.NavigateAndPop ->
+                navController.navigate(Screen.XtreamHub.route) {
+                    launchSingleTop = true
+                    popUpTo(plan.route) { inclusive = true }
+                }
+            com.nuvio.tv.core.iptv.HubLandingNavPolicy.Plan.NavigateOnly ->
+                navController.navigate(Screen.XtreamHub.route) { launchSingleTop = true }
         }
     }
 

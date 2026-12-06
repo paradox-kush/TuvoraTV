@@ -41,3 +41,20 @@ object HubLanding {
     fun resolve(request: Request?, accountIds: List<String>, nowMs: Long): String? =
         request?.takeIf { !isStale(it, nowMs) && it.accountId in accountIds }?.accountId
 }
+
+/** DR-40: how the nav host opens the hub for a [HubLanding] request: no leftover Settings, no second hub entry. */
+object HubLandingNavPolicy {
+    sealed interface Plan {
+        /** The hub is already on the back stack: pop back to it. */
+        data object ReturnToHub : Plan
+        /** Open the hub and pop the add/settings/pairing route we came from. */
+        data class NavigateAndPop(val route: String) : Plan
+        data object NavigateOnly : Plan
+    }
+
+    fun plan(currentRoute: String?, hubInStack: Boolean, hubRoute: String, popRoutes: Set<String>): Plan = when {
+        hubInStack -> Plan.ReturnToHub
+        currentRoute != null && currentRoute != hubRoute && currentRoute in popRoutes -> Plan.NavigateAndPop(currentRoute)
+        else -> Plan.NavigateOnly
+    }
+}
