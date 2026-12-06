@@ -350,47 +350,50 @@ fun XtreamHubScreen(
             if (showSeries) HubSectionTab(stringResource(R.string.type_series), XtreamSection.SERIES, section,
                 headerFocus, seriesTab, selectSection)
             Spacer(Modifier.weight(1f))
-            if (searchApplies || liveSearchApplies) HubChip(
-                label = stringResource(R.string.iptv_hub_search),
-                selected = false,
-                focusRequester = searchChip,
-                onFocusGained = notATab,
-                onClick = { if (liveSearchApplies) liveSearchRequest++ else showSearchDialog = true }
-            )
-            if (uiState.section == XtreamSection.LIVE) HubChip(
-                label = stringResource(R.string.iptv_guide_options),
-                selected = false,
-                focusRequester = guideOptionsChip,
-                onFocusGained = notATab,
-                onClick = { guideOptionsRequest++ },
-            )
-            if (showLive) HubChip(
-                label = stringResource(R.string.multiview_entry),
-                selected = false,
-                focusRequester = multiviewChip,
-                onFocusGained = notATab,
-                onClick = { multiviewOpened = true; onOpenMultiview(null) },
-            )
-            HubChip(
-                label = stringResource(R.string.rec_hub_chip),
-                selected = false,
-                onFocusGained = notATab,
-                onClick = onOpenRecordings,
-            )
-            HubChip(
-                label = uiState.selectedAccount?.let { selected ->
-                    com.nuvio.tv.core.iptv.PlaylistDisplayPolicy.labelOrNull(selected.name)
-                        ?: stringResource(
-                            R.string.multiview_picker_playlist_fallback,
-                            uiState.accounts.indexOfFirst { it.id == selected.id } + 1,
-                        )
-                } ?: stringResource(R.string.iptv_hub_account_fallback),
-                selected = false,
-                focusRequester = firstFocus,
-                onFocusGained = notATab,
-                showDropdownIcon = true,
-                onClick = { showAccountPicker = true }
-            )
+            // F2: the playlist chip gets its width first, so a short header squeezes a utility chip, not it.
+            HubHeaderTrailing(gap = NuvioTheme.spacing.sm, switcherCap = HubSwitcherMaxWidth) {
+                if (searchApplies || liveSearchApplies) HubChip(
+                    label = stringResource(R.string.iptv_hub_search),
+                    selected = false,
+                    focusRequester = searchChip,
+                    onFocusGained = notATab,
+                    onClick = { if (liveSearchApplies) liveSearchRequest++ else showSearchDialog = true }
+                )
+                if (uiState.section == XtreamSection.LIVE) HubChip(
+                    label = stringResource(R.string.iptv_guide_options),
+                    selected = false,
+                    focusRequester = guideOptionsChip,
+                    onFocusGained = notATab,
+                    onClick = { guideOptionsRequest++ },
+                )
+                if (showLive) HubChip(
+                    label = stringResource(R.string.multiview_entry),
+                    selected = false,
+                    focusRequester = multiviewChip,
+                    onFocusGained = notATab,
+                    onClick = { multiviewOpened = true; onOpenMultiview(null) },
+                )
+                HubChip(
+                    label = stringResource(R.string.rec_hub_chip),
+                    selected = false,
+                    onFocusGained = notATab,
+                    onClick = onOpenRecordings,
+                )
+                HubChip(
+                    label = uiState.selectedAccount?.let { selected ->
+                        com.nuvio.tv.core.iptv.PlaylistDisplayPolicy.labelOrNull(selected.name)
+                            ?: stringResource(
+                                R.string.multiview_picker_playlist_fallback,
+                                uiState.accounts.indexOfFirst { it.id == selected.id } + 1,
+                            )
+                    } ?: stringResource(R.string.iptv_hub_account_fallback),
+                    selected = false,
+                    focusRequester = firstFocus,
+                    onFocusGained = notATab,
+                    showDropdownIcon = true,
+                    onClick = { showAccountPicker = true }
+                )
+            }
           }
         }
 
@@ -1198,6 +1201,40 @@ internal fun HubChip(
                     tint = contentColor,
                     modifier = Modifier.size(NuvioTheme.spacing.lg)
                 )
+            }
+        }
+    }
+}
+
+/** The most the playlist chip may take; a longer name ellipsizes inside it. */
+private val HubSwitcherMaxWidth = 280.dp
+
+/**
+ * The header's right-hand cluster. Its LAST child must be the playlist chip: [HubHeaderWidthPolicy] gives it
+ * its natural width first (up to [switcherCap]), then the other chips left to right from what remains.
+ */
+@Composable
+private fun HubHeaderTrailing(
+    gap: androidx.compose.ui.unit.Dp,
+    switcherCap: androidx.compose.ui.unit.Dp,
+    content: @Composable () -> Unit,
+) {
+    androidx.compose.ui.layout.Layout(content) { measurables, constraints ->
+        val gapPx = gap.roundToPx()
+        val natural = measurables.map { it.maxIntrinsicWidth(constraints.maxHeight) }
+        val gaps = gapPx * (measurables.size - 1).coerceAtLeast(0)
+        val available = if (constraints.hasBoundedWidth) constraints.maxWidth else natural.sum() + gaps
+        val widths = HubHeaderWidthPolicy.allot(natural, available, gapPx, switcherCap.roundToPx())
+        val placeables = measurables.mapIndexed { i, m ->
+            m.measure(androidx.compose.ui.unit.Constraints(maxWidth = widths[i], maxHeight = constraints.maxHeight))
+        }
+        val width = (placeables.sumOf { it.width } + gaps).coerceAtMost(available)
+        val height = placeables.maxOfOrNull { it.height } ?: 0
+        layout(width, height) {
+            var x = 0
+            placeables.forEach { p ->
+                p.placeRelative(x, (height - p.height) / 2)
+                x += p.width + gapPx
             }
         }
     }
