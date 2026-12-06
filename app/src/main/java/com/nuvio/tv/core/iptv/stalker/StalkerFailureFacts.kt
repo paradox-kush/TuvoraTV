@@ -51,20 +51,13 @@ object StalkerFailureFactsPolicy {
 
 /**
  * The categories of the live Stalker source now playing, written by the clean resolver once per live resolve and read
- * by the playback diagnostics formatter when a FAILURE event is formatted. A non-Stalker live resolve writes an empty
+ * by the playback diagnostics formatter through core/contracts/PlaybackFailureFacts (the firewall port) when a FAILURE event is formatted. A non-Stalker live resolve writes an empty
  * map, so a stale value never rides on another channel's failure. Process-wide (like LiveDisplaySwitchLog); in memory.
  */
 object StalkerFailureContext {
-    @Volatile
-    private var current: Map<String, String> = emptyMap()
+    fun set(facts: Map<String, String>) = com.nuvio.tv.core.contracts.PlaybackFailureFacts.set(facts)
 
-    fun set(facts: Map<String, String>) {
-        current = facts
-    }
+    fun properties(): Map<String, Any> = com.nuvio.tv.core.contracts.PlaybackFailureFacts.properties()
 
-    fun properties(): Map<String, Any> = current
-
-    internal fun resetForTest() {
-        current = emptyMap()
-    }
+    internal fun resetForTest() = com.nuvio.tv.core.contracts.PlaybackFailureFacts.set(emptyMap())
 }

@@ -27,7 +27,7 @@ object PlaybackDiagnosticFormatter {
         buildId: String? = null,
         /** Fork (B316): [com.nuvio.tv.playback.core.LiveDisplaySwitchLog.correlationProperties]; empty when none. */
         displaySwitch: Map<String, Any> = emptyMap(),
-        /** B275: [com.nuvio.tv.core.iptv.stalker.StalkerFailureContext.properties] (closed categories); added to failures only. */
+        /** B275: [com.nuvio.tv.core.contracts.PlaybackFailureFacts.properties] (closed categories); added to failures only. */
         stalker: Map<String, Any> = emptyMap(),
     ): FormattedPlaybackDiagnostic {
         val properties = linkedMapOf<String, Any>(
@@ -149,7 +149,7 @@ class FormattingPlaybackDiagnostics(
             event,
             Build.ID,
             displaySwitch = com.nuvio.tv.playback.core.LiveDisplaySwitchLog.correlationProperties(),
-            stalker = com.nuvio.tv.core.iptv.stalker.StalkerFailureContext.properties(),
+            stalker = com.nuvio.tv.core.contracts.PlaybackFailureFacts.properties(),
         )
         // TV's debug flavor is intentionally non-debuggable, so BuildConfig.DEBUG is false.
         // IS_DEBUG_BUILD tracks the build flavor and keeps secret-safe playback diagnostics
