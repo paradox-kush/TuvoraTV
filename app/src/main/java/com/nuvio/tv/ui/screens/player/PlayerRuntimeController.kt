@@ -569,6 +569,10 @@ class PlayerRuntimeController(
     internal var streamFallbackStartPaused: Boolean = false
     internal var streamFallbackError: String? = null
     internal var sourceBadgeJob: Job? = null
+    // F100: ordering inputs of the latest source load, so the inline "IPTV first" switch can re-order in place.
+    internal var sourceLastOrder: List<String> = emptyList()
+    internal var sourceLastPreferredNames: Set<String> = emptySet()
+    internal var iptvFirstLive: Boolean = false
     internal var sourceFilterFullList: List<com.nuvio.tv.domain.model.Stream> = emptyList()
     internal var sourceBadgedAddonNames: Set<String> = emptySet()
     internal var sourceStreamsScope: kotlinx.coroutines.CoroutineScope? = null

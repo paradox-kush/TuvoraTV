@@ -61,4 +61,21 @@ class IptvFirstSwitchPolicyTest {
         assertEquals("addons lead when off", listOf("Torrentio", "Provider A"), off.map { it.addonName })
         assertEquals("iptv leads when on", listOf("Provider A", "Torrentio"), on.map { it.addonName })
     }
+
+    @Test
+    fun `flat list decision matches the grouped one`() {
+        val flat = listOf(addon, iptv).flatMap { it.streams }
+        assertEquals("mixed flat list", true, IptvFirstSwitchPolicy.shouldShowForStreams(flat))
+        assertEquals("addons only", false, IptvFirstSwitchPolicy.shouldShowForStreams(addon.streams))
+        assertEquals("empty", false, IptvFirstSwitchPolicy.shouldShowForStreams(emptyList()))
+    }
+
+    @Test
+    fun `reorderFlat moves iptv streams to the front and back`() {
+        val flat = listOf(addon, iptv).flatMap { it.streams }
+        val on = IptvFirstSwitchPolicy.reorderFlat(flat, listOf("Torrentio"), emptySet(), true)
+        assertEquals("iptv first when on", listOf("Provider A", "Torrentio"), on.map { it.addonName })
+        val off = IptvFirstSwitchPolicy.reorderFlat(on, listOf("Torrentio"), emptySet(), false)
+        assertEquals("addons first when off", listOf("Torrentio", "Provider A"), off.map { it.addonName })
+    }
 }
