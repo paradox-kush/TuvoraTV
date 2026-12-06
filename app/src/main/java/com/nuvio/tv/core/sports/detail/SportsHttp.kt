@@ -29,7 +29,7 @@ class OkHttpFetcher(private val client: OkHttpClient) : HttpFetcher {
         val call = client.newBuilder().callTimeout(deadlineMs, TimeUnit.MILLISECONDS).build()
             .newCall(Request.Builder().url(url).apply { headers.forEach { (k, v) -> header(k, v) } }.get().build())
         return suspendCancellableCoroutine { cont ->
-            cont.invokeOnCancellation { call.cancel() }
+            cont.invokeOnCancellation { com.nuvio.tv.core.network.SafeCallCancel.cancel(call) }
             call.enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) { if (cont.isActive) cont.resumeWithException(e) }
                 override fun onResponse(call: Call, response: Response) {
