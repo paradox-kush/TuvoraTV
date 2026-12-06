@@ -77,14 +77,6 @@ class ProfileSelectionViewModel @Inject constructor(
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
-    /** False while a kids profile is active: the "Kids profile" switch shows locked (D52). */
-    val canChangeKidsFlag: StateFlow<Boolean> = combine(
-        profileManager.profiles,
-        profileManager.activeProfileId
-    ) { all, activeId -> KidsProfilePolicy.canChangeKidsFlag(all.firstOrNull { it.id == activeId }) }
-        .distinctUntilChanged()
-        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
-
     val profileBackgroundCatalog: StateFlow<List<ProfileBackgroundCatalogItem>> = combine(
         profileBackgroundRepository.catalog,
         hasProfileBackgroundAccess
@@ -209,6 +201,7 @@ class ProfileSelectionViewModel @Inject constructor(
         copyFromProfileId: Int? = null,
         copyProviderCredentials: Boolean = false,
         isKids: Boolean = false,
+        editorOpenedFrom: UserProfile? = null,
         onComplete: (CreateProfileResult) -> Unit = {}
     ) {
         if (_isCreating.value) return
@@ -219,7 +212,7 @@ class ProfileSelectionViewModel @Inject constructor(
                     name = name,
                     avatarColorHex = avatarColorHex,
                     avatarId = avatarId,
-                    isKids = isKids
+                    isKids = KidsProfilePolicy.kidsFlagToSave(editorOpenedFrom, current = false, requested = isKids)
                 )
                 if (profile != null) {
                     profileSyncService.pushToRemote()
@@ -269,11 +262,21 @@ class ProfileSelectionViewModel @Inject constructor(
         }
     }
 
-    fun updateProfile(profile: UserProfile) {
+    /**
+     * [editorOpenedFrom] is the profile whose session the editor was opened from (null = the
+     * picker); see [kidsEditorOpenedFrom]. It gates the kids flag, never the last-active profile.
+     */
+    fun updateProfile(profile: UserProfile, editorOpenedFrom: UserProfile?) {
         if (_isSaving.value) return
         viewModelScope.launch {
             _isSaving.value = true
-            profileManager.updateProfile(profile)
+            val stored = profileManager.profiles.value.firstOrNull { it.id == profile.id }
+            val isKids = KidsProfilePolicy.kidsFlagToSave(
+                active = editorOpenedFrom,
+                current = stored?.isKids ?: false,
+                requested = profile.isKids
+            )
+            profileManager.updateProfile(profile.copy(isKids = isKids))
             profileSyncService.pushToRemote()
             refreshProfilePinStates()
             _isSaving.value = false

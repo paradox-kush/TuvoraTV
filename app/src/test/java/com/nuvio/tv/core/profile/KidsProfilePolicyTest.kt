@@ -20,8 +20,21 @@ class KidsProfilePolicyTest {
     }
 
     @Test
-    fun noResolvedActiveProfileIsTreatedAsAdult() {
-        // Active id not in the list yet (first launch / mid-pull): there is no kids profile to protect.
-        assertTrue("unknown active -> enabled", KidsProfilePolicy.canChangeKidsFlag(null))
+    fun noSessionProfileIsUnlocked() {
+        // null = opened from the profile picker: nobody is inside a profile.
+        assertTrue("no session -> enabled", KidsProfilePolicy.canChangeKidsFlag(null))
+    }
+
+    @Test
+    fun kidsFlagToSaveAppliesTheRequestWhenUnlocked() {
+        assertFalse("picker: clear", KidsProfilePolicy.kidsFlagToSave(null, current = true, requested = false))
+        assertTrue("picker: set", KidsProfilePolicy.kidsFlagToSave(null, current = false, requested = true))
+        assertTrue("adult session: set", KidsProfilePolicy.kidsFlagToSave(profile(isKids = false), current = false, requested = true))
+    }
+
+    @Test
+    fun kidsFlagToSaveKeepsTheStoredValueInsideAKidsSession() {
+        assertTrue("cannot clear", KidsProfilePolicy.kidsFlagToSave(profile(isKids = true), current = true, requested = false))
+        assertFalse("cannot set", KidsProfilePolicy.kidsFlagToSave(profile(isKids = true), current = false, requested = true))
     }
 }

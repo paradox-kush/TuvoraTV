@@ -38,8 +38,7 @@ class ProfileSettingsViewModel @Inject constructor(
         avatarColorHex: String,
         usesPrimaryAddons: Boolean,
         usesPrimaryPlugins: Boolean,
-        avatarId: String? = null,
-        isKids: Boolean = false
+        avatarId: String? = null
     ) {
         if (_isCreating.value) return
         viewModelScope.launch {
@@ -47,8 +46,7 @@ class ProfileSettingsViewModel @Inject constructor(
             val newProfile = profileManager.createProfile(
                 name = name,
                 avatarColorHex = avatarColorHex,
-                avatarId = avatarId,
-                isKids = isKids
+                avatarId = avatarId
             )
             if (newProfile != null) {
                 if (usesPrimaryAddons || usesPrimaryPlugins) {

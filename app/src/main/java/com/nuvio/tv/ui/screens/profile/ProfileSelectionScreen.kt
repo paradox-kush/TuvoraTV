@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import com.nuvio.tv.ui.screens.settings.SettingsTogglePill
+import com.nuvio.tv.core.profile.KidsProfilePolicy
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -193,6 +194,21 @@ enum class ProfileSelectionMode {
     Management
 }
 
+/**
+ * The profile whose session a profile editor is opened FROM, for the kids lock (KidsProfilePolicy).
+ * Management is reached from Settings inside a session, so it is that session's profile. Selection
+ * is the "Who's watching?" picker (startup or Switch profile): nobody is inside a profile, whatever
+ * was active last — null.
+ */
+internal fun kidsEditorOpenedFrom(
+    mode: ProfileSelectionMode,
+    profiles: List<UserProfile>,
+    activeProfileId: Int
+): UserProfile? = when (mode) {
+    ProfileSelectionMode.Management -> profiles.firstOrNull { it.id == activeProfileId }
+    ProfileSelectionMode.Selection -> null
+}
+
 private sealed interface ProfilePinOverlayState {
     val profile: UserProfile
 
@@ -232,7 +248,6 @@ fun ProfileSelectionScreen(
     val hasProfileBackgroundAccess by viewModel.hasProfileBackgroundAccess.collectAsStateWithLifecycle()
     val isCreating by viewModel.isCreating.collectAsStateWithLifecycle()
     val isSaving by viewModel.isSaving.collectAsStateWithLifecycle()
-    val canChangeKidsFlag by viewModel.canChangeKidsFlag.collectAsStateWithLifecycle()
     val isCopyingSettings by viewModel.isCopyingSettings.collectAsStateWithLifecycle()
     val profilePinEnabled by viewModel.profilePinEnabled.collectAsStateWithLifecycle()
     val isPinOperationInProgress by viewModel.isPinOperationInProgress.collectAsStateWithLifecycle()
@@ -290,6 +305,8 @@ fun ProfileSelectionScreen(
         }
     }
     val isManagementMode = screenMode == ProfileSelectionMode.Management
+    val editorOpenedFrom = kidsEditorOpenedFrom(screenMode, profiles, activeProfileId)
+    val canChangeKidsFlag = KidsProfilePolicy.canChangeKidsFlag(editorOpenedFrom)
     val screenTitle = if (isManagementMode) {
         stringResource(R.string.profile_manage_title)
     } else {
@@ -578,7 +595,8 @@ fun ProfileSelectionScreen(
                         avatarId = avatarId,
                         copyFromProfileId = copyFromProfileId,
                         copyProviderCredentials = copyProviderCredentials,
-                        isKids = isKids
+                        isKids = isKids,
+                        editorOpenedFrom = editorOpenedFrom
                     ) { result ->
                         when (result) {
                             is CreateProfileResult.Created -> {
@@ -616,7 +634,7 @@ fun ProfileSelectionScreen(
                 avatarUrlResolver = { avatarId -> viewModel.getAvatarImageUrl(avatarId) },
                 onDismiss = { profileToEdit = null },
                 onSaveProfile = { updated ->
-                    viewModel.updateProfile(updated)
+                    viewModel.updateProfile(updated, editorOpenedFrom)
                     profileToEdit = null
                 }
             )
@@ -1138,6 +1156,13 @@ private fun ProfileCard(
         focusProgress
     )
     val nameWeight = if (isFocused) FontWeight.SemiBold else FontWeight.Medium
+    val primaryBadgeText = stringResource(R.string.profile_selection_primary_badge)
+    val kidsProfileText = stringResource(R.string.profile_kids_label)
+    val kidsTileDescription = listOfNotNull(
+        profile.name,
+        primaryBadgeText.takeIf { profile.isPrimary },
+        kidsProfileText
+    ).joinToString(", ")
 
     Column(
         modifier = Modifier
@@ -1189,7 +1214,11 @@ private fun ProfileCard(
                 enabled = enabled,
                 onClick = onClick
             )
-            .semantics { role = Role.Button }
+            .semantics {
+                role = Role.Button
+                // Tile reads "<name>, [PRIMARY,] Kids profile" — only kids tiles change.
+                if (profile.isKids) contentDescription = kidsTileDescription
+            }
             .padding(
                 horizontal = ProfileSelectionSpacing.CardPaddingHorizontal,
                 vertical = ProfileSelectionSpacing.CardPaddingVertical
@@ -1278,14 +1307,27 @@ private fun ProfileCard(
             modifier = Modifier.height(ProfileSelectionSpacing.MetaSlotHeight),
             contentAlignment = Alignment.TopCenter
         ) {
-            if (profile.isPrimary) {
-                Text(
-                    text = stringResource(R.string.profile_selection_primary_badge),
-                    color = Color(0xFFFFB300),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 0.8.sp
-                )
+            Row(horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)) {
+                if (profile.isPrimary) {
+                    Text(
+                        text = primaryBadgeText,
+                        color = Color(0xFFFFB300),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 0.8.sp
+                    )
+                }
+                if (profile.isKids) {
+                    // Same meta-slot styling as PRIMARY; follows the name colour so it brightens
+                    // with focus like the rest of the tile.
+                    Text(
+                        text = stringResource(R.string.profile_kids_tag),
+                        color = nameColor,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 0.8.sp
+                    )
+                }
             }
         }
     }
@@ -1534,7 +1576,7 @@ internal fun CreateProfileOverlay(
                                 selectedAvatarId,
                                 selectedCopySourceId,
                                 copyProviderCredentials,
-                                isKids && canChangeKidsFlag
+                                isKids
                             )
                         }
                     )
@@ -1920,8 +1962,8 @@ internal fun EditProfileOverlay(
                                 avatarUrl = if (hasChangedAvatarSelection) null else profile.avatarUrl,
                                 profileBackgroundId = selectedBackgroundId,
                                 profileBackgroundUrl = selectedBackgroundUrl,
-                                // Locked while a kids profile is active: keep what was stored.
-                                isKids = if (canChangeKidsFlag) isKids else profile.isKids
+                                // Locked: the toggle can't move, and the VM backstop keeps the stored value.
+                                isKids = isKids
                             )
                         )
                     }

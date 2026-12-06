@@ -9,7 +9,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -160,6 +162,38 @@ class ProfileEditorFocusTest {
 
         composeRule.onNodeWithText(context.getString(R.string.profile_save)).performClick()
         assertEquals("a locked switch keeps the stored flag", false, saved?.isKids)
+    }
+
+    @Test
+    fun kidsTileShowsTheTagAndReadsAsKidsProfile() {
+        val kid = UserProfile(2, "Kid", "#00FF00", isKids = true)
+        composeRule.setContent {
+            NuvioTheme {
+                ProfileGrid(
+                    profiles = listOf(profile, kid),
+                    activeProfileId = profile.id,
+                    isManagementMode = false,
+                    enabled = true,
+                    canAddProfile = false,
+                    profilePinEnabled = emptyMap(),
+                    avatarImageUrlsById = emptyMap(),
+                    onProfileFocused = {},
+                    onProfileSelected = {},
+                    onProfileLongPress = {},
+                    onAddProfileClick = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(context.getString(R.string.profile_kids_tag), useUnmergedTree = true).assertExists()
+        val kidsLabel = context.getString(R.string.profile_kids_label)
+        composeRule.onNodeWithContentDescription("Kid, $kidsLabel").assertExists()
+            // Focused state keeps the tag and the description.
+            .performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+            .assertIsFocused()
+        composeRule.onNodeWithText(context.getString(R.string.profile_kids_tag), useUnmergedTree = true).assertExists()
+        // Adult tiles are unchanged: exactly one tile carries the kids description.
+        composeRule.onAllNodes(hasContentDescription(kidsLabel, substring = true)).assertCountEquals(1)
     }
 
     @Test
