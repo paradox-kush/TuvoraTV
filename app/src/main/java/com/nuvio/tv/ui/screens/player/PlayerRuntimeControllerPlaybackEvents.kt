@@ -1999,6 +1999,9 @@ fun PlayerRuntimeController.onEvent(
         is PlayerEvent.OnSourceIptvFirstChanged -> {
             setSourceIptvFirst(event.enabled)
         }
+        is PlayerEvent.OnEpisodeIptvFirstChanged -> {
+            setEpisodeIptvFirst(event.enabled)
+        }
         is PlayerEvent.OnSourceStreamSelected -> {
             beginStreamFallbackSession(event.stream, _uiState.value.sourceFilteredStreams.ifEmpty { _uiState.value.sourceAllStreams })
             switchToSourceStream(event.stream)

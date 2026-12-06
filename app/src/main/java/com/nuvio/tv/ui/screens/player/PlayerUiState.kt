@@ -412,6 +412,7 @@ sealed class PlayerEvent {
     data object OnReloadSourceStreams : PlayerEvent()
     data class OnSourceAddonFilterSelected(val addonName: String?) : PlayerEvent()
     data class OnSourceIptvFirstChanged(val enabled: Boolean) : PlayerEvent()
+    data class OnEpisodeIptvFirstChanged(val enabled: Boolean) : PlayerEvent()
     data class OnSourceStreamSelected(val stream: Stream) : PlayerEvent()
     data object OnDismissTransientOverlay : PlayerEvent()
     data object OnRetry : PlayerEvent()

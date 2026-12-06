@@ -437,6 +437,19 @@ internal fun PlayerRuntimeController.setSourceIptvFirst(enabled: Boolean) {
     }
 }
 
+/** F100 inline switch in the episode-streams panel: same setting, re-orders that episode's list now. */
+internal fun PlayerRuntimeController.setEpisodeIptvFirst(enabled: Boolean) {
+    iptvFirstLive = enabled
+    scope.launch { playerSettingsDataStore.setShowIptvSourcesFirst(enabled) }
+    _uiState.update { state ->
+        val r = com.nuvio.tv.ui.screens.stream.IptvFirstSwitchPolicy.reorderWithFilter(
+            state.episodeAllStreams, state.episodeSelectedAddonFilter,
+            episodeLastOrder, episodeLastPreferredNames, enabled
+        )
+        state.copy(sourceIptvFirst = enabled, episodeAllStreams = r.all, episodeFilteredStreams = r.filtered)
+    }
+}
+
 internal fun PlayerRuntimeController.filterSourceStreamsByAddon(addonName: String?) {
     val allStreams = _uiState.value.sourceAllStreams
     val fullFiltered = if (addonName == null) {
@@ -1472,6 +1485,8 @@ internal fun PlayerRuntimeController.loadStreamsForEpisode(
         val installedAddonNames = installedAddonOrder.toSet()
         val preferredServerNames = serverStreams.preferredSourceNames(type, video.id)
         iptvFirstLive = playerSettingsDataStore.playerSettings.first().showIptvSourcesFirst
+        episodeLastOrder = sourceOrder
+        episodeLastPreferredNames = preferredServerNames
         var debridPreparationLaunched = false
 
         // The episode list and the fallback picker search every source. Plugin-only
@@ -1505,6 +1520,7 @@ internal fun PlayerRuntimeController.loadStreamsForEpisode(
                     _uiState.update {
                         it.copy(
                             isLoadingEpisodeStreams = false,
+                            sourceIptvFirst = iptvFirstLive,
                             episodeAllStreams = allStreams,
                             episodeFilteredStreams = filteredStreams,
                             episodeAvailableAddons = availableAddons,
