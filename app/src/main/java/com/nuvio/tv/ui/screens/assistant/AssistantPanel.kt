@@ -143,10 +143,11 @@ private fun PanelSurface(
     modifier: Modifier,
 ) {
     val edge = NuvioTheme.colors.Border
+    val hairline = NuvioTheme.spacing.hairline
     Column(
         modifier = modifier
             .background(NuvioTheme.colors.BackgroundElevated)
-            .drawBehind { drawLine(color = edge, start = Offset(0f, 0f), end = Offset(0f, size.height), strokeWidth = 1.dp.toPx()) }
+            .drawBehind { drawLine(color = edge, start = Offset(0f, 0f), end = Offset(0f, size.height), strokeWidth = hairline.toPx()) }
             // The right edge is the screen's edge, so it keeps the TV safe margin.
             .padding(start = NuvioTheme.spacing.xl, end = AssistantSafeHorizontal, top = AssistantSafeVertical, bottom = AssistantSafeVertical),
     ) {
@@ -154,22 +155,27 @@ private fun PanelSurface(
         Spacer(modifier = Modifier.height(NuvioTheme.spacing.sm))
         val connection = state.connection
         when {
-            state.screen == PanelScreen.ConfirmDisconnect -> ConfirmView(
-                title = AssistantCopy.DISCONNECT_TITLE,
-                body = AssistantCopy.DISCONNECT_BODY,
-                keep = AssistantCopy.DISCONNECT_KEEP,
-                onKeep = controller::showSettings,
-                act = AssistantCopy.DISCONNECT_CONFIRM,
-                onAct = controller::confirmDisconnect,
-            )
-            state.screen == PanelScreen.ConfirmDeleteChats -> ConfirmView(
-                title = AssistantCopy.DELETE_CHATS_TITLE,
-                body = AssistantCopy.deleteChatsBody(state.recentCount(), state.profileName),
-                keep = AssistantCopy.KEEP_THEM,
-                onKeep = controller::showRecentChats,
-                act = AssistantCopy.DELETE_CHATS,
-                onAct = controller::confirmDeleteChats,
-            )
+            // E2: the confirm is upstream's dialog over the screen it came from, never a screen of its own.
+            state.screen == PanelScreen.ConfirmDisconnect -> {
+                SettingsView(state, controller)
+                AssistantConfirmDialog(
+                    title = AssistantCopy.DISCONNECT_TITLE,
+                    body = AssistantCopy.DISCONNECT_BODY,
+                    verb = AssistantCopy.DISCONNECT_CONFIRM,
+                    onCancel = controller::showSettings,
+                    onConfirm = controller::confirmDisconnect,
+                )
+            }
+            state.screen == PanelScreen.ConfirmDeleteChats -> {
+                RecentChatsView(state, controller, nowMs)
+                AssistantConfirmDialog(
+                    title = AssistantCopy.DELETE_CHATS_TITLE,
+                    body = AssistantCopy.deleteChatsBody(state.recentCount(), state.profileName),
+                    verb = AssistantCopy.DELETE_CHATS,
+                    onCancel = controller::showRecentChats,
+                    onConfirm = controller::confirmDeleteChats,
+                )
+            }
             state.screen == PanelScreen.RecentChats -> RecentChatsView(state, controller, nowMs)
             state.screen == PanelScreen.Settings -> SettingsView(state, controller)
             connection is ConnectionUi.Checking -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
@@ -317,14 +323,14 @@ private fun EmptyChat(state: AssistantPanelState, controller: AssistantChatContr
     Column(verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)) {
         Text(
             text = state.greeting.ifEmpty { AssistantGreetingPolicy.greeting(20) },
-            style = MaterialTheme.typography.headlineSmall.copy(fontSize = PanelType.greeting, fontWeight = FontWeight.Bold),
+            style = MaterialTheme.typography.headlineSmall,
             color = NuvioTheme.colors.TextPrimary,
         )
         PanelNote(AssistantGreetingPolicy.SUBLINE)
         Spacer(Modifier.height(NuvioTheme.spacing.xs))
         // On an empty chat the chips are a column, one stop each (§4.3).
         AssistantGreetingPolicy.chips.forEach { chip ->
-            PanelChip(chip, onClick = { controller.chip(chip) }, fill = true, modifier = Modifier.fillMaxWidth())
+            PanelChip(chip, onClick = { controller.chip(chip) }, modifier = Modifier.fillMaxWidth())
         }
     }
 }
@@ -410,7 +416,6 @@ private fun Composer(
                         controller.send()
                         refocusMic = true
                     },
-                    active = true,
                     modifier = Modifier.focusRequester(send).onFocusChanged { if (it.isFocused) focusedControl = SEND_KEY },
                 )
             }
@@ -481,7 +486,7 @@ private fun ColumnScope.RecentChatsView(state: AssistantPanelState, controller: 
             }
             is RecentChatsUi.Loaded -> if (recent.chats.isEmpty()) {
                 ReplyText(AssistantCopy.NO_RECENT_CHATS, color = NuvioTheme.colors.TextSecondary)
-                PanelButton(AssistantCopy.BACK, onClick = controller::backToChat, modifier = Modifier.focusRequester(first))
+                PanelButton(AssistantCopy.CLOSE, onClick = controller::backToChat, modifier = Modifier.focusRequester(first))
             } else {
                 val now = nowMs()
                 recent.chats.forEachIndexed { i, chat ->
@@ -521,22 +526,6 @@ private fun ColumnScope.SettingsView(state: AssistantPanelState, controller: Ass
     }
 }
 
-/** In the panel, never an AlertDialog: the safe choice first and focused, so a stray OK changes nothing. */
-@Composable
-private fun ColumnScope.ConfirmView(title: String, body: String, keep: String, onKeep: () -> Unit, act: String, onAct: () -> Unit) {
-    val keepFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { keepFocus.landFocus() }
-    Column(
-        modifier = Modifier.fillMaxWidth().weight(1f).padding(NuvioTheme.spacing.xxs),
-        verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md),
-    ) {
-        PanelCardTitle(title)
-        ReplyText(body, color = NuvioTheme.colors.TextSecondary)
-        PanelButton(keep, onClick = onKeep, fill = true, modifier = Modifier.fillMaxWidth().focusRequester(keepFocus))
-        PanelButton(act, onClick = onAct, fill = true, modifier = Modifier.fillMaxWidth())
-    }
-}
-
 // ------------------------------------------------------------------ before there is a chat (§4.1)
 
 /** What it is, what it costs, where the data goes, and one button: Connect ChatGPT opens the pairing screen. */
@@ -552,7 +541,7 @@ private fun ColumnScope.FirstRunView(controller: AssistantChatController) {
         ReplyText(AssistantCopy.CONNECT_PANEL_BODY, color = NuvioTheme.colors.TextSecondary)
         AssistantCopy.CONNECT_POINTS.forEach { PanelNote("•  $it", color = NuvioTheme.colors.TextSecondary) }
         PanelNote(AssistantCopy.DATA_NOTICE)
-        PanelButton(AssistantCopy.CONNECT, onClick = controller::connect, primary = true, fill = true, modifier = Modifier.fillMaxWidth().focusRequester(connect))
+        PanelButton(AssistantCopy.CONNECT, onClick = controller::connect, primary = true, modifier = Modifier.fillMaxWidth().focusRequester(connect))
     }
 }
 
@@ -567,6 +556,6 @@ private fun ColumnScope.MessageView(title: String, body: String, action: String,
     ) {
         PanelCardTitle(title)
         ReplyText(body, color = NuvioTheme.colors.TextSecondary)
-        PanelButton(action, onClick = onAction, primary = true, fill = true, modifier = Modifier.fillMaxWidth().focusRequester(focus))
+        PanelButton(action, onClick = onAction, primary = true, modifier = Modifier.fillMaxWidth().focusRequester(focus))
     }
 }

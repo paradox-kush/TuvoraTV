@@ -39,7 +39,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
@@ -145,12 +144,13 @@ private fun PairingScreen(ui: PairingUi, pairing: TvPairingController, clock: ()
             }
         }
         val paneBorder = NuvioTheme.colors.Border
+        val hairline = NuvioTheme.spacing.hairline
         Column(
             modifier = Modifier
                 .width(380.dp)
                 .fillMaxHeight()
                 .background(NuvioTheme.colors.BackgroundElevated)
-                .drawBehind { drawLine(color = paneBorder, start = Offset(0f, 0f), end = Offset(0f, size.height), strokeWidth = 1.dp.toPx()) }
+                .drawBehind { drawLine(color = paneBorder, start = Offset(0f, 0f), end = Offset(0f, size.height), strokeWidth = hairline.toPx()) }
                 .padding(horizontal = NuvioTheme.spacing.xxl, vertical = AssistantSafeVertical),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
@@ -165,7 +165,7 @@ private fun PairingScreen(ui: PairingUi, pairing: TvPairingController, clock: ()
                 is PairingUi.CreateFailed -> Ended(AssistantCopy.createFailed(ui.reason), AssistantCopy.RETRY, pairing::retry, action)
                 PairingUi.NotEligible -> Ended(
                     AssistantCopy.failureTitle(FailureCopy.E1_NOT_ELIGIBLE) + "\n\n" + AssistantCopy.failureBody(FailureCopy.E1_NOT_ELIGIBLE, null),
-                    AssistantCopy.BACK,
+                    AssistantCopy.CLOSE,
                     onBack,
                     action,
                 )
@@ -228,7 +228,7 @@ private fun Ended(message: String, label: String, onClick: () -> Unit, focus: Fo
     Spacer(modifier = Modifier.height(NuvioTheme.spacing.lg))
     Text(text = message, style = MaterialTheme.typography.titleMedium, color = NuvioTheme.colors.TextPrimary, textAlign = TextAlign.Center)
     Spacer(modifier = Modifier.height(NuvioTheme.spacing.lg))
-    AssistantButton(label = label, onClick = onClick, primary = true, modifier = Modifier.focusRequester(focus))
+    PanelButton(label = label, onClick = onClick, primary = true, modifier = Modifier.focusRequester(focus))
 }
 
 @Composable
@@ -257,18 +257,15 @@ private fun ConnectStep(number: Int, text: String) {
     }
 }
 
-/** The app's own QR renderer on the white tile the sign-in screen uses. */
+/** The app's own QR renderer, drawn as upstream's QR hand-off draws it (I2): the bitmap carries its own quiet zone. */
 @Composable
 private fun AssistantQrCode(url: String, size: Dp) {
-    val bitmap = remember(url) { runCatching { QrCodeGenerator.generate(url, 420, margin = 1) }.getOrNull() }
+    val bitmap = remember(url) { runCatching { QrCodeGenerator.generate(url, 420) }.getOrNull() }
     if (bitmap != null) {
         Image(
             bitmap = bitmap.asImageBitmap(),
             contentDescription = stringResource(R.string.cd_qr_code),
-            modifier = Modifier
-                .size(size)
-                .background(Color.White, RoundedCornerShape(NuvioTheme.radii.sm))
-                .padding(NuvioTheme.spacing.sm),
+            modifier = Modifier.size(size),
             contentScale = ContentScale.Fit,
         )
     } else {
@@ -299,7 +296,7 @@ private fun DeadEndScreen(onBack: () -> Unit) {
                 color = NuvioTheme.colors.TextSecondary,
             )
             Spacer(modifier = Modifier.height(NuvioTheme.spacing.xxl))
-            AssistantButton(label = AssistantCopy.BACK, onClick = onBack, modifier = Modifier.widthIn(min = 160.dp).focusRequester(backFocus))
+            PanelButton(label = AssistantCopy.CLOSE, onClick = onBack, modifier = Modifier.widthIn(min = 160.dp).focusRequester(backFocus))
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             AssistantQrCode(url = AssistantCopy.DOWNLOAD_URL, size = 220.dp)

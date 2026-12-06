@@ -21,7 +21,7 @@ internal object AssistantCopy {
     const val ENTRY_LABEL = "Ask"
     const val HEADER_PLAN = "Using ChatGPT plan"
     const val LIMIT_LINE = "Limit reached"
-    const val COMPOSER_PLACEHOLDER = "Say it, or type"
+    const val COMPOSER_PLACEHOLDER = "Ask Tuvora…"
     const val MORE = "More"
     const val NEW_CHAT = "New chat"
     const val RECENT_CHATS = "Recent chats"
@@ -30,7 +30,8 @@ internal object AssistantCopy {
     const val SEND = "Send"
     const val STOP = "Stop"
     const val MIC = "Speak your request"
-    const val BACK = "Back"
+    /** Style guide 14.1 rule 5: no on-screen Back button on TV; a screen's way out is Close, as in the kit (K3). */
+    const val CLOSE = "Close"
 
     // The line under the composer names the focused control: icons alone do not say what they do (§4.3).
     const val CAPTION_MIC = "Press OK and say it. Nothing is sent until you press Send."
@@ -110,16 +111,14 @@ internal object AssistantCopy {
     const val DEAD_END_LINK = "Get Tuvora: tuvora.co"
     const val DOWNLOAD_URL = "https://tuvora.co"
 
-    // Confirms (full screen, the safe choice first and focused)
+    // Confirms: upstream's dialog (E2), Cancel first and focused (DR-48, style guide 12.2)
     const val DISCONNECT_TITLE = "Disconnect ChatGPT from this TV?"
     const val DISCONNECT_BODY = "Ask stops working here until you connect again. Your collections, changes and chats stay."
     const val DISCONNECT_CONFIRM = "Disconnect"
-    const val DISCONNECT_KEEP = "Keep connected"
     const val DELETE_CHATS = "Delete chats"
     const val DELETE_CHATS_TITLE = "Delete all chats on this TV?"
     fun deleteChatsBody(count: Int, profile: String?): String =
         "This removes $count ${if (count == 1) "chat" else "chats"}${profile?.let { " for $it" }.orEmpty()}. Changes you already applied stay."
-    const val KEEP_THEM = "Keep them"
     const val NO_RECENT_CHATS = "No earlier chats on this TV."
     const val RECENT_FAILED = "Couldn't open your earlier chats."
     const val RECENT_NOTE = "Kept on this TV only."
@@ -154,7 +153,7 @@ internal object AssistantCopy {
     /** DR-48: a plain confirm; Undo follows on the Done line when the server offers it. */
     const val DESTRUCTIVE_FOOTNOTE = "Nothing is deleted until you press Delete."
     const val DELETE = "Delete"
-    const val KEEP_IT = "Keep it"
+    const val CANCEL = "Cancel"
     const val REPLACED = "Replaced · A newer preview is below."
     const val KEPT = "Kept · Nothing was changed."
     const val EXPIRED = "Expired"
@@ -248,14 +247,14 @@ internal object AssistantCopy {
     /** Every on-screen string, for the copy-rules test. */
     internal fun allFixed(): List<String> = listOf(
         PANEL_TITLE, ENTRY_LABEL, HEADER_PLAN, LIMIT_LINE, COMPOSER_PLACEHOLDER, MORE, NEW_CHAT, RECENT_CHATS, SETTINGS,
-        MANAGE_USAGE, SEND, STOP, MIC, BACK, CAPTION_MIC, CAPTION_STOP, CAPTION_FIELD, CAPTION_SEND, CAPTION_MORE,
+        MANAGE_USAGE, SEND, STOP, MIC, CLOSE, CAPTION_MIC, CAPTION_STOP, CAPTION_FIELD, CAPTION_SEND, CAPTION_MORE,
         CONNECT_PANEL_TITLE, CONNECT_PANEL_BODY, CONNECT, RETRY, PLAN_NOTICE_TITLE, PLAN_NOTICE_BODY, GOT_IT, DATA_NOTICE,
         DATA_NOTICE_BANNER_TITLE, SETTINGS_WATCH_TITLE, SETTINGS_WATCH_BODY, DISCONNECT, EXPIRED_TITLE, EXPIRED_BODY,
         CONNECT_TITLE, CONNECT_STEP_1, CONNECT_STEP_2, CONNECT_STEP_3, CONNECT_COMPUTER, CONNECT_NO_DEVICE, NEW_CODE,
         MAKING_CODE, CONNECTING, CONNECTING_BODY, CODE_EXPIRED, LOST_TOUCH, REFUSED, DEAD_END_TITLE, DEAD_END_BODY,
-        DISCONNECT_TITLE, DISCONNECT_BODY, DISCONNECT_CONFIRM, DISCONNECT_KEEP, DELETE_CHATS, DELETE_CHATS_TITLE, KEEP_THEM,
+        DISCONNECT_TITLE, DISCONNECT_BODY, DISCONNECT_CONFIRM, DELETE_CHATS, DELETE_CHATS_TITLE,
         NO_RECENT_CHATS, RECENT_FAILED, RECENT_NOTE, STOPPED, STOPPED_LEFT, ASK_AGAIN, NOTHING_TO_DO, NO_MATCHES_TITLE, CUT,
-        TRIMMED, SAVE_AS_COLLECTION, APPLY, APPLYING, FOOTNOTE, DESTRUCTIVE_FOOTNOTE, DELETE, KEEP_IT, REPLACED, KEPT,
+        TRIMMED, SAVE_AS_COLLECTION, APPLY, APPLYING, FOOTNOTE, DESTRUCTIVE_FOOTNOTE, DELETE, CANCEL, REPLACED, KEPT,
         EXPIRED, EXPIRED_LINE, APPLIED, UNDONE, DONE, DONE_SYNC, UNDO, UNDO_DONE, PUTTING_BACK, STALE_TITLE, STALE_BODY,
     ) + CONNECT_POINTS +
         ConnectFailure.entries.flatMap { connectFailure(it).toList() } +

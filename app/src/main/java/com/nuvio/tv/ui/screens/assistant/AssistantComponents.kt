@@ -2,192 +2,176 @@
 
 package com.nuvio.tv.ui.screens.assistant
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Keyboard
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.PhoneAndroid
-import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Text as CoreText
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.Stable
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Border
-import androidx.tv.material3.Button
-import androidx.tv.material3.ButtonDefaults
-import androidx.tv.material3.Card
-import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
+import androidx.tv.material3.IconButton
+import androidx.tv.material3.IconButtonDefaults
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
-import com.nuvio.tv.ui.components.LoadingIndicator
+import com.nuvio.tv.ui.components.NuvioDialog
+import com.nuvio.tv.ui.screens.collection.NuvioButton
+import com.nuvio.tv.ui.screens.settings.SettingsActionRow
+import com.nuvio.tv.ui.screens.settings.SettingsChoiceChip
+import com.nuvio.tv.ui.screens.settings.SettingsDialogActionButton
 import com.nuvio.tv.ui.theme.NuvioTheme
 
-/** TV safe margins: 5% of a 960 x 540 dp screen. */
+/*
+ * Ask's pieces on Android TV, each one of upstream's components (DR-29, component catalog K3). Nothing here draws a
+ * button, chip, card, field or focus look of its own: the names below only fix which upstream component a K3 item is,
+ * so the panel's files read in K3's words.
+ *
+ *  - B1 primary          → [NuvioButton]                 (`ui/screens/collection/CollectionEditorControls.kt`)
+ *  - B2 secondary        → [SettingsDialogActionButton]  (`ui/screens/settings/SettingsDesignSystem.kt`)
+ *  - B4 icon button      → tv-material `IconButton` with the vocabulary of upstream's `ActionIconButton`
+ *                          (`ui/screens/detail/HeroSection.kt`), which is private to that file
+ *  - C5 chip             → [SettingsChoiceChip]
+ *  - D1 surface card     → surface tokens only (`BackgroundCard`, `radii.lg`): the catalog has no card component on TV
+ *  - rows (More, recent) → [SettingsActionRow]
+ *  - E2 confirm dialog   → [NuvioDialog] + two [SettingsDialogActionButton]s, Cancel first and focused
+ */
+
+/** TV safe margins: 5 % of a 960 x 540 dp screen (style guide 14.1, rule 1). */
 internal val AssistantSafeHorizontal = 48.dp
 internal val AssistantSafeVertical = 27.dp
 
 /**
- * The one action button of these screens. Same vocabulary as the Retry button of `ErrorState` and the
- * buttons of `CatalogOrderScreen`: card fill at rest; focus fill, focus ring and a slight lift when the
- * D-pad is on it. [primary] marks the one action a screen is for (Apply, Continue with ChatGPT): it is
- * filled with the accent at rest and under focus, and focus adds a white ring with a gap, because an
- * accent ring on an accent fill would not show (mockup 02c).
- *
- * [busy] turns the button into progress without taking it away, so focus has somewhere to stay.
- * [waiting] keeps it focusable but visibly not ready (a countdown), so the screen is never D-pad dead.
+ * B1 or B2. [primary] is the one action a card or screen is for (Apply, Retry, Continue with ChatGPT): upstream's
+ * [NuvioButton]. Every other action is upstream's dialog button. [busy] keeps the button where it is, so focus has
+ * somewhere to stay while the work runs, and ignores the press; its label says what is happening ("Saving…").
  */
 @Composable
-internal fun AssistantButton(
+internal fun PanelButton(
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     primary: Boolean = false,
-    icon: ImageVector? = null,
-    enabled: Boolean = true,
     busy: Boolean = false,
-    waiting: Boolean = false,
 ) {
-    val shape = RoundedCornerShape(NuvioTheme.radii.md)
-    val muted = busy || waiting
-    val filled = primary && !muted
-    var focused by remember { mutableStateOf(false) }
-    val ringColor = NuvioTheme.colors.FocusContent
-    val ringGap = NuvioTheme.spacing.xs
-    val ringWidth = NuvioTheme.spacing.xxs
-    val ringRadius = NuvioTheme.radii.md + ringGap
-    Button(
-        onClick = { if (!muted) onClick() },
-        enabled = enabled,
-        // A disabled TV button still takes focus by default; one that cannot act must not hold the cursor.
-        modifier = modifier
-            .heightIn(min = 52.dp)
-            .onFocusChanged { focused = it.hasFocus }
-            .drawBehind {
-                if (!filled || !focused) return@drawBehind
-                // The ring sits outside the fill with a gap; the button does not grow, so the gap is exact.
-                val out = (ringGap + ringWidth / 2).toPx()
-                drawRoundRect(
-                    color = ringColor,
-                    topLeft = Offset(-out, -out),
-                    size = Size(size.width + out * 2, size.height + out * 2),
-                    cornerRadius = CornerRadius(ringRadius.toPx()),
-                    style = Stroke(width = ringWidth.toPx()),
-                )
-            }
-            .focusProperties { canFocus = enabled },
-        colors = ButtonDefaults.colors(
-            containerColor = if (filled) NuvioTheme.colors.Secondary else NuvioTheme.colors.BackgroundCard,
-            contentColor = when {
-                muted -> NuvioTheme.colors.TextSecondary
-                filled -> NuvioTheme.colors.OnSecondary
-                else -> NuvioTheme.colors.TextPrimary
-            },
-            focusedContainerColor = if (filled) NuvioTheme.colors.Secondary else NuvioTheme.colors.FocusBackground,
-            focusedContentColor = when {
-                muted -> NuvioTheme.colors.TextSecondary
-                filled -> NuvioTheme.colors.OnSecondary
-                else -> NuvioTheme.colors.FocusContent
-            },
-            disabledContainerColor = NuvioTheme.colors.BackgroundCard.copy(alpha = 0.5f),
-            disabledContentColor = NuvioTheme.colors.TextDisabled,
-        ),
-        border = ButtonDefaults.border(
-            border = Border(
-                border = BorderStroke(
-                    NuvioTheme.spacing.hairline,
-                    if (primary) NuvioTheme.colors.Secondary else NuvioTheme.colors.Border,
-                ),
-                shape = shape,
-            ),
-            // The primary button draws its own ring, outside the fill.
-            focusedBorder = if (filled) Border.None else Border(border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs), shape = shape),
-        ),
-        shape = ButtonDefaults.shape(shape),
-        scale = ButtonDefaults.scale(focusedScale = if (filled) 1f else 1.04f),
-        contentPadding = PaddingValues(horizontal = NuvioTheme.spacing.xl, vertical = NuvioTheme.spacing.md),
-    ) {
-        // Icon and Text take the button's content colour, which is set for every state above.
-        if (busy) {
-            LoadingIndicator(modifier = Modifier.size(NuvioTheme.spacing.xl))
-            Spacer(modifier = Modifier.width(NuvioTheme.spacing.sm))
-        } else if (icon != null) {
-            Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(20.dp))
-            Spacer(modifier = Modifier.width(NuvioTheme.spacing.sm))
+    val click = { if (!busy) onClick() }
+    if (primary) {
+        NuvioButton(onClick = click, modifier = modifier) {
+            Text(text = label, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
         }
-        Text(
-            text = label,
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+    } else {
+        SettingsDialogActionButton(text = label, onClick = click, modifier = modifier)
+    }
+}
+
+/**
+ * B4: a round icon stop of the composer (mic, Stop, Send, More). tv-material's `IconButton` with the colours, ring and
+ * shape upstream's `ActionIconButton` uses on the details screen; the icon takes the button's content colour.
+ */
+@Composable
+internal fun PanelIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    IconButton(
+        onClick = onClick,
+        modifier = modifier.size(NuvioTheme.spacing.xxxl),
+        colors = IconButtonDefaults.colors(
+            containerColor = NuvioTheme.colors.BackgroundCard,
+            focusedContainerColor = NuvioTheme.colors.Secondary,
+            contentColor = NuvioTheme.colors.TextPrimary,
+            focusedContentColor = NuvioTheme.colors.OnSecondary,
+        ),
+        border = IconButtonDefaults.border(
+            focusedBorder = Border(border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs), shape = CircleShape),
+        ),
+        shape = IconButtonDefaults.shape(shape = CircleShape),
+    ) {
+        Icon(imageVector = icon, contentDescription = contentDescription)
+    }
+}
+
+/** C5: a suggestion or refine chip. A suggestion is an action, never a selection, so it is never drawn selected. */
+@Composable
+internal fun PanelChip(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    SettingsChoiceChip(label = label, selected = false, onClick = onClick, modifier = modifier)
+}
+
+/** One pressable line: a More entry, a recent chat, a question's choice, a source. Upstream's settings row. */
+@Composable
+internal fun PanelRow(
+    title: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    checked: Boolean = false,
+) {
+    if (checked) {
+        SettingsActionRow(title = title, subtitle = subtitle, onClick = onClick, modifier = modifier, trailingIcon = Icons.Default.Check)
+    } else {
+        SettingsActionRow(title = title, subtitle = subtitle, onClick = onClick, modifier = modifier)
+    }
+}
+
+/**
+ * E2: upstream's dialog for a confirm (style guide 12.2): the title is the question, the body says what is lost and
+ * what stays, Cancel comes first and takes focus (Android TV), the verb second. Back and a dismiss are Cancel.
+ */
+@Composable
+internal fun AssistantConfirmDialog(
+    title: String,
+    body: String,
+    verb: String,
+    onCancel: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val cancelFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { cancelFocus.landFocus() }
+    NuvioDialog(onDismiss = onCancel, title = title, subtitle = body) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)) {
+            SettingsDialogActionButton(
+                text = AssistantCopy.CANCEL,
+                onClick = onCancel,
+                modifier = Modifier.weight(1f).focusRequester(cancelFocus),
+            )
+            SettingsDialogActionButton(text = verb, onClick = onConfirm, modifier = Modifier.weight(1f))
+        }
     }
 }
 
@@ -219,38 +203,6 @@ internal fun AssistantBodyText(
         textAlign = textAlign,
     )
 }
-
-
-/** A read-only fact line: icon + sentence. */
-@Composable
-internal fun AssistantFactRow(icon: ImageVector, text: String, modifier: Modifier = Modifier, tint: Color = NuvioTheme.colors.Secondary) {
-    Row(modifier = modifier, verticalAlignment = Alignment.Top) {
-        Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.padding(top = 2.dp).size(20.dp))
-        Spacer(modifier = Modifier.width(NuvioTheme.spacing.md))
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodyLarge,
-            color = NuvioTheme.colors.TextPrimary,
-        )
-    }
-}
-
-/** Dims a block that is on screen but out of play (the action bar's neighbours while a save runs). */
-internal fun Modifier.assistantDimmed(dimmed: Boolean): Modifier = if (dimmed) alpha(0.45f) else this
-
-// ---------------------------------------------------------------------------------------------
-// The chat panel's own pieces (§4.3)
-// ---------------------------------------------------------------------------------------------
-
-/** Type sizes inside the 384 dp panel: the mockup's pixels halved, never below 12 sp. */
-internal object PanelType {
-    val body = 14.sp
-    val small = 12.sp
-    val chip = 13.sp
-    val cardTitle = 15.sp
-    val greeting = 22.sp
-}
-
 
 /**
  * Asks for focus once per frame until it lands, up to [frames]. A screen that has just replaced the
@@ -288,388 +240,52 @@ internal fun Modifier.assistantBackKey(onBack: () -> Unit): Modifier {
     }
 }
 
-
 /**
- * The panel's button. [primary] is the one action a card is for (Apply, Try the rest again, Check
- * again, Continue with ChatGPT): filled with the accent at rest and under focus, so it reads as the
- * main action before the D-pad reaches it. Focus adds a white ring with a gap, because an accent ring
- * on an accent fill would not show (mockup 02c). Labels wrap; nothing in the panel is cut off.
+ * K3 "user message": a read-only block on the card surface, at the end of the line. Never a focus stop (K3: messages
+ * never take focus). D1 tokens only.
  */
-@Composable
-internal fun PanelButton(
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    primary: Boolean = false,
-    busy: Boolean = false,
-    fill: Boolean = false,
-    icon: ImageVector? = null,
-) {
-    var focused by remember { mutableStateOf(false) }
-    val outer = RoundedCornerShape(NuvioTheme.radii.md)
-    val inner = RoundedCornerShape(NuvioTheme.radii.sm)
-    val fillColor = when {
-        // Saving: the same button, dimmed, so it is still the card's main action while it works.
-        primary && busy -> NuvioTheme.colors.Secondary.copy(alpha = 0.35f)
-        primary -> NuvioTheme.colors.Secondary
-        focused -> NuvioTheme.colors.FocusBackground
-        else -> NuvioTheme.colors.BackgroundElevated
-    }
-    val content = when {
-        primary && busy -> NuvioTheme.colors.TextPrimary
-        primary -> NuvioTheme.colors.OnSecondary
-        busy -> NuvioTheme.colors.TextSecondary
-        focused -> NuvioTheme.colors.FocusContent
-        else -> NuvioTheme.colors.TextPrimary
-    }
-    Card(
-        onClick = { if (!busy) onClick() },
-        modifier = modifier.onFocusChanged { focused = it.isFocused },
-        colors = CardDefaults.colors(containerColor = Color.Transparent, focusedContainerColor = Color.Transparent),
-        border = CardDefaults.border(
-            border = Border.None,
-            focusedBorder = Border(
-                border = if (primary) BorderStroke(NuvioTheme.spacing.xxs, Color.White) else NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                shape = outer,
-            ),
-        ),
-        shape = CardDefaults.shape(outer),
-        scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f),
-    ) {
-        Row(
-            modifier = (if (fill) Modifier.fillMaxWidth() else Modifier)
-                .padding(NuvioTheme.spacing.xs)
-                .clip(inner)
-                .background(fillColor)
-                .border(
-                    NuvioTheme.spacing.hairline,
-                    if (primary) NuvioTheme.colors.Secondary else NuvioTheme.colors.Border,
-                    inner,
-                )
-                .heightIn(min = 36.dp)
-                .padding(horizontal = NuvioTheme.spacing.md, vertical = NuvioTheme.spacing.sm),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (busy) {
-                LoadingIndicator(modifier = Modifier.size(NuvioTheme.spacing.lg))
-                Spacer(modifier = Modifier.width(NuvioTheme.spacing.sm))
-            } else if (icon != null) {
-                Icon(imageVector = icon, contentDescription = null, tint = content, modifier = Modifier.size(NuvioTheme.spacing.lg))
-                Spacer(modifier = Modifier.width(NuvioTheme.spacing.sm))
-            }
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = PanelType.body),
-                color = content,
-                textAlign = TextAlign.Center,
-            )
-        }
-    }
-}
-
-/** A square icon stop of the composer row: mic, Stop, phone, More. */
-@Composable
-internal fun PanelIconButton(
-    icon: ImageVector,
-    contentDescription: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    active: Boolean = false,
-) {
-    var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(NuvioTheme.radii.md)
-    val accent = NuvioTheme.colors.Secondary
-    Card(
-        onClick = onClick,
-        modifier = modifier
-            .size(44.dp)
-            .onFocusChanged { focused = it.isFocused },
-        colors = CardDefaults.colors(
-            containerColor = if (active) accent.copy(alpha = 0.15f) else NuvioTheme.colors.BackgroundCard,
-            focusedContainerColor = if (active) accent.copy(alpha = 0.25f) else NuvioTheme.colors.FocusBackground,
-        ),
-        border = CardDefaults.border(
-            border = Border(
-                border = BorderStroke(
-                    if (active) NuvioTheme.spacing.xxs else NuvioTheme.spacing.hairline,
-                    if (active) accent else NuvioTheme.colors.Border,
-                ),
-                shape = shape,
-            ),
-            focusedBorder = Border(border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs), shape = shape),
-        ),
-        shape = CardDefaults.shape(shape),
-        scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f),
-    ) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                tint = if (active) accent else if (focused) NuvioTheme.colors.TextPrimary else NuvioTheme.colors.TextSecondary,
-                modifier = Modifier.size(22.dp),
-            )
-        }
-    }
-}
-
-/**
- * The box of the composer. OK opens the keyboard (a stand-in here). What was heard or typed wraps
- * over as many lines as it needs.
- */
-@Composable
-internal fun PanelField(
-    text: String,
-    placeholder: String,
-    listeningPrompt: String?,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(NuvioTheme.radii.md)
-    Card(
-        onClick = onClick,
-        modifier = modifier.onFocusChanged { focused = it.isFocused },
-        colors = CardDefaults.colors(
-            containerColor = NuvioTheme.colors.Field,
-            focusedContainerColor = NuvioTheme.colors.FocusBackground,
-        ),
-        border = CardDefaults.border(
-            border = Border(border = BorderStroke(NuvioTheme.spacing.hairline, NuvioTheme.colors.Border), shape = shape),
-            focusedBorder = Border(border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs), shape = shape),
-        ),
-        shape = CardDefaults.shape(shape),
-        scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 44.dp)
-                .padding(horizontal = NuvioTheme.spacing.md, vertical = NuvioTheme.spacing.sm),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = listeningPrompt ?: text.ifBlank { placeholder },
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = PanelType.body),
-                color = when {
-                    listeningPrompt != null -> NuvioTheme.colors.Secondary
-                    text.isBlank() -> NuvioTheme.colors.TextTertiary
-                    else -> NuvioTheme.colors.TextPrimary
-                },
-                modifier = Modifier.weight(1f),
-            )
-            Spacer(modifier = Modifier.width(NuvioTheme.spacing.sm))
-            Icon(
-                imageVector = Icons.Default.Keyboard,
-                contentDescription = null,
-                tint = if (focused) NuvioTheme.colors.TextPrimary else NuvioTheme.colors.TextTertiary,
-                modifier = Modifier.size(18.dp),
-            )
-        }
-    }
-}
-
-/**
- * A suggestion chip: one D-pad stop. [fill] is the column of the empty chat; without it the chip is
- * as wide as its words, for the sideways row under a reply. The mic marks a chip that opens voice.
- */
-@Composable
-internal fun PanelChip(
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    opensVoice: Boolean = false,
-    fill: Boolean = false,
-) {
-    var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(NuvioTheme.radii.full)
-    Card(
-        onClick = onClick,
-        modifier = modifier.onFocusChanged { focused = it.isFocused },
-        colors = CardDefaults.colors(
-            containerColor = NuvioTheme.colors.BackgroundCard,
-            focusedContainerColor = NuvioTheme.colors.FocusBackground,
-        ),
-        border = CardDefaults.border(
-            border = Border(border = BorderStroke(NuvioTheme.spacing.hairline, NuvioTheme.colors.Border), shape = shape),
-            focusedBorder = Border(border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs), shape = shape),
-        ),
-        shape = CardDefaults.shape(shape),
-        scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f),
-    ) {
-        Row(
-            modifier = (if (fill) Modifier.fillMaxWidth() else Modifier)
-                .heightIn(min = 38.dp)
-                .padding(horizontal = NuvioTheme.spacing.lg, vertical = NuvioTheme.spacing.sm),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = PanelType.chip),
-                color = if (focused) NuvioTheme.colors.TextPrimary else NuvioTheme.colors.TextSecondary,
-                modifier = if (fill) Modifier.weight(1f) else Modifier,
-            )
-            if (opensVoice) {
-                Spacer(modifier = Modifier.width(NuvioTheme.spacing.sm))
-                Icon(
-                    imageVector = Icons.Default.Mic,
-                    contentDescription = null,
-                    tint = if (focused) NuvioTheme.colors.TextPrimary else NuvioTheme.colors.TextTertiary,
-                    modifier = Modifier.size(16.dp),
-                )
-            }
-        }
-    }
-}
-
-/**
- * One pressable line inside a card or a panel list: a choice, an error's action, a recent chat. The
- * settings rows' vocabulary (card fill, focus fill, ring) at a height that fits four to a card in a
- * 384 dp panel; `SettingsActionRow` is 62 dp and cuts its title at one line.
- */
-@Composable
-internal fun PanelRow(
-    title: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    subtitle: String? = null,
-    value: String? = null,
-    icon: ImageVector? = null,
-    enabled: Boolean = true,
-    checked: Boolean = false,
-) {
-    var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(NuvioTheme.radii.md)
-    Card(
-        onClick = { if (enabled) onClick() },
-        modifier = modifier
-            .fillMaxWidth()
-            .onFocusChanged { focused = it.isFocused }
-            .focusProperties { canFocus = enabled },
-        colors = CardDefaults.colors(
-            containerColor = NuvioTheme.colors.BackgroundElevated,
-            focusedContainerColor = NuvioTheme.colors.FocusBackground,
-        ),
-        border = CardDefaults.border(
-            border = Border(border = BorderStroke(NuvioTheme.spacing.hairline, NuvioTheme.colors.Border), shape = shape),
-            focusedBorder = Border(border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs), shape = shape),
-        ),
-        shape = CardDefaults.shape(shape),
-        scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 44.dp)
-                .alpha(if (enabled) 1f else 0.55f)
-                .padding(horizontal = NuvioTheme.spacing.md, vertical = NuvioTheme.spacing.sm),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = PanelType.body, fontWeight = FontWeight.Medium),
-                    color = if (focused) NuvioTheme.colors.FocusContent else NuvioTheme.colors.TextPrimary,
-                )
-                if (!subtitle.isNullOrBlank()) {
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = PanelType.small),
-                        color = NuvioTheme.colors.TextTertiary,
-                    )
-                }
-            }
-            if (!value.isNullOrBlank()) {
-                Spacer(modifier = Modifier.width(NuvioTheme.spacing.sm))
-                Text(
-                    text = value,
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = PanelType.small),
-                    color = NuvioTheme.colors.TextSecondary,
-                    textAlign = TextAlign.End,
-                    modifier = Modifier.widthIn(max = 140.dp),
-                )
-            }
-            val trailing = if (checked) Icons.Default.Check else icon
-            if (trailing != null) {
-                Spacer(modifier = Modifier.width(NuvioTheme.spacing.sm))
-                Icon(
-                    imageVector = trailing,
-                    contentDescription = null,
-                    tint = if (checked) NuvioTheme.colors.Secondary else NuvioTheme.colors.TextTertiary,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-        }
-    }
-}
-
-/** The user's message: right-aligned, in the accent's tint. Read-only, never a focus stop. */
 @Composable
 internal fun UserBubble(text: String, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(
-        topStart = NuvioTheme.radii.lg,
-        topEnd = NuvioTheme.radii.lg,
-        bottomStart = NuvioTheme.radii.lg,
-        bottomEnd = NuvioTheme.spacing.xs,
-    )
     Row(modifier = modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
         Text(
             text = text,
-            style = MaterialTheme.typography.bodyMedium.copy(fontSize = PanelType.body),
+            style = MaterialTheme.typography.bodyMedium,
             color = NuvioTheme.colors.TextPrimary,
             modifier = Modifier
                 .widthIn(max = 280.dp)
-                .clip(shape)
-                .background(NuvioTheme.colors.Secondary.copy(alpha = 0.18f))
-                .border(NuvioTheme.spacing.hairline, NuvioTheme.colors.Secondary.copy(alpha = 0.35f), shape)
+                .background(NuvioTheme.colors.BackgroundCard, RoundedCornerShape(NuvioTheme.radii.md))
                 .padding(horizontal = NuvioTheme.spacing.md, vertical = NuvioTheme.spacing.sm),
         )
     }
 }
 
-/** The reply's words: one or two lines, no bubble. */
+/** K3 "reply": body text, no bubble, never focusable. */
 @Composable
 internal fun ReplyText(text: String, modifier: Modifier = Modifier, color: Color = NuvioTheme.colors.TextPrimary) {
     AssistantBodyText(
         text = text,
         modifier = modifier.fillMaxWidth(),
-        style = MaterialTheme.typography.bodyMedium.copy(fontSize = PanelType.body),
+        style = MaterialTheme.typography.bodyMedium,
         color = color,
     )
 }
 
 /**
- * A card in the thread. With [readStop] the whole card is one read-only focus stop (a card with no button
- * of its own), so Up can walk back through history one card at a time and the ring shows where the cursor
- * is; the focused stop is brought into view by the scrolling column.
+ * D1: a card in the thread, on the card surface with the large radius. It is never a focus stop: only the buttons,
+ * chips and rows inside it take focus. [quiet] (a replaced or settled preview) sits on the elevated surface instead.
  */
 @Composable
 internal fun PanelCard(
     modifier: Modifier = Modifier,
-    borderColor: Color = NuvioTheme.colors.Border,
-    readStop: Boolean = false,
     quiet: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(NuvioTheme.radii.lg)
-    val stopModifier = if (readStop) {
-        Modifier
-            .onFocusChanged { focused = it.isFocused }
-            .focusable()
-    } else {
-        Modifier
-    }
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .then(stopModifier)
-            .clip(shape)
-            .background(if (quiet) NuvioTheme.colors.BackgroundCard.copy(alpha = 0.5f) else NuvioTheme.colors.BackgroundCard)
-            .border(
-                width = if (focused) NuvioTheme.spacing.xxs else NuvioTheme.spacing.hairline,
-                color = if (focused) NuvioTheme.colors.FocusRing else borderColor,
-                shape = shape,
+            .background(
+                if (quiet) NuvioTheme.colors.BackgroundElevated else NuvioTheme.colors.BackgroundCard,
+                RoundedCornerShape(NuvioTheme.radii.lg),
             )
             .padding(NuvioTheme.spacing.md),
         verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm),
@@ -683,7 +299,7 @@ internal fun PanelNote(text: String, modifier: Modifier = Modifier, color: Color
     AssistantBodyText(
         text = text,
         modifier = modifier,
-        style = MaterialTheme.typography.bodySmall.copy(fontSize = PanelType.small),
+        style = MaterialTheme.typography.bodySmall,
         color = color,
     )
 }
@@ -692,7 +308,7 @@ internal fun PanelNote(text: String, modifier: Modifier = Modifier, color: Color
 internal fun PanelCardTitle(text: String, modifier: Modifier = Modifier, color: Color = NuvioTheme.colors.TextPrimary) {
     Text(
         text = text,
-        style = MaterialTheme.typography.titleMedium.copy(fontSize = PanelType.cardTitle, fontWeight = FontWeight.SemiBold),
+        style = MaterialTheme.typography.titleSmall,
         color = color,
         modifier = modifier,
     )

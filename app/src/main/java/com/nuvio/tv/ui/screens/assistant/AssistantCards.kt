@@ -3,8 +3,6 @@
 package com.nuvio.tv.ui.screens.assistant
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,7 +31,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -41,7 +38,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -81,9 +77,9 @@ import kotlinx.coroutines.delay
  * `internal/ui/AssistantThreadView.kt` + `AssistantCards.kt`, drawn with the prototype's panel pieces. They read
  * [AssistantPanelState] and call [AssistantChatController]; no I/O here.
  *
- * Focus: every card a reply draws either has its own buttons or is one read-only stop ([ReadStop]), so the D-pad can
- * always walk back up the thread. [main] is the reply's main control (Apply, Keep it on a delete, Retry, the first
- * choice); the panel focuses it once when the reply lands (§4.3 focus table).
+ * Focus (K3): messages and cards are read-only and never take focus; only buttons, chips, rows and the composer do.
+ * [main] is the reply's main control (Apply, Cancel on a removal, Retry, the first choice); the panel focuses it once
+ * when the reply lands (§4.3 focus table). Every piece is one of upstream's components (AssistantComponents.kt).
  */
 
 @Composable
@@ -102,19 +98,17 @@ internal fun TurnView(
             is Reply.Answer -> AnswerView(turn.id, reply, state, controller)
             is Reply.Preview -> PreviewView(turn, reply, newest, state, controller, main, nowMs)
             is Reply.Question -> QuestionCard(reply, controller, main)
-            Reply.NothingToDo -> ReadStop { ReplyText(AssistantCopy.NOTHING_TO_DO) }
-            is Reply.NoMatches -> PanelCard(readStop = true) {
+            Reply.NothingToDo -> ReplyText(AssistantCopy.NOTHING_TO_DO)
+            is Reply.NoMatches -> PanelCard {
                 PanelCardTitle(AssistantCopy.NO_MATCHES_TITLE)
                 ReplyText(AssistantCopy.noMatchesBody(reply.criteria), color = NuvioTheme.colors.TextSecondary)
             }
             is Reply.Failed -> FailureCard(turn.id, reply.failure, newest, controller, main)
             is Reply.Stopped -> {
-                ReadStop {
-                    ReplyText(
-                        if (reply.reason == StopReason.USER) AssistantCopy.STOPPED else AssistantCopy.STOPPED_LEFT,
-                        color = NuvioTheme.colors.TextSecondary,
-                    )
-                }
+                ReplyText(
+                    if (reply.reason == StopReason.USER) AssistantCopy.STOPPED else AssistantCopy.STOPPED_LEFT,
+                    color = NuvioTheme.colors.TextSecondary,
+                )
                 if (newest) {
                     PanelButton(AssistantCopy.ASK_AGAIN, onClick = { controller.askAgain(turn.id) }, modifier = main.orNone())
                 }
@@ -125,22 +119,7 @@ internal fun TurnView(
 
 internal fun FocusRequester?.orNone(): Modifier = if (this != null) Modifier.focusRequester(this) else Modifier
 
-/** A read-only stop around words that have no button, so Up reaches (and scrolls to) them. */
-@Composable
-internal fun ReadStop(content: @Composable () -> Unit) {
-    var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(NuvioTheme.radii.md)
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .onFocusChanged { focused = it.isFocused }
-            .focusable()
-            .border(NuvioTheme.spacing.xxs, if (focused) NuvioTheme.colors.FocusRing else Color.Transparent, shape)
-            .padding(NuvioTheme.spacing.xs),
-    ) { content() }
-}
-
-/** The step running now, and under it the steps already done this turn (fixed phrases, no user data). */
+/** K3 status line (F2 spinner + one line): the step running now, and under it the steps already done this turn (fixed phrases, no user data). */
 @Composable
 internal fun WorkingLine(line: String?, steps: List<String>) {
     Column(verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xxs)) {
@@ -163,13 +142,11 @@ private fun AnswerView(turnId: String, reply: Reply.Answer, state: AssistantPane
     val leading = if (firstCard < 0) texts else reply.blocks.take(firstCard).filterIsInstance<AnswerBlock.Text>()
     val trailing = texts - leading.toSet()
     Column(verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)) {
-        if (leading.isNotEmpty()) ReadStop { Column { leading.forEach { ReplyText(it.body) } } }
+        leading.forEach { ReplyText(it.body) }
         if (cardBlocks.isNotEmpty()) {
-            // A card with a button of its own (Save as a collection, a source) needs no read stop of its own.
-            val hasButton = cardBlocks.any { it is AnswerBlock.SaveAsCollection || it == AnswerBlock.Sources }
-            PanelCard(readStop = !hasButton) { cardBlocks.forEach { AnswerBlockView(turnId, it, state, controller) } }
+            PanelCard { cardBlocks.forEach { AnswerBlockView(turnId, it, state, controller) } }
         }
-        if (trailing.isNotEmpty()) ReadStop { Column { trailing.forEach { ReplyText(it.body) } } }
+        trailing.forEach { ReplyText(it.body) }
         when (reply.phase) {
             is AnswerPhase.Cut -> {
                 PanelNote(AssistantCopy.CUT)
@@ -218,7 +195,7 @@ private fun AnswerBlockView(turnId: String, block: AnswerBlock, state: Assistant
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         fields[block.show]?.let(ToolValues::display).orEmpty(),
-                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = PanelType.body),
+                        style = MaterialTheme.typography.bodyMedium,
                         color = NuvioTheme.colors.TextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -416,23 +393,31 @@ private fun LivePreviewCard(
         when {
             // The reducer applies only a Live card: a fresh preview is one message away.
             reply.status == PreviewStatus.APPLY_FAILED -> if (turn.message != null && !busy) {
-                PanelButton(AssistantCopy.RETRY, onClick = { controller.askAgain(turn.id) }, primary = true, fill = true, modifier = Modifier.fillMaxWidth().then(main.orNone()))
+                PanelButton(AssistantCopy.RETRY, onClick = { controller.askAgain(turn.id) }, primary = true, modifier = Modifier.fillMaxWidth().then(main.orNone()))
             }
             card.destructive -> {
-                // DR-48: a plain confirm on the card. "Keep it" first and focused, so a stray OK deletes nothing.
+                // DR-48 and K3: a removal is still a preview; its Apply is the verb, Cancel comes first and is
+                // focused, so a stray OK removes nothing. No typed word, no hold (DR-33). Android TV has no plain
+                // destructive button (its B5 is the hold button), so both are upstream's dialog button: a gap in
+                // the hand-over note.
                 PanelNote(AssistantCopy.DESTRUCTIVE_FOOTNOTE, color = NuvioTheme.colors.TextSecondary)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)) {
                     if (!applying) {
-                        PanelButton(AssistantCopy.KEEP_IT, onClick = { controller.keep(turn.id) }, fill = true, modifier = Modifier.weight(1f).then(main.orNone()))
+                        PanelButton(AssistantCopy.CANCEL, onClick = { controller.keep(turn.id) }, modifier = Modifier.weight(1f).then(main.orNone()))
                     }
                     if (!busy) {
-                        PanelButton(AssistantCopy.DELETE, onClick = { controller.apply(turn.id) }, busy = applying, fill = true, modifier = Modifier.weight(1f))
+                        PanelButton(
+                            if (applying) AssistantCopy.APPLYING else AssistantCopy.DELETE,
+                            onClick = { controller.apply(turn.id) },
+                            busy = applying,
+                            modifier = Modifier.weight(1f),
+                        )
                     }
                 }
             }
-            applying -> PanelButton(AssistantCopy.APPLYING, onClick = {}, primary = true, busy = true, fill = true, modifier = Modifier.fillMaxWidth().then(main.orNone()))
+            applying -> PanelButton(AssistantCopy.APPLYING, onClick = {}, primary = true, busy = true, modifier = Modifier.fillMaxWidth().then(main.orNone()))
             card.apply != null && !busy -> {
-                PanelButton(AssistantCopy.APPLY, onClick = { controller.apply(turn.id) }, primary = true, fill = true, modifier = Modifier.fillMaxWidth().then(main.orNone()))
+                PanelButton(AssistantCopy.APPLY, onClick = { controller.apply(turn.id) }, primary = true, modifier = Modifier.fillMaxWidth().then(main.orNone()))
                 PanelNote(AssistantCopy.FOOTNOTE, modifier = Modifier.fillMaxWidth())
             }
             else -> PanelNote(AssistantCopy.FOOTNOTE, modifier = Modifier.fillMaxWidth())
@@ -460,7 +445,7 @@ private fun IconLine(icon: ImageVector, text: String, tint: Color, textColor: Co
 
 @Composable
 private fun SmallCard(caption: String, summary: String?, icon: ImageVector, status: String, tint: Color = NuvioTheme.colors.TextSecondary) {
-    PanelCard(quiet = true, readStop = true) {
+    PanelCard(quiet = true) {
         PanelNote(caption, color = NuvioTheme.colors.TextSecondary)
         summary?.takeIf { it.isNotEmpty() }?.let { PanelNote(it) }
         IconLine(icon, status, tint)
@@ -496,13 +481,13 @@ private fun DoneLine(
         IconLine(Icons.Default.Check, done, NuvioTheme.colors.Success, textColor = NuvioTheme.colors.TextPrimary)
         when (val line = UndoLinePolicy.line(reply, undoOffered, now)) {
             is UndoLinePolicy.Line.ShowUndo ->
-                PanelButton(AssistantCopy.UNDO, onClick = { controller.undo(turn.id) }, icon = Icons.Default.Undo, modifier = main.orNone())
+                PanelButton(AssistantCopy.UNDO, onClick = { controller.undo(turn.id) }, modifier = main.orNone())
             UndoLinePolicy.Line.PuttingBack -> Row(verticalAlignment = Alignment.CenterVertically) {
                 LoadingIndicator(modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(NuvioTheme.spacing.sm))
                 PanelNote(AssistantCopy.PUTTING_BACK, color = NuvioTheme.colors.TextSecondary)
             }
-            is UndoLinePolicy.Line.Words -> ReadStop { PanelNote(line.text) }
+            is UndoLinePolicy.Line.Words -> PanelNote(line.text)
             UndoLinePolicy.Line.Nothing -> Unit
         }
         // A failed Undo (U1, or the server down) says why; the change stays as it was applied.
@@ -516,7 +501,7 @@ private fun DoneLine(
 
 @Composable
 private fun QuestionCard(reply: Reply.Question, controller: AssistantChatController, main: FocusRequester?) {
-    PanelCard(quiet = reply.quiet, readStop = reply.quiet) {
+    PanelCard(quiet = reply.quiet) {
         ReplyText(reply.text)
         if (reply.quiet) {
             reply.picked?.let { IconLine(Icons.Default.Check, it, NuvioTheme.colors.TextSecondary) }
@@ -539,7 +524,7 @@ internal fun FailureCard(
     compact: Boolean = false,
 ) {
     val actions = if (compact) emptyList() else failure.actions.filter { newest || it != FailureAction.RETRY }
-    PanelCard(readStop = actions.isEmpty()) {
+    PanelCard {
         IconLine(Icons.Default.Info, AssistantCopy.failureTitle(failure.copy), NuvioTheme.colors.Warning, textColor = NuvioTheme.colors.TextPrimary)
         ReplyText(AssistantCopy.failureBody(failure.copy, failure), color = NuvioTheme.colors.TextSecondary)
         actions.forEachIndexed { i, action ->
@@ -547,7 +532,6 @@ internal fun FailureCard(
                 AssistantCopy.action(action),
                 onClick = { controller.failureAction(turnId, action) },
                 primary = i == 0 && newest && failure.retry != RetryRule.Never,
-                fill = true,
                 modifier = Modifier.fillMaxWidth().then(if (i == 0) main.orNone() else Modifier),
             )
         }
