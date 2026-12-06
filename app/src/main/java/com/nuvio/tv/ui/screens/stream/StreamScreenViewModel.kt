@@ -403,6 +403,7 @@ class StreamScreenViewModel @Inject constructor(
                 }
                 loadStreams(forceRefresh = true)
             }
+            is StreamScreenEvent.OnIptvFirstChanged -> setIptvFirst(event.enabled)
             StreamScreenEvent.OnRetry -> loadStreams(forceRefresh = true)
             StreamScreenEvent.OnBackPress -> { /* Handle in screen */ }
             StreamScreenEvent.OnResume -> {
@@ -438,6 +439,11 @@ class StreamScreenViewModel @Inject constructor(
         return streamAutoPlayMode != StreamAutoPlayMode.MANUAL
     }
 
+    // F100: ordering inputs of the current load, kept so the inline "IPTV first" switch can re-order in place.
+    private var lastSourceOrder: List<String> = emptyList()
+    private var lastPreferredServerNames: Set<String> = emptySet()
+    private var iptvFirstNow = false
+
     private fun loadStreams(forceRefresh: Boolean = false) {
         usenetSelectionStarted = false
         if (forceRefresh) com.nuvio.tv.core.usenet.UsenetSidecar.peek()?.cancelPrefetch(usenetPrefetchOwner)
@@ -464,6 +470,8 @@ class StreamScreenViewModel @Inject constructor(
         streamLoadJob = newScope.launch {
             streamLoadCompleted = false
             val playerSettings = playerSettingsDataStore.playerSettings.first()
+            iptvFirstNow = playerSettings.showIptvSourcesFirst
+            publishSourceState { it.copy(iptvFirst = playerSettings.showIptvSourcesFirst) }
             if (manualSelection) {
                 directAutoPlayModeInitializedForSession = true
                 directAutoPlayFlowEnabledForSession = false
@@ -624,6 +632,8 @@ class StreamScreenViewModel @Inject constructor(
             }
             val sourceOrder = com.nuvio.tv.core.usenet.BuiltInUsenetOrder.sourceOrder(installedAddons, usenetAddonsAbove)
             autoPlayInstalledAddonNames = installedAddonOrder.toSet()
+            lastSourceOrder = sourceOrder
+            lastPreferredServerNames = preferredServerNames
             val directDebridSourceNames = emptyList<String>()
             val directDebridAvailable = false
             val persistedBingeGroup = if (playerSettings.streamAutoPlayPreferBingeGroupForNextEpisode &&
@@ -642,7 +652,7 @@ class StreamScreenViewModel @Inject constructor(
                     addonStreamGroups,
                     sourceOrder,
                     preferredServerNames,
-                    playerSettings.showIptvSourcesFirst
+                    iptvFirstNow
                 )
 
                 // Preserve badges already computed by prior badge jobs so they
@@ -936,7 +946,7 @@ class StreamScreenViewModel @Inject constructor(
                                 // match is found we can start playback immediately
                                 // without waiting for the full timeout.
                                 val orderedStreams = StreamAutoPlaySelector.orderAddonStreams(
-                                    result.data, sourceOrder, preferredServerNames, playerSettings.showIptvSourcesFirst
+                                    result.data, sourceOrder, preferredServerNames, iptvFirstNow
                                 )
                                 val allStreams = orderedStreams.flatMap { it.streams }
                                 val earlyMatch = StreamAutoPlaySelector.selectAutoPlayStream(
@@ -1372,6 +1382,25 @@ class StreamScreenViewModel @Inject constructor(
             if (groups == state.addonStreams) return@updateUiStateIfChanged state
             val allStreams = groups.flatMap { it.streams }
             state.copy(
+                addonStreams = groups,
+                allStreams = allStreams,
+                filteredStreams = pageOfFilteredStreams(allStreams, state.selectedAddonFilter, state.filteredStreams.size)
+            )
+        }
+    }
+
+    /** F100 inline switch: flips the same setting as Settings and re-orders the visible list now. */
+    private fun setIptvFirst(enabled: Boolean) {
+        iptvFirstNow = enabled
+        viewModelScope.launch { playerSettingsDataStore.setShowIptvSourcesFirst(enabled) }
+        updateUiStateIfChanged { state ->
+            val groups = StreamAutoPlaySelector.orderAddonStreams(
+                state.addonStreams, lastSourceOrder, lastPreferredServerNames, enabled
+            )
+            if (groups == state.addonStreams) return@updateUiStateIfChanged state.copy(iptvFirst = enabled)
+            val allStreams = groups.flatMap { it.streams }
+            state.copy(
+                iptvFirst = enabled,
                 addonStreams = groups,
                 allStreams = allStreams,
                 filteredStreams = pageOfFilteredStreams(allStreams, state.selectedAddonFilter, state.filteredStreams.size)

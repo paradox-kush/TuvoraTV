@@ -1924,6 +1924,7 @@
 
 
     <string name="stream_retry">Retry</string>
+    <string name="stream_iptv_first">IPTV first</string>
     <string name="stream_no_streams">No streams found</string>
     <string name="stream_no_link_sources_note">No links from: %1$s</string>
     <string name="stream_no_streams_hint">Try installing more addons to find streams</string>

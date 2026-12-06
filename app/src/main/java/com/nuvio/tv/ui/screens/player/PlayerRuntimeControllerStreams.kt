@@ -231,7 +231,10 @@ internal fun PlayerRuntimeController.loadSourceStreams(forceRefresh: Boolean) {
         val sourceOrder = streamSourceOrder(installedAddons)
         val installedAddonNames = installedAddonOrder.toSet()
         val preferredServerNames = serverStreams.preferredSourceNames(type, vid)
-        val iptvFirst = playerSettingsDataStore.playerSettings.first().showIptvSourcesFirst
+        iptvFirstLive = playerSettingsDataStore.playerSettings.first().showIptvSourcesFirst
+        sourceLastOrder = sourceOrder
+        sourceLastPreferredNames = preferredServerNames
+        _uiState.update { it.copy(sourceIptvFirst = iptvFirstLive) }
         var debridPreparationLaunched = false
 
         // On resume, skip chip reset — keep existing chip statuses
@@ -250,7 +253,7 @@ internal fun PlayerRuntimeController.loadSourceStreams(forceRefresh: Boolean) {
         ).map(com.nuvio.tv.core.player.NoLinkSourcePolicy::visibleResult).collect { result ->
             when (result) {
                 is NetworkResult.Success -> {
-                    val addonStreams = StreamAutoPlaySelector.orderAddonStreams(result.data, sourceOrder, preferredServerNames, iptvFirst)
+                    val addonStreams = StreamAutoPlaySelector.orderAddonStreams(result.data, sourceOrder, preferredServerNames, iptvFirstLive)
                     val allStreams = addonStreams.flatMap { it.streams }
                     val availableAddons = addonStreams.map { it.addonName }
                     _uiState.update {
@@ -413,6 +416,25 @@ internal fun PlayerRuntimeController.dismissSourcesPanel() {
         )
     }
     scheduleHideControls()
+}
+
+/** F100 inline switch: flips the same setting as Settings and re-orders the sources panel now. */
+internal fun PlayerRuntimeController.setSourceIptvFirst(enabled: Boolean) {
+    iptvFirstLive = enabled
+    scope.launch { playerSettingsDataStore.setShowIptvSourcesFirst(enabled) }
+    _uiState.update { state ->
+        val all = com.nuvio.tv.ui.screens.stream.IptvFirstSwitchPolicy.reorderFlat(
+            state.sourceAllStreams, sourceLastOrder, sourceLastPreferredNames, enabled
+        )
+        val fullFiltered = all.filterByAddon(state.sourceSelectedAddonFilter)
+        sourceFilterFullList = fullFiltered
+        val pageEnd = state.sourceFilteredStreams.size.coerceAtLeast(SOURCE_FILTER_PAGE_SIZE).coerceAtMost(fullFiltered.size)
+        state.copy(
+            sourceIptvFirst = enabled,
+            sourceAllStreams = all,
+            sourceFilteredStreams = fullFiltered.subList(0, pageEnd)
+        )
+    }
 }
 
 internal fun PlayerRuntimeController.filterSourceStreamsByAddon(addonName: String?) {
@@ -1449,7 +1471,7 @@ internal fun PlayerRuntimeController.loadStreamsForEpisode(
         val sourceOrder = streamSourceOrder(installedAddons)
         val installedAddonNames = installedAddonOrder.toSet()
         val preferredServerNames = serverStreams.preferredSourceNames(type, video.id)
-        val iptvFirst = playerSettingsDataStore.playerSettings.first().showIptvSourcesFirst
+        iptvFirstLive = playerSettingsDataStore.playerSettings.first().showIptvSourcesFirst
         var debridPreparationLaunched = false
 
         // The episode list and the fallback picker search every source. Plugin-only
@@ -1471,7 +1493,7 @@ internal fun PlayerRuntimeController.loadStreamsForEpisode(
         ).map(com.nuvio.tv.core.player.NoLinkSourcePolicy::visibleResult).collect { result ->
             when (result) {
                 is NetworkResult.Success -> {
-                    val addonStreams = StreamAutoPlaySelector.orderAddonStreams(result.data, sourceOrder, preferredServerNames, iptvFirst)
+                    val addonStreams = StreamAutoPlaySelector.orderAddonStreams(result.data, sourceOrder, preferredServerNames, iptvFirstLive)
                     val allStreams = addonStreams.flatMap { it.streams }
                     val availableAddons = addonStreams.map { it.addonName }
                     val currentFilter = _uiState.value.episodeSelectedAddonFilter
