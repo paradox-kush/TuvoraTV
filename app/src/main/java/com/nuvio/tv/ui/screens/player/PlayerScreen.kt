@@ -1918,6 +1918,7 @@ fun PlayerScreen(
                     onReloadEpisodeStreams = { viewModel.onEvent(PlayerEvent.OnReloadEpisodeStreams) },
                     onSeasonSelected = { viewModel.onEvent(PlayerEvent.OnEpisodeSeasonSelected(it)) },
                     onAddonFilterSelected = { viewModel.onEvent(PlayerEvent.OnEpisodeAddonFilterSelected(it)) },
+                    onIptvFirstChanged = { viewModel.onEvent(PlayerEvent.OnEpisodeIptvFirstChanged(it)) },
                     onEpisodeSelected = { viewModel.onEvent(PlayerEvent.OnEpisodeSelected(it)) },
                     onEpisodeManualPlay = {
                         viewModel.onEvent(PlayerEvent.OnEpisodeSelected(it, manualSelection = true))

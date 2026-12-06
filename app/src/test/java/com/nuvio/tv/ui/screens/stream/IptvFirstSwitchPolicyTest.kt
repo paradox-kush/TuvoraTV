@@ -78,4 +78,25 @@ class IptvFirstSwitchPolicyTest {
         val off = IptvFirstSwitchPolicy.reorderFlat(on, listOf("Torrentio"), emptySet(), false)
         assertEquals("addons first when off", listOf("Torrentio", "Provider A"), off.map { it.addonName })
     }
+
+    @Test
+    fun `episode streams list shows the switch under the same conditions as the source panel`() {
+        val mixed = listOf(addon, iptv).flatMap { it.streams }
+        assertEquals("mixed episode list", true, IptvFirstSwitchPolicy.shouldShowForStreams(mixed))
+        assertEquals("addon-only episode list", false, IptvFirstSwitchPolicy.shouldShowForStreams(addon.streams))
+        assertEquals("iptv-only episode list", false, IptvFirstSwitchPolicy.shouldShowForStreams(iptv.streams))
+        assertEquals("episode still loading", false, IptvFirstSwitchPolicy.shouldShowForStreams(emptyList()))
+    }
+
+    @Test
+    fun `toggling in the episode panel re-orders the full list and keeps the chip filter`() {
+        val flat = listOf(addon, iptv).flatMap { it.streams }
+        val order = listOf("Torrentio")
+        val on = IptvFirstSwitchPolicy.reorderWithFilter(flat, null, order, emptySet(), true)
+        assertEquals("all view, iptv first", listOf("Provider A", "Torrentio"), on.all.map { it.addonName })
+        assertEquals("filtered view equals all with no chip", on.all, on.filtered)
+        val off = IptvFirstSwitchPolicy.reorderWithFilter(on.all, "Torrentio", order, emptySet(), false)
+        assertEquals("all view, addons first", listOf("Torrentio", "Provider A"), off.all.map { it.addonName })
+        assertEquals("filtered view keeps the selected addon", listOf("Torrentio"), off.filtered.map { it.addonName })
+    }
 }

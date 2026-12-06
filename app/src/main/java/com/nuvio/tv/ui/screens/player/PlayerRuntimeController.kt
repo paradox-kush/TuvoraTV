@@ -575,6 +575,8 @@ class PlayerRuntimeController(
     internal var sourceLastOrder: List<String> = emptyList()
     internal var sourceLastPreferredNames: Set<String> = emptySet()
     internal var iptvFirstLive: Boolean = false
+    internal var episodeLastOrder: List<String> = emptyList()
+    internal var episodeLastPreferredNames: Set<String> = emptySet()
     internal var sourceFilterFullList: List<com.nuvio.tv.domain.model.Stream> = emptyList()
     internal var sourceBadgedAddonNames: Set<String> = emptySet()
     internal var sourceStreamsScope: kotlinx.coroutines.CoroutineScope? = null

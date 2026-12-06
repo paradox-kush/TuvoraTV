@@ -70,6 +70,8 @@ import com.nuvio.tv.domain.model.Video
 import com.nuvio.tv.ui.theme.NuvioPrimitives
 import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.components.FocusScrollingText
+import com.nuvio.tv.ui.components.IptvFirstFilterChip
+import com.nuvio.tv.ui.screens.stream.IptvFirstSwitchPolicy
 import com.nuvio.tv.ui.components.LoadingIndicator
 import com.nuvio.tv.ui.components.SourceChipStatus
 import com.nuvio.tv.ui.screens.detail.EpisodeOptionsOverlay
@@ -104,6 +106,7 @@ internal fun EpisodesSidePanel(
     onReloadEpisodeStreams: () -> Unit,
     onSeasonSelected: (Int) -> Unit,
     onAddonFilterSelected: (String?) -> Unit,
+    onIptvFirstChanged: (Boolean) -> Unit = {},
     onEpisodeSelected: (Video) -> Unit,
     onEpisodeManualPlay: (Video) -> Unit,
     onStreamSelected: (Stream) -> Unit,
@@ -156,6 +159,7 @@ internal fun EpisodesSidePanel(
                         onBackToEpisodes = onBackToEpisodes,
                         onReload = onReloadEpisodeStreams,
                         onAddonFilterSelected = onAddonFilterSelected,
+                        onIptvFirstChanged = onIptvFirstChanged,
                         onStreamSelected = onStreamSelected
                     )
                 } else {
@@ -178,6 +182,7 @@ private fun EpisodeStreamsView(
     onBackToEpisodes: () -> Unit,
     onReload: () -> Unit,
     onAddonFilterSelected: (String?) -> Unit,
+    onIptvFirstChanged: (Boolean) -> Unit,
     onStreamSelected: (Stream) -> Unit
 ) {
     val isRtl = isRtlLayout()
@@ -230,6 +235,14 @@ private fun EpisodeStreamsView(
     var focusedStreamKey by remember { mutableStateOf<String?>(null) }
     var backButtonHasFocus by remember { mutableStateOf(false) }
     var chipsHasFocus by remember { mutableStateOf(false) }
+    // F100: inline switch between the chips and the list (same placement as the sources panel):
+    // UP from the first stream lands on it, UP again returns to the chip, DOWN returns to the list.
+    val showIptvSwitch = remember(uiState.episodeAllStreams) {
+        IptvFirstSwitchPolicy.shouldShowForStreams(uiState.episodeAllStreams)
+    }
+    val iptvSwitchFocusRequester = remember { FocusRequester() }
+    var iptvSwitchHasFocus by remember { mutableStateOf(false) }
+    var chipIndexBehindSwitch by remember { mutableStateOf(1) }
 
     LaunchedEffect(streamKeys, focusedStreamKey, userMovedFromFirstResult) {
         if (!userMovedFromFirstResult) return@LaunchedEffect
@@ -241,7 +254,7 @@ private fun EpisodeStreamsView(
         if (newIndex < firstVisible || newIndex > lastVisible) {
             streamListState.scrollToItem(newIndex)
         }
-        if (backButtonHasFocus || chipsHasFocus) return@LaunchedEffect
+        if (backButtonHasFocus || chipsHasFocus || iptvSwitchHasFocus) return@LaunchedEffect
         val requester = streamFocusRequesters[key]
         if (requester != null) {
             withFrameNanos { }
@@ -389,6 +402,28 @@ private fun EpisodeStreamsView(
         }
     }
 
+    if (showIptvSwitch) {
+        IptvFirstFilterChip(
+            checked = uiState.sourceIptvFirst,
+            onCheckedChange = onIptvFirstChanged,
+            modifier = Modifier
+                .padding(top = NuvioTheme.spacing.sm)
+                .focusRequester(iptvSwitchFocusRequester)
+                .onFocusChanged { iptvSwitchHasFocus = it.isFocused }
+                .onKeyEvent { event ->
+                    if (event.nativeKeyEvent.action != KeyEvent.ACTION_DOWN) return@onKeyEvent false
+                    when (event.key) {
+                        androidx.compose.ui.input.key.Key.DirectionUp -> { requestChipFocus(chipIndexBehindSwitch); true }
+                        androidx.compose.ui.input.key.Key.DirectionDown -> {
+                            runCatching { firstStreamKey?.let { streamFocusRequesters.getValue(it).requestFocus() } }
+                            true
+                        }
+                        else -> false
+                    }
+                }
+        )
+    }
+
     Spacer(modifier = Modifier.height(NuvioTheme.spacing.lg))
 
     // --- Content ---
@@ -502,7 +537,13 @@ private fun EpisodeStreamsView(
                         onUpKey = if (index == 0 && chipFocusRequesters.isNotEmpty()) {{
                             val idx = if (uiState.episodeSelectedAddonFilter == null) 1
                                       else orderedAddonNames.indexOf(uiState.episodeSelectedAddonFilter) + 2
-                            requestChipFocus(idx)
+                            if (showIptvSwitch) {
+                                chipIndexBehindSwitch = idx
+                                userMovedFromFirstResult = true
+                                runCatching { iptvSwitchFocusRequester.requestFocus() }
+                            } else {
+                                requestChipFocus(idx)
+                            }
                         }} else null
                     )
                 }

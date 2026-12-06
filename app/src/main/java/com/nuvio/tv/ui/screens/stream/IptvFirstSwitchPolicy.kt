@@ -22,6 +22,22 @@ object IptvFirstSwitchPolicy {
     fun shouldShowForStreams(streams: List<Stream>): Boolean =
         streams.any { it.isIptv() } && streams.any { !it.isIptv() }
 
+    /** Result of flipping the switch on a flat stream list: the full list and the add-on-filtered view. */
+    data class Reordered(val all: List<Stream>, val filtered: List<Stream>)
+
+    /** Episode-streams panel: re-order the flat list, then apply the selected add-on chip filter. */
+    fun reorderWithFilter(
+        streams: List<Stream>,
+        selectedAddon: String?,
+        installedOrder: List<String>,
+        preferredNames: Set<String>,
+        iptvFirst: Boolean
+    ): Reordered {
+        val all = reorderFlat(streams, installedOrder, preferredNames, iptvFirst)
+        val filtered = if (selectedAddon == null) all else all.filter { it.addonName == selectedAddon }
+        return Reordered(all, filtered)
+    }
+
     /**
      * Re-orders a flat list (streams of one source are contiguous) with the same selector the load
      * path uses, so the in-player panel flips without a new request.
