@@ -218,15 +218,15 @@ fun XtreamSettingsContent(
             color = NuvioTheme.colors.TextPrimary
         )
         Text(
-            text = "Paste your IPTV portal or M3U URL to add a provider.",
+            text = stringResource(R.string.iptv_settings_add_cta_body),
             style = MaterialTheme.typography.bodyMedium,
             color = NuvioTheme.colors.TextSecondary,
             modifier = Modifier.padding(top = NuvioTheme.spacing.xs, bottom = NuvioTheme.spacing.md)
         )
 
         SettingsActionRow(
-            title = "Add IPTV account",
-            subtitle = "Paste a portal / M3U URL",
+            title = stringResource(R.string.iptv_settings_add_cta_title),
+            subtitle = stringResource(R.string.iptv_settings_add_cta_sub),
             onClick = { showAddDialog = true },
             leadingIcon = Icons.Default.Add,
             modifier = Modifier.focusRequester(addRowFocus)
@@ -1368,8 +1368,8 @@ private fun XtreamAddDialog(
 
     NuvioDialog(
         onDismiss = onDismiss,
-        title = if (initial != null) "Edit Playlist" else "Add Playlist",
-        subtitle = if (initial != null) "Update this playlist's source and options" else "Add an IPTV source and choose its options",
+        title = stringResource(if (initial != null) R.string.iptv_form_title_edit else R.string.iptv_form_title_add),
+        subtitle = stringResource(if (initial != null) R.string.iptv_form_subtitle_edit else R.string.iptv_form_subtitle_add),
         width = 760.dp,
         suppressFirstKeyUp = false
     ) {
@@ -1382,7 +1382,7 @@ private fun XtreamAddDialog(
             verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.lg)
         ) {
             // --- Source Type -------------------------------------------------
-            FormSectionLabel("Source Type")
+            FormSectionLabel(stringResource(R.string.iptv_form_type_label))
             if (initial == null) {
                 Row(horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)) {
                     PLAYLIST_SOURCES.forEach { source ->
@@ -1526,7 +1526,7 @@ private fun XtreamAddDialog(
             // --- Save --------------------------------------------------------
             XtreamAddButton(
                 isValidating = isValidating,
-                label = if (initial != null) "Save changes" else "Add Playlist",
+                label = stringResource(if (initial != null) R.string.iptv_form_save_changes else R.string.iptv_form_title_add),
                 enabled = PlaylistFormSubmitPolicy.canSubmit(
                     sourceType = sourceType,
                     filePicked = pickedFileUri != null,
@@ -2202,7 +2202,7 @@ private fun XtreamField(
 @Composable
 private fun XtreamAddButton(
     isValidating: Boolean,
-    label: String = "Add account",
+    label: String = stringResource(R.string.iptv_settings_add_cta_title),
     enabled: Boolean = true,
     onClick: () -> Unit
 ) {

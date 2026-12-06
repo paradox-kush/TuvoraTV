@@ -1026,18 +1026,18 @@ private fun HubNoProviderState(
     ) {
         EmptyScreenState(
             title = if (hasConfiguredAccounts) "No IPTV playlists enabled" else stringResource(R.string.iptv_hub_no_provider_title),
-            subtitle = if (hasConfiguredAccounts) "Your playlists are still saved. Check Sources on this device or manage their account settings." else stringResource(R.string.iptv_hub_no_provider_subtitle),
+            subtitle = if (hasConfiguredAccounts) stringResource(R.string.iptv_hub_blocked_subtitle) else stringResource(R.string.iptv_hub_no_provider_subtitle),
             icon = Icons.Default.LiveTv,
             height = 240.dp
         )
         Spacer(Modifier.height(NuvioTheme.spacing.lg))
         Row(horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)) {
             HubActionButton(
-                text = if (hasConfiguredAccounts) "Sources on this device" else stringResource(R.string.iptv_hub_add_provider),
+                text = if (hasConfiguredAccounts) stringResource(R.string.iptv_hub_playlists_on_device) else stringResource(R.string.iptv_hub_add_provider),
                 focusRequester = firstFocus,
                 onClick = if (hasConfiguredAccounts) ({ com.nuvio.tv.core.sources.DeviceSources.showSettings.value = true }) else onAddProvider
             )
-            if (hasConfiguredAccounts) HubActionButton(text = "Manage playlists", onClick = onAddProvider)
+            if (hasConfiguredAccounts) HubActionButton(text = stringResource(R.string.iptv_hub_manage_playlists), onClick = onAddProvider)
             else {
             // Typing on a TV is painful (and the TV may be signed out) — offer the phone-pairing
             // path as an equal-weight alternative right on the empty state (P5).

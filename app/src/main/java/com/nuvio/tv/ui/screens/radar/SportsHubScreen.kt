@@ -737,7 +737,7 @@ private fun MatchChannelsOverlay(
                 )
                 Spacer(Modifier.height(NuvioTheme.spacing.md))
                 FocusableRow(onClick = onAddProvider) {
-                    Text("Add IPTV provider", style = MaterialTheme.typography.bodyLarge, color = NuvioTheme.colors.TextPrimary)
+                    Text(stringResource(com.nuvio.tv.R.string.sports_add_iptv_playlist), style = MaterialTheme.typography.bodyLarge, color = NuvioTheme.colors.TextPrimary)
                 }
             }
             state.matches.isEmpty() && state.matching -> Text(
