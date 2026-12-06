@@ -53,4 +53,30 @@ class StartupWorkPolicyTest {
         assertFalse("second activity does not", gate.claim())
         assertFalse("nor any later one", gate.claim())
     }
+
+    /**
+     * B322: 1.27.0 TRANSPEED (Android 11, 32-bit, GC-starved) ANRs had Main blocked in Dagger's DoubleCheck lock
+     * inside runFirstUiWork -> STARTUP_SYNC, waiting on a background PROCESS_START task building the same singletons.
+     * Only hook registration that must exist before the first frame / Home may run on Main; every starter that
+     * builds a service graph runs off Main.
+     */
+    @Test
+    fun `starters that build a service graph never run on the main thread`() {
+        listOf(
+            StartupTask.STARTUP_SYNC, StartupTask.REALTIME_SYNC, StartupTask.DEVICE_CLAIM,
+            StartupTask.XTREAM_MATCH_WARMUP, StartupTask.REC_EVENT_LOGGER, StartupTask.M3U_REKEY,
+            StartupTask.SERVER_USER_STATE, StartupTask.TV_CHANNEL_SYNC,
+        ).forEach { assertFalse("$it must not build its graph on Main", StartupWorkPolicy.runsOnMainThread(it)) }
+        StartupWorkPolicy.tasksFor(StartupTrigger.PROCESS_START)
+            .forEach { assertFalse("$it is background work", StartupWorkPolicy.runsOnMainThread(it)) }
+    }
+
+    @Test
+    fun `only hooks that must precede the first frame stay on the main thread`() {
+        assertEquals(
+            "Main-thread first-UI work",
+            listOf(StartupTask.CALENDAR_HOME_ROW, StartupTask.DOWNLOADS_RESUME),
+            StartupWorkPolicy.tasksFor(StartupTrigger.FIRST_ACTIVITY).filter(StartupWorkPolicy::runsOnMainThread),
+        )
+    }
 }

@@ -7,7 +7,10 @@ enum class StartupPhase {
     /** Every process start (UI or headless), off the main thread. */
     BACKGROUND,
 
-    /** Once, when the first Activity of the process is being created (a UI start), before its onCreate. */
+    /**
+     * Once, when the first Activity of the process is being created (a UI start). Claimed on Main before its onCreate,
+     * but only [StartupTask.mainThread] hooks run there; the rest run off Main, in declaration order (B322).
+     */
     FIRST_UI,
 }
 
@@ -21,7 +24,16 @@ enum class StartupTrigger { PROCESS_START, FIRST_ACTIVITY }
  * (PostHog app_exit traces, 14 d to 2026-11-21: ~115 of ~130 traces that reached app code were inside
  * Hilt injection under `NuvioApplication.onCreate`; none in the consent read).
  */
-enum class StartupTask(val phase: StartupPhase) {
+enum class StartupTask(
+    val phase: StartupPhase,
+    /**
+     * Must run on Main, before the first frame: a cheap hook registration whose ordering matters (Home reads the
+     * contributor registry once; the downloads hook must see the first onActivityStarted). Everything else builds a
+     * service graph and must not: B322 (1.27.0 TRANSPEED ANRs) had Main stuck in Dagger's DoubleCheck lock building
+     * STARTUP_SYNC's graph while a PROCESS_START task held a shared singleton on a GC-starved 32-bit box.
+     */
+    val mainThread: Boolean = false,
+) {
     /** IPTV panel hosts mirror: playback and recordings trust checks need it in any process. */
     IPTV_PANEL_HOSTS(StartupPhase.BACKGROUND),
     /** Live engine memory loaded from disk before the first live tune (recordings can tune headless). */
@@ -54,9 +66,9 @@ enum class StartupTask(val phase: StartupPhase) {
     /** Media-server watch state projection. */
     SERVER_USER_STATE(StartupPhase.FIRST_UI),
     /** Calendar's optional Home row: registered before Home first collects. */
-    CALENDAR_HOME_ROW(StartupPhase.FIRST_UI),
+    CALENDAR_HOME_ROW(StartupPhase.FIRST_UI, mainThread = true),
     /** Interrupted downloads resume on the first started Activity (a visible app may start the transfer job). */
-    DOWNLOADS_RESUME(StartupPhase.FIRST_UI),
+    DOWNLOADS_RESUME(StartupPhase.FIRST_UI, mainThread = true),
 }
 
 /**
@@ -75,6 +87,9 @@ object StartupWorkPolicy {
         }
         return StartupTask.entries.filter { it.phase == wanted }
     }
+
+    /** True only for the first-UI hooks that must be registered on Main before the first frame. */
+    fun runsOnMainThread(task: StartupTask): Boolean = task.phase == StartupPhase.FIRST_UI && task.mainThread
 }
 
 /** Lets the FIRST_UI work run once per process, on the first Activity, however many Activities follow. */

@@ -411,11 +411,18 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory, Configurat
         }, "pending-crash-send").start()
     }
 
-    /** Main thread, first Activity only. Same work, same thread as before; it just no longer runs headless. */
+    /**
+     * First Activity only. The hooks that must precede the first frame register here on Main; every starter that
+     * builds a service graph runs off Main, in order. B322: building them on Main blocked it in Dagger's
+     * DoubleCheck lock behind a PROCESS_START task (input-dispatch ANR on GC-starved boxes).
+     */
     private fun runFirstUiWork() {
         if (!firstUiGate.claim()) return
-        com.nuvio.tv.core.startup.StartupWorkPolicy.tasksFor(com.nuvio.tv.core.startup.StartupTrigger.FIRST_ACTIVITY)
-            .forEach(::runStartupTask)
+        val (onMain, offMain) = com.nuvio.tv.core.startup.StartupWorkPolicy
+            .tasksFor(com.nuvio.tv.core.startup.StartupTrigger.FIRST_ACTIVITY)
+            .partition(com.nuvio.tv.core.startup.StartupWorkPolicy::runsOnMainThread)
+        onMain.forEach(::runStartupTask)
+        analyticsConsentScope.launch { offMain.forEach { task -> runStartupTaskSuspending(task) } }
     }
 
     private suspend fun runStartupTaskSuspending(task: com.nuvio.tv.core.startup.StartupTask) {
