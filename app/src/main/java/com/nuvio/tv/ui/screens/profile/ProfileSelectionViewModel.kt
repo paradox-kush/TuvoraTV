@@ -3,6 +3,7 @@ package com.nuvio.tv.ui.screens.profile
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.nuvio.tv.core.profile.KidsProfilePolicy
 import com.nuvio.tv.core.profile.ProfileManager
 import com.nuvio.tv.core.sync.ProfileSettingsSyncService
 import com.nuvio.tv.core.sync.ProfileSyncService
@@ -73,6 +74,14 @@ class ProfileSelectionViewModel @Inject constructor(
 
     val hasProfileBackgroundAccess: StateFlow<Boolean> = memberAccessRepository.access
         .map { access -> access.entitlements.includes(CosmeticEntitlement.PROFILE_BACKGROUNDS) }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    /** False while a kids profile is active: the "Kids profile" switch shows locked (D52). */
+    val canChangeKidsFlag: StateFlow<Boolean> = combine(
+        profileManager.profiles,
+        profileManager.activeProfileId
+    ) { all, activeId -> KidsProfilePolicy.canChangeKidsFlag(all.firstOrNull { it.id == activeId }) }
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
@@ -199,6 +208,7 @@ class ProfileSelectionViewModel @Inject constructor(
         avatarId: String? = null,
         copyFromProfileId: Int? = null,
         copyProviderCredentials: Boolean = false,
+        isKids: Boolean = false,
         onComplete: (CreateProfileResult) -> Unit = {}
     ) {
         if (_isCreating.value) return
@@ -208,7 +218,8 @@ class ProfileSelectionViewModel @Inject constructor(
                 val profile = profileManager.createProfile(
                     name = name,
                     avatarColorHex = avatarColorHex,
-                    avatarId = avatarId
+                    avatarId = avatarId,
+                    isKids = isKids
                 )
                 if (profile != null) {
                     profileSyncService.pushToRemote()
