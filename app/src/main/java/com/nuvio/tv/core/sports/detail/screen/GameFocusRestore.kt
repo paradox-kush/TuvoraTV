@@ -23,6 +23,10 @@ object GameFocusRestore {
         return fresh
     }
 
+    /** True while any game's restore is armed and fresh — the hub then stops moving focus once placed. */
+    @Synchronized
+    fun isArmed(nowMs: Long): Boolean = id != null && nowMs - armedAt <= TTL_MS
+
     @Synchronized
     fun peek(gameId: String?, nowMs: Long): Boolean = gameId != null && id == gameId && nowMs - armedAt <= TTL_MS
 }
