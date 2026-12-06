@@ -509,6 +509,9 @@ internal fun GuideStartOverSheet(
     onStopSeries: () -> Unit,
     onCancelRecording: () -> Unit,
     onClose: () -> Unit,
+    /** DR-42: Remind me beside Record; [reminderSet] shows "Reminder set" and the same press clears it. */
+    reminderSet: Boolean = false,
+    onRemind: () -> Unit = {},
     /** R2 "More ways to record" ([GuideRecordSheetPolicy.moreRules]); empty = not offered. */
     moreRules: List<GuideRecordSheetPolicy.MoreRule> = emptyList(),
     onMoreRule: (GuideRecordSheetPolicy.MoreRule) -> Unit = {},
@@ -519,7 +522,7 @@ internal fun GuideStartOverSheet(
     // BACK closes the sheet and hands the cursor back to the cell that opened it.
     androidx.activity.compose.BackHandler(onBack = onClose)
     val hasPlayback = onStartOver != null || onWatchLive != null
-    val hasRecordRow = plan.primary != null || plan.recordSeries || plan.stopSeriesRuleId != null
+    val hasRecordRow = plan.primary != null || plan.recordSeries || plan.stopSeriesRuleId != null || plan.remind
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -605,6 +608,14 @@ internal fun GuideStartOverSheet(
                             onClick = onCancelRecording,
                         )
                         null -> Unit
+                    }
+                    if (plan.remind) {
+                        GuideSheetButton(
+                            label = stringResource(if (reminderSet) R.string.iptv_guide_search_reminder_set else R.string.iptv_guide_search_remind),
+                            primary = false,
+                            focusRequester = recordFocus.takeIf { plan.primary == null },
+                            onClick = onRemind,
+                        )
                     }
                     if (plan.recordSeries) {
                         GuideSheetButton(

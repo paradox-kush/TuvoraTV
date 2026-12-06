@@ -1591,8 +1591,12 @@ fun LiveGuide(
                     com.nuvio.tv.core.recordings.api.ProgrammeRecordPolicy.seriesOffer(
                         snapshot, sheet.title, recordings.capabilities, recState,
                     ),
+                    startMs = sheet.startMs,
+                    nowMs = nowMs,
                 )
             }
+            val sheetReminders by reminderViewModel.reminders.collectAsStateWithLifecycle()
+            val sheetReminderId = com.nuvio.tv.core.reminders.ProgrammeReminderPolicy.idOf(sheetChannel.contentId, sheet.startMs)
             // Closing hands the cursor back to the cell that opened the sheet.
             fun closeSheet() {
                 sheetProgramme = null
@@ -1631,6 +1635,18 @@ fun LiveGuide(
                     plan.scheduleId?.let { recordings.cancel(it, sheet.title) }
                 },
                 onClose = ::closeSheet,
+                reminderSet = sheetReminders.any { it.id == sheetReminderId },
+                onRemind = {
+                    reminderViewModel.toggle(
+                        com.nuvio.tv.core.reminders.ProgrammeReminder(
+                            channelContentId = sheetChannel.contentId,
+                            channelName = sheetChannel.name,
+                            title = sheet.title,
+                            startMs = sheet.startMs,
+                            endMs = sheet.endMs,
+                        ),
+                    )
+                },
                 moreRules = GuideRecordSheetPolicy.moreRules(plan, recordings.rulesAvailable),
                 onMoreRule = { choice ->
                     closeSheet()
