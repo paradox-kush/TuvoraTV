@@ -1791,6 +1791,17 @@
     <string name="profile_add_new">Add Profile</string>
     <string name="profile_cancel">Cancel</string>
     <string name="profile_save">Save</string>
+    <string name="profile_kids_label">Kids profile</string>
+    <string name="profile_kids_tag">Kids</string>
+    <string name="profile_kids_supporting">No assistant on this profile. It doesn\u2019t filter what can be watched.</string>
+    <string name="profile_kids_locked">Switch to an adult profile to change this.</string>
+    <string name="profile_kids_no_pin_hint">Set a PIN on an adult profile so kids can\u2019t change this.</string>
+    <string name="profile_edit_gate_pin_heading">Enter %1$s\u2019s PIN to manage profiles.</string>
+    <string name="profile_edit_gate_pin_support">Adding, editing and deleting profiles needs an adult\u2019s PIN.</string>
+    <string name="profile_edit_gate_choose_title">Manage profiles</string>
+    <string name="profile_edit_gate_choose_subtitle">Choose whose PIN to enter.</string>
+    <string name="profile_edit_gate_check_failed">Couldn\u2019t check the PIN.</string>
+    <string name="profile_edit_gate_check_failed_subtitle">Profiles stay locked until the PIN is checked.</string>
     <string name="profile_copy_settings_label">Copy Settings</string>
     <string name="profile_copy_settings_setup_title">Profile Settings</string>
     <string name="profile_copy_settings_setup_subtitle">Start fresh or copy TV settings from another profile once.</string>
