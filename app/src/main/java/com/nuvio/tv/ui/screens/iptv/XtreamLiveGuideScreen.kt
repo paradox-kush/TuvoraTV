@@ -2489,16 +2489,8 @@ internal fun GuideChannelRow(
                 modifier = Modifier.width(30.dp),
                 maxLines = 1
             )
-            if (GuideNoGuidePolicy.needsMonogram(logo)) {
-                // UX64: no logo is a monogram tile, not an empty square.
-                MonogramTile(name = name, modifier = Modifier.size(30.dp), container = if (isFocused) Color(0xFF262626) else GuideListStyle.TileContainer)
-            } else {
-                AsyncImage(
-                    model = logo,
-                    contentDescription = null,
-                    modifier = Modifier.size(30.dp).clip(RoundedCornerShape(NuvioTheme.radii.xs))
-                )
-            }
+            // UX64: no logo is a monogram tile, not an empty square; F2: nor is a logo that fails to load.
+            ChannelLogo(logo = logo, name = name, size = 30.dp, container = if (isFocused) Color(0xFF262626) else GuideListStyle.TileContainer)
             Text(
                 text = name,
                 style = MaterialTheme.typography.bodySmall,
@@ -2609,6 +2601,27 @@ private fun PlayingBars() {
 private const val PLAYING_EDGE_DP = 4
 
 /** UX64: the channel's first letter on a tile in the app's neutral surface, for a channel with no logo. */
+/** A channel's logo, or its [MonogramTile] when it has none or the logo fails to load ([GuideNoGuidePolicy.showMonogram]). */
+@Composable
+internal fun ChannelLogo(
+    logo: String?,
+    name: String,
+    size: androidx.compose.ui.unit.Dp,
+    container: Color = NuvioTheme.colors.BackgroundElevated,
+) {
+    var loadFailed by androidx.compose.runtime.remember(logo) { androidx.compose.runtime.mutableStateOf(false) }
+    if (GuideNoGuidePolicy.showMonogram(logo, loadFailed)) {
+        MonogramTile(name = name, modifier = Modifier.size(size), container = container)
+    } else {
+        AsyncImage(
+            model = logo,
+            contentDescription = null,
+            modifier = Modifier.size(size).clip(RoundedCornerShape(NuvioTheme.radii.xs)),
+            onError = { loadFailed = true },
+        )
+    }
+}
+
 @Composable
 internal fun MonogramTile(name: String, modifier: Modifier = Modifier, container: Color = NuvioTheme.colors.BackgroundElevated) {
     Box(

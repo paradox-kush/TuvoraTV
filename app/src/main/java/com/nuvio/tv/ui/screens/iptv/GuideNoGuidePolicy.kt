@@ -25,6 +25,12 @@ internal object GuideNoGuidePolicy {
         name.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString() ?: "#"
 
     fun needsMonogram(logo: String?): Boolean = logo.isNullOrBlank()
+
+    /**
+     * F2 (design QA 2026-12-04): a logo URL that FAILS to load (a dead IPTV logo link, the common case) drew an
+     * empty square, because only a blank URL got the monogram. A failed load gets it too.
+     */
+    fun showMonogram(logo: String?, loadFailed: Boolean): Boolean = needsMonogram(logo) || loadFailed
 }
 
 /**

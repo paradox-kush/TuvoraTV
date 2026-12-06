@@ -32,7 +32,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
-import coil3.compose.AsyncImage
 import com.nuvio.tv.R
 import com.nuvio.tv.ui.theme.NuvioTheme
 import kotlinx.coroutines.delay
@@ -90,15 +89,7 @@ internal fun BoxScope.GuideZapBanner(
                     fontWeight = FontWeight.Bold,
                 )
             }
-            if (GuideNoGuidePolicy.needsMonogram(channel.logo)) {
-                MonogramTile(name = channel.name, modifier = Modifier.size(44.dp))
-            } else {
-                AsyncImage(
-                    model = channel.logo,
-                    contentDescription = null,
-                    modifier = Modifier.size(44.dp).clip(RoundedCornerShape(NuvioTheme.radii.xs)),
-                )
-            }
+            ChannelLogo(logo = channel.logo, name = channel.name, size = 44.dp)
             Column(Modifier.weight(1f)) {
                 Text(
                     text = when (GuideZapBannerPolicy.heading(surfing)) {

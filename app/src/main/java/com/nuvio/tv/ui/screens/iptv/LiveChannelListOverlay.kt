@@ -52,7 +52,6 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
-import coil3.compose.AsyncImage
 import com.nuvio.tv.R
 import com.nuvio.tv.ui.theme.NuvioTheme
 
@@ -183,15 +182,7 @@ internal fun ChannelListRow(
             modifier = Modifier.width(34.dp),
             maxLines = 1,
         )
-        if (GuideNoGuidePolicy.needsMonogram(channel.logo)) {
-            MonogramTile(name = channel.name, modifier = Modifier.size(36.dp))
-        } else {
-            AsyncImage(
-                model = channel.logo,
-                contentDescription = null,
-                modifier = Modifier.size(36.dp).clip(RoundedCornerShape(NuvioTheme.radii.xs)),
-            )
-        }
+        ChannelLogo(logo = channel.logo, name = channel.name, size = 36.dp)
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xs)) {
                 Text(
