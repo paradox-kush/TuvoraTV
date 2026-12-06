@@ -107,7 +107,7 @@ private fun ContentDiscoveryHub(
         )
         SettingsGroupCard(modifier = Modifier.fillMaxWidth()) {
             SettingsActionRow(
-                title = "Sources on this device",
+                title = stringResource(R.string.iptv_hub_playlists_on_device),
                 subtitle = "Choose addons, media servers and IPTV for this device and profile.",
                 onClick = { com.nuvio.tv.core.sources.DeviceSources.showSettings.value = true },
                 modifier = initialFocusRequester?.let { Modifier.focusRequester(it) } ?: Modifier

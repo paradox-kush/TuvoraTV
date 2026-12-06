@@ -24,6 +24,9 @@ class PlaylistNamingStringsTest {
             "iptv_hub_no_series_title" to "This playlist has no series",
             "show_iptv_sources_first" to "Show IPTV playlists first",
             "iptv_details_turn_on_to_check" to "Turn this playlist on to check its subscription",
+            "iptv_hub_add_provider" to "Add playlist",
+            "iptv_settings_add_cta_title" to "Add playlist",
+            "sports_add_iptv_playlist" to "Add playlist",
             "iptv_panel_sources" to "Copies · %1\$d",
             "iptv_sources_title" to "Copies of %1\$s",
         )
@@ -46,6 +49,10 @@ class PlaylistNamingStringsTest {
             "app/src/main/java/com/nuvio/tv/ui/screens/settings/XtreamSettingsScreen.kt",
             "app/src/main/java/com/nuvio/tv/ui/screens/iptv/XtreamHubScreen.kt",
             "app/src/main/java/com/nuvio/tv/ui/screens/radar/SportsHubScreen.kt",
+            "app/src/main/java/com/nuvio/tv/core/sports/detail/screen/GameDetailLayout.kt",
+            "app/src/main/java/com/nuvio/tv/core/sources/DeviceSourceSettings.kt",
+            "app/src/main/java/com/nuvio/tv/ui/screens/settings/ContentDiscoverySettingsContent.kt",
+            "app/src/main/java/com/nuvio/tv/core/iptv/PlaylistSaveErrorPolicy.kt",
         ).joinToString("\n") { File(root, it).readText() }
         listOf("\"Add IPTV account\"", "\"Sources on this device\"", "\"Add IPTV provider\"", "\"Add account\"", "\"Source Type\"")
             .forEach { lit -> assertTrue("hard-coded literal $lit still in code", lit !in code) }
