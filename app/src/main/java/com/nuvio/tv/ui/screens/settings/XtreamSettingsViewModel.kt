@@ -1079,16 +1079,10 @@ class XtreamSettingsViewModel @Inject constructor(
                 total != null -> "Backup guide (EPG mirror): $mapped of $total channels matched"
                 else -> "Backup guide (EPG mirror): $mapped channels matched"
             }
-            val tally = com.nuvio.tv.core.iptv.EpgSourceLadder.sessionMemory.tally(account.id)
-            val line = if (tally.total == 0) coverage else {
-                val parts = buildList {
-                    if (tally.manual > 0) add("manual ${tally.manual}")
-                    if (tally.provider > 0) add("provider ${tally.provider}")
-                    if (tally.mirror > 0) add("backup ${tally.mirror}")
-                    if (tally.none > 0) add("none ${tally.none}")
-                }
-                coverage + " · guide sources this session: " + parts.joinToString(" · ")
-            }
+            val opened = com.nuvio.tv.core.iptv.epg.GuideSourceTallyText.line(
+                com.nuvio.tv.core.iptv.EpgSourceLadder.sessionMemory.tally(account.id),
+            )
+            val line = if (opened == null) coverage else "$coverage. $opened"
             _uiState.update { it.copy(guideEpgCoverage = it.guideEpgCoverage + (account.id to line)) }
         }
     }
