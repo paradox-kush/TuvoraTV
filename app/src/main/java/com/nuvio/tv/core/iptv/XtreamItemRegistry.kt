@@ -7,7 +7,8 @@ import com.nuvio.tv.domain.model.Meta
 import com.nuvio.tv.domain.model.PosterShape
 import com.nuvio.tv.domain.model.Stream
 import kotlinx.coroutines.flow.first
-import java.util.concurrent.ConcurrentHashMap
+import com.nuvio.tv.core.memory.AppMemory
+import com.nuvio.tv.core.memory.BoundedLruCache
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -43,10 +44,20 @@ data class XtreamResolvedItem(
  */
 @Singleton
 class XtreamItemRegistry @Inject constructor() {
-    private val items = ConcurrentHashMap<String, XtreamResolvedItem>()
+    // Bounded LRU (B319 follow-up): this was an uncapped process-lifetime map that grew per browsed
+    // or searched item. An evicted id is NOT lost: get() misses and callers rebuild it through
+    // [rebuildFromId] (display metadata from the content DB, stream URL minted fresh at play time).
+    // The one exception is an `episode:` id, which only a series meta build can register, so the cap
+    // is generous (a long-running series is a few hundred entries) and get() refreshes recency, so
+    // whatever the user is looking at is the last thing evicted.
+    private val items = BoundedLruCache<String, XtreamResolvedItem>(MAX_ITEMS)
+
+    init {
+        AppMemory.registry.register("xtream_item_registry", MAX_ITEMS * APPROX_ITEM_BYTES, priority = 1) { items.clear() }
+    }
 
     fun register(item: XtreamResolvedItem) {
-        items[item.id] = item
+        items.put(item.id, item)
         IptvPanelHosts.note(item.streamUrl)
     }
     fun get(id: String): XtreamResolvedItem? = items[id]
@@ -59,6 +70,9 @@ class XtreamItemRegistry @Inject constructor() {
     data class ParsedId(val accountId: String, val kind: String, val streamId: String)
 
     companion object {
+        /** Entry cap: ~10k items x ~1 KB is ~10 MB worst case, a whole large category, far above any one screen's working set. */
+        const val MAX_ITEMS = 10_000
+        private const val APPROX_ITEM_BYTES = 1_024L
         const val PREFIX = "xtream:"
         /** Prefix shared by every content id of one account — used for playlist-edit id migration. */
         fun accountPrefix(accountId: String): String = "$PREFIX$accountId:"

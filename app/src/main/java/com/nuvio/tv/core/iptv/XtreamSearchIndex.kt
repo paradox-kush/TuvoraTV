@@ -19,6 +19,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
+import com.nuvio.tv.core.memory.AppMemory
+import com.nuvio.tv.core.memory.BoundedLruCache
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -51,7 +53,11 @@ class XtreamSearchIndex @Inject constructor(
 
     data class Results(val channels: List<Hit>, val movies: List<Hit>, val series: List<Hit>)
 
-    private val liveCache = ConcurrentHashMap<String, List<XtreamChannel>>()
+    // Bounded (B319 follow-up): the FULL live lineup per account used to sit in an uncapped map for the
+    // process lifetime. Weighted by channel count, LRU across accounts; an evicted lineup is simply
+    // re-fetched by the next search (ensureLoaded asks again when the key is absent), and the trim
+    // hook drops it under memory pressure. The newest lineup always survives its own insert.
+    private val liveCache = BoundedLruCache<String, List<XtreamChannel>>(LIVE_CACHE_MAX_CHANNELS) { it.size.coerceAtLeast(1) }
     /** "accountId|type" -> category names, read only when the overlay hides some category (F01). */
     private val categoryNameCache = ConcurrentHashMap<String, List<IptvHiddenItemsPolicy.NamedCategory>>()
 
@@ -59,6 +65,13 @@ class XtreamSearchIndex @Inject constructor(
     fun evict(accountId: String) {
         liveCache.remove(accountId)
         categoryNameCache.keys.removeAll { it.startsWith("$accountId|") }
+    }
+
+    init {
+        AppMemory.registry.register("xtream_live_lineups", LIVE_CACHE_MAX_CHANNELS * APPROX_CHANNEL_BYTES, priority = 1) {
+            liveCache.clear()
+            categoryNameCache.clear()
+        }
     }
 
     /** Category ids of [type] the overlay hides for [acc]; names are fetched once per session. */
@@ -119,7 +132,7 @@ class XtreamSearchIndex @Inject constructor(
                     // playlist's channels never showed in search again this session; now the next search asks again.
                     clientFactory.clientFor(acc).liveChannels(acc)
                         .onSuccess { live ->
-                            liveCache[acc.id] = live
+                            liveCache.put(acc.id, live)
                             Log.d(TAG, "indexed live=${live.size} for ${acc.name}")
                         }
                         .onFailure { e -> Log.w(TAG, "live lineup for ${acc.name} failed; not cached", e) }
@@ -339,6 +352,9 @@ class XtreamSearchIndex @Inject constructor(
     }
 
     companion object {
+        /** Total channels held across account lineups (~40k x ~300 B is ~12 MB worst case). */
+        internal const val LIVE_CACHE_MAX_CHANNELS = 40_000
+        private const val APPROX_CHANNEL_BYTES = 300L
         private const val TAG = "XtreamSearchIndex"
         private const val PER_ACCOUNT = 60
         private const val DISPLAY = 60
