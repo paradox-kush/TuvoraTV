@@ -4,9 +4,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.nuvio.tv.ui.screens.player.VodStockLoadControlPolicy
 
 class VodStockLoadControlPolicyTest {
     private val mb = 1024L * 1024L
+
+    /** What the player gets through the PlayerMemoryBudget port for this tier and heap. */
+    private fun planFor(tier: MemoryTier, maxHeapBytes: Long) =
+        VodStockLoadControlPolicy.plan(tier == MemoryTier.LOW, exoTargetBufferBytesFor(tier, maxHeapBytes))
 
     // ─── exoTargetBufferBytesFor (restored from the 11-04 deletion) ───
 
@@ -36,7 +41,7 @@ class VodStockLoadControlPolicyTest {
     fun `small heaps never get media3 default target and always carry a byte target`() {
         for (tier in MemoryTier.values()) {
             for (heapMb in listOf(128L, 192L, 256L)) {
-                val plan = VodStockLoadControlPolicy.planFor(tier, heapMb * mb)
+                val plan = planFor(tier, heapMb * mb)
                 assertTrue("$tier/$heapMb target set", plan.targetBufferBytes > 0)
                 assertTrue(
                     "$tier/$heapMb target ${plan.targetBufferBytes} must stay under heap/2",
@@ -51,32 +56,32 @@ class VodStockLoadControlPolicyTest {
         assertEquals(
             "192MB MID heap",
             (48 * mb).toInt(),
-            VodStockLoadControlPolicy.planFor(MemoryTier.MID, 192 * mb).targetBufferBytes
+            planFor(MemoryTier.MID, 192 * mb).targetBufferBytes
         )
         assertEquals(
             "128MB MID heap",
             (40 * mb).toInt(),
-            VodStockLoadControlPolicy.planFor(MemoryTier.MID, 128 * mb).targetBufferBytes
+            planFor(MemoryTier.MID, 128 * mb).targetBufferBytes
         )
     }
 
     @Test
     fun `byte target is only a ceiling while time is not prioritised`() {
-        val plan = VodStockLoadControlPolicy.planFor(MemoryTier.MID, 192 * mb)
+        val plan = planFor(MemoryTier.MID, 192 * mb)
         assertFalse("prioritizeTimeOverSizeThresholds must be false", plan.prioritizeTimeOverSizeThresholds)
     }
 
     @Test
     fun `low tier caps max buffer at 45s and others 70s`() {
-        assertEquals(45_000, VodStockLoadControlPolicy.planFor(MemoryTier.LOW, 192 * mb).maxBufferMs)
-        assertEquals(70_000, VodStockLoadControlPolicy.planFor(MemoryTier.MID, 256 * mb).maxBufferMs)
-        assertEquals(70_000, VodStockLoadControlPolicy.planFor(MemoryTier.HIGH, 512 * mb).maxBufferMs)
+        assertEquals(45_000, planFor(MemoryTier.LOW, 192 * mb).maxBufferMs)
+        assertEquals(70_000, planFor(MemoryTier.MID, 256 * mb).maxBufferMs)
+        assertEquals(70_000, planFor(MemoryTier.HIGH, 512 * mb).maxBufferMs)
     }
 
     @Test
     fun `durations satisfy DefaultLoadControl invariants on every tier`() {
         for (tier in MemoryTier.values()) {
-            val p = VodStockLoadControlPolicy.planFor(tier, 192 * mb)
+            val p = planFor(tier, 192 * mb)
             assertTrue("$tier max >= min", p.maxBufferMs >= p.minBufferMs)
             assertTrue("$tier min >= playback", p.minBufferMs >= p.bufferForPlaybackMs)
             assertTrue("$tier min >= rebuffer", p.minBufferMs >= p.bufferForPlaybackAfterRebufferMs)
@@ -85,7 +90,7 @@ class VodStockLoadControlPolicyTest {
 
     @Test
     fun `keeps upstream 1_5s back buffer retained from keyframe`() {
-        val p = VodStockLoadControlPolicy.planFor(MemoryTier.MID, 256 * mb)
+        val p = planFor(MemoryTier.MID, 256 * mb)
         assertEquals(1_500, p.backBufferMs)
         assertTrue(p.retainBackBufferFromKeyframe)
     }

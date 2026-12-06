@@ -1,4 +1,4 @@
-package com.nuvio.tv.core.memory
+package com.nuvio.tv.ui.screens.player
 
 /**
  * Pure policy for the stock (non-performance-mode) VOD ExoPlayer load control (B319).
@@ -8,7 +8,8 @@ package com.nuvio.tv.core.memory
  * hold (OutOfMemoryError ~60 s into a stream). The byte target is only a ceiling while
  * [Plan.prioritizeTimeOverSizeThresholds] is false, so it must always be set.
  *
- * No Android and no player here, so the decision tests without a device.
+ * No Android and no player here, so the decision tests without a device. Inputs are plain numbers from the
+ * [com.nuvio.tv.core.contracts.PlayerMemoryBudget] port: this upstream-owned package must not name core.memory.
  */
 object VodStockLoadControlPolicy {
     /** media3 1.11 DefaultLoadControl.DEFAULT_MIN_BUFFER_MS (verified against androidx/media 1.11.0). */
@@ -56,7 +57,4 @@ object VodStockLoadControlPolicy {
     fun fallbackTargetBytes(maxHeapBytes: Long): Int =
         (maxHeapBytes / 4).coerceIn(40L * 1024 * 1024, 100L * 1024 * 1024).toInt()
 
-    /** Tier + heap -> plan, via the same mapping the [com.nuvio.tv.core.contracts.PlayerMemoryBudget] port uses. */
-    fun planFor(tier: MemoryTier, maxHeapBytes: Long): Plan =
-        plan(tier == MemoryTier.LOW, exoTargetBufferBytesFor(tier, maxHeapBytes))
 }
