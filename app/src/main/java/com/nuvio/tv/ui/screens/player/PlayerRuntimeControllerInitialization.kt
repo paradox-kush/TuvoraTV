@@ -613,6 +613,14 @@ internal fun PlayerRuntimeController.initializePlayer(
                     64,
                     playerSettings.nuvioPerformanceModeEnabled
                 )
+                val maxHeapBytes = Runtime.getRuntime().maxMemory()
+                val enginePlan = VodStockLoadControlPolicy.bufferEnginePlan(
+                    budgetBytes = budgetBytes,
+                    buffersAreNative = playerSettings.nuvioPerformanceModeEnabled ||
+                        androidx.media3.common.NuvioEngineConfig.get().isNativeAllocationEnabled(),
+                    heapTargetBytes = playerMemoryBudget?.exoTargetBufferBytes(maxHeapBytes)
+                        ?: VodStockLoadControlPolicy.fallbackTargetBytes(maxHeapBytes),
+                )
                 // Both engines report through the same sampler, so whichever built last owns it.
                 NuvioExoPlayerPerformanceHelper.liveAllocator = allocator
                 BitrateAwareLoadControl(
@@ -620,14 +628,14 @@ internal fun PlayerRuntimeController.initializePlayer(
                     maxBufferMs = bufferSettings.maxBufferMs,
                     bufferForPlaybackMs = bufferSettings.bufferForPlaybackMs,
                     bufferForPlaybackAfterRebufferMs = bufferSettings.bufferForPlaybackAfterRebufferMs,
-                    // Allow buffering past the byte budget until the minimum time threshold is
-                    // met. Without this, high-bitrate remux files (e.g. 100+ Mbps UHD MKV with
-                    // multiple audio tracks) exhaust the 500MB byte cap in <5s of content before
-                    // minBufferMs is satisfied, leaving ExoPlayer stuck in STATE_BUFFERING.
-                    prioritizeTimeOverSizeThresholds = true,
+                    // Native bytes: buffer past the budget until minBufferMs (high-bitrate remuxes
+                    // would otherwise hit the byte cap in seconds). Heap bytes: the budget is a real
+                    // ceiling (media3 shouldStartPlayback starts at the target when time is not
+                    // prioritised, so this cannot stall). See VodStockLoadControlPolicy.bufferEnginePlan.
+                    prioritizeTimeOverSizeThresholds = enginePlan.prioritizeTimeOverSizeThresholds,
                     backBufferDurationMs = backBufferMsAtBuild,
                     retainBackBufferFromKeyframe = true,
-                    budgetBytes = budgetBytes,
+                    budgetBytes = enginePlan.budgetBytes,
                     allocator = allocator
                 ).also { currentBitrateAwareLoadControl = it }
             } else {

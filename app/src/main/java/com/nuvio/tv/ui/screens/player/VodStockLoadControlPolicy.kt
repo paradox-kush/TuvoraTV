@@ -57,4 +57,23 @@ object VodStockLoadControlPolicy {
     fun fallbackTargetBytes(maxHeapBytes: Long): Int =
         (maxHeapBytes / 4).coerceIn(40L * 1024 * 1024, 100L * 1024 * 1024).toInt()
 
+    /** Byte ceiling and time-vs-size mode for the opt-in custom buffer engine's [BitrateAwareLoadControl]. */
+    data class BufferEnginePlan(
+        val budgetBytes: Long,
+        val prioritizeTimeOverSizeThresholds: Boolean,
+    )
+
+    /**
+     * Buffer-engine plan. Native (off-heap) bytes keep the user/device budget and time-over-size, unchanged.
+     * Java-heap bytes get a real ceiling: media3 1.11 DefaultLoadControl.shouldContinueLoading keeps loading
+     * past the byte target below minBufferMs when prioritizeTimeOverSizeThresholds is true (it only stops once
+     * less than 4% of the heap is free), and shouldStartPlayback starts playback at the target when it is false,
+     * so a full target cannot wedge STATE_BUFFERING. [heapTargetBytes] comes from the PlayerMemoryBudget port.
+     */
+    fun bufferEnginePlan(budgetBytes: Long, buffersAreNative: Boolean, heapTargetBytes: Int): BufferEnginePlan =
+        if (buffersAreNative) {
+            BufferEnginePlan(budgetBytes, prioritizeTimeOverSizeThresholds = true)
+        } else {
+            BufferEnginePlan(minOf(budgetBytes, heapTargetBytes.toLong()), prioritizeTimeOverSizeThresholds = false)
+        }
 }

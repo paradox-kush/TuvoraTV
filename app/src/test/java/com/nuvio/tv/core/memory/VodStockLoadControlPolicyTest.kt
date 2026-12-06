@@ -101,4 +101,41 @@ class VodStockLoadControlPolicyTest {
         assertEquals((48 * mb).toInt(), VodStockLoadControlPolicy.fallbackTargetBytes(192 * mb))
         assertEquals((100 * mb).toInt(), VodStockLoadControlPolicy.fallbackTargetBytes(1024 * mb))
     }
+
+    // ─── Buffer engine: heap buffers keep a real ceiling ───
+
+    @Test
+    fun `buffer engine on the heap clamps a 500MB budget to the heap target and drops time priority`() {
+        val heapTarget = exoTargetBufferBytesFor(MemoryTier.MID, 192 * mb)
+        val plan = VodStockLoadControlPolicy.bufferEnginePlan(500 * mb, buffersAreNative = false, heapTargetBytes = heapTarget)
+        assertTrue("ceiling ${plan.budgetBytes} within heap target $heapTarget", plan.budgetBytes <= heapTarget)
+        assertTrue("ceiling under half the 192MB heap", plan.budgetBytes < 192 * mb / 2)
+        assertFalse("time must not push past the ceiling on the heap", plan.prioritizeTimeOverSizeThresholds)
+    }
+
+    @Test
+    fun `buffer engine on the heap never raises a smaller user budget`() {
+        val plan = VodStockLoadControlPolicy.bufferEnginePlan(30 * mb, buffersAreNative = false, heapTargetBytes = (48 * mb).toInt())
+        assertEquals("smaller budget kept", 30 * mb, plan.budgetBytes)
+        assertFalse(plan.prioritizeTimeOverSizeThresholds)
+    }
+
+    @Test
+    fun `buffer engine on native bytes is unchanged`() {
+        val plan = VodStockLoadControlPolicy.bufferEnginePlan(500 * mb, buffersAreNative = true, heapTargetBytes = (48 * mb).toInt())
+        assertEquals("budget untouched", 500 * mb, plan.budgetBytes)
+        assertTrue("time stays prioritised", plan.prioritizeTimeOverSizeThresholds)
+    }
+
+    @Test
+    fun `heap ceiling holds for every tier and heap size`() {
+        for (tier in MemoryTier.values()) {
+            for (heapMb in listOf(128L, 192L, 256L, 512L)) {
+                val target = exoTargetBufferBytesFor(tier, heapMb * mb)
+                val plan = VodStockLoadControlPolicy.bufferEnginePlan(1024 * mb, false, target)
+                assertTrue("$tier/$heapMb ceiling", plan.budgetBytes <= target)
+                assertFalse("$tier/$heapMb time priority", plan.prioritizeTimeOverSizeThresholds)
+            }
+        }
+    }
 }
