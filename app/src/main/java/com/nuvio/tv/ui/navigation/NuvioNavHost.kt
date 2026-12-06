@@ -304,6 +304,22 @@ private fun PlaybackNavHost(
         )
     }
 
+    // DR-40: a playlist was saved or paired: open the IPTV hub (it selects that playlist's Live TV tab).
+    val hubLanding by com.nuvio.tv.core.iptv.HubLanding.pending.collectAsStateWithLifecycle()
+    LaunchedEffect(hubLanding) {
+        if (hubLanding == null) return@LaunchedEffect
+        val current = navController.currentBackStackEntry?.destination?.route
+        navController.navigate(Screen.XtreamHub.route) {
+            launchSingleTop = true
+            when (current) {
+                Screen.IptvPairing.route, Screen.IptvSetupCode.route ->
+                    popUpTo(current) { inclusive = true }
+                Screen.IptvSettings.route + "?add={add}" ->
+                    popUpTo(current) { inclusive = true }
+            }
+        }
+    }
+
     NavHost(
         navController = navController,
         startDestination = startDestination,
@@ -1653,14 +1669,9 @@ private fun PlaybackNavHost(
                 onBack = { navController.popBackStack() },
                 // Signed out: the code stays in memory while the user signs in, then returns here.
                 onSignIn = { navController.navigate(Screen.AuthQrSignIn.route) },
-                // A playlist arrived: land on the IPTV settings page, which opens its details page. (A plain
-                // back would return to the Settings root, where nothing is composed to open it.)
-                onFinished = {
-                    navController.navigate(Screen.IptvSettings.route) {
-                        popUpTo(Screen.IptvSetupCode.route) { inclusive = true }
-                        launchSingleTop = true
-                    }
-                }
+                // A playlist arrived: the view model raised a HubLanding request, and the host above opens the
+                // hub on that playlist's Live TV tab (DR-40), so there is nothing to navigate here.
+                onFinished = {}
             )
         }
 
@@ -1713,14 +1724,9 @@ private fun PlaybackNavHost(
         composable(Screen.IptvPairing.route) {
             com.nuvio.tv.ui.screens.iptv.IptvPairingScreen(
                 onBackPress = { navController.popBackStack() },
-                // On success, land the user on the IPTV hub so they can immediately browse the
-                // just-added playlist (pop back through this screen so BACK doesn't return here).
-                onPaired = {
-                    navController.navigate(Screen.XtreamHub.route) {
-                        popUpTo(Screen.IptvPairing.route) { inclusive = true }
-                        launchSingleTop = true
-                    }
-                }
+                // On success the screen raises a HubLanding request; the host opens the hub on that playlist's
+                // Live TV tab (DR-40) and pops this screen so BACK doesn't return here.
+                onPaired = {}
             )
         }
 

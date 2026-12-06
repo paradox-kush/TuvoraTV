@@ -355,24 +355,32 @@ fun XtreamSettingsContent(
         )
     }
 
+    // DR-40: an added playlist closes the dialog and lands on its Live TV tab (the nav host opens the hub).
+    val landOnAdded: (String) -> Unit = { id ->
+        showAddDialog = false
+        (com.nuvio.tv.core.iptv.AfterSavePolicy.after(isEdit = false, savedId = id)
+            as? com.nuvio.tv.core.iptv.AfterSaveDestination.LiveTvOf)
+            ?.let { com.nuvio.tv.core.iptv.HubLanding.request(it.accountId) }
+    }
+
     if (showAddDialog) {
         // first_leave: the add-playlist form was opened (add mode; edits use their own dialog).
         LaunchedEffect(Unit) { com.nuvio.tv.core.telemetry.FirstRun.sourceFormOpened() }
         XtreamAddDialog(
             isValidating = uiState.isValidating,
             error = uiState.error,
-            onSubmitUrl = { url, options -> viewModel.addFromUrl(url, name = null, options = options) { showAddDialog = false } },
+            onSubmitUrl = { url, options -> viewModel.addFromUrl(url, name = null, options = options, onSuccess = landOnAdded) },
             onSubmitManual = { server, user, pass, name, options ->
-                viewModel.addManual(server, user, pass, name, options) { showAddDialog = false }
+                viewModel.addManual(server, user, pass, name, options, onSuccess = landOnAdded)
             },
             onSubmitM3U = { playlistUrl, userAgent, name, options ->
-                viewModel.addM3UUrl(playlistUrl, userAgent, name, options) { showAddDialog = false }
+                viewModel.addM3UUrl(playlistUrl, userAgent, name, options, onSuccess = landOnAdded)
             },
             onSubmitFile = { uri, fileName, name, options ->
-                viewModel.addM3UFile(uri, fileName, name, options) { showAddDialog = false }
+                viewModel.addM3UFile(uri, fileName, name, options, onSuccess = landOnAdded)
             },
             onSubmitStalker = { fields, name, options ->
-                viewModel.addStalker(fields, name, options) { showAddDialog = false }
+                viewModel.addStalker(fields, name, options, onSuccess = landOnAdded)
             },
             onDismiss = {
                 viewModel.clearError()
