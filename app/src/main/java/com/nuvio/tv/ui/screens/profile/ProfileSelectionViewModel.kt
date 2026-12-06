@@ -3,6 +3,9 @@ package com.nuvio.tv.ui.screens.profile
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.nuvio.tv.core.profile.KidsProfilePolicy
+import com.nuvio.tv.core.profile.ProfileEditGate
+import com.nuvio.tv.core.profile.ProfileEditPinCheck
 import com.nuvio.tv.core.profile.ProfileManager
 import com.nuvio.tv.core.sync.ProfileSettingsSyncService
 import com.nuvio.tv.core.sync.ProfileSyncService
@@ -35,6 +38,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 
 sealed interface CreateProfileResult {
@@ -199,6 +203,8 @@ class ProfileSelectionViewModel @Inject constructor(
         avatarId: String? = null,
         copyFromProfileId: Int? = null,
         copyProviderCredentials: Boolean = false,
+        isKids: Boolean = false,
+        editorOpenedFrom: UserProfile? = null,
         onComplete: (CreateProfileResult) -> Unit = {}
     ) {
         if (_isCreating.value) return
@@ -208,7 +214,8 @@ class ProfileSelectionViewModel @Inject constructor(
                 val profile = profileManager.createProfile(
                     name = name,
                     avatarColorHex = avatarColorHex,
-                    avatarId = avatarId
+                    avatarId = avatarId,
+                    isKids = KidsProfilePolicy.kidsFlagToSave(editorOpenedFrom, current = false, requested = isKids)
                 )
                 if (profile != null) {
                     profileSyncService.pushToRemote()
@@ -258,11 +265,21 @@ class ProfileSelectionViewModel @Inject constructor(
         }
     }
 
-    fun updateProfile(profile: UserProfile) {
+    /**
+     * [editorOpenedFrom] is the profile whose session the editor was opened from (null = the
+     * picker); see [kidsEditorOpenedFrom]. It gates the kids flag, never the last-active profile.
+     */
+    fun updateProfile(profile: UserProfile, editorOpenedFrom: UserProfile?) {
         if (_isSaving.value) return
         viewModelScope.launch {
             _isSaving.value = true
-            profileManager.updateProfile(profile)
+            val stored = profileManager.profiles.value.firstOrNull { it.id == profile.id }
+            val isKids = KidsProfilePolicy.kidsFlagToSave(
+                active = editorOpenedFrom,
+                current = stored?.isKids ?: false,
+                requested = profile.isKids
+            )
+            profileManager.updateProfile(profile.copy(isKids = isKids))
             profileSyncService.pushToRemote()
             refreshProfilePinStates()
             _isSaving.value = false
@@ -375,4 +392,25 @@ class ProfileSelectionViewModel @Inject constructor(
             onComplete(result)
         }
     }
+
+    /**
+     * PIN check for the profile-management gate. Separate from [verifyProfilePin]: it does not use
+     * the shared in-progress flag (a hung call must not wedge the other PIN flows), it is bounded by
+     * [ProfileEditGate.PIN_CHECK_DEADLINE_MS], and anything that is not an answer is
+     * [ProfileEditPinCheck.Failed] — the gate fails closed.
+     */
+    fun checkEditGatePin(profileId: Int, pin: String, onChecked: (ProfileEditPinCheck) -> Unit) {
+        viewModelScope.launch {
+            val result = withTimeoutOrNull(ProfileEditGate.PIN_CHECK_DEADLINE_MS) {
+                profileSyncService.verifyProfilePin(profileId, pin)
+            }
+            onChecked(editGatePinCheckOf(result))
+        }
+    }
+}
+
+/** `verify_profile_pin` result (null = deadline passed) -> gate outcome. */
+internal fun editGatePinCheckOf(result: Result<SupabaseProfilePinVerifyResult>?): ProfileEditPinCheck {
+    val verify = result?.getOrNull() ?: return ProfileEditPinCheck.Failed
+    return if (verify.unlocked) ProfileEditPinCheck.Unlocked else ProfileEditPinCheck.Rejected(verify.retryAfterSeconds)
 }
