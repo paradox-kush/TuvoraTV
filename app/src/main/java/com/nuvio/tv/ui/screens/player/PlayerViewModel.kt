@@ -107,6 +107,7 @@ class PlayerViewModel @Inject constructor(
     profileManager: com.nuvio.tv.core.profile.ProfileManager,
     /** Fork: IPTV catch-up replay ports (Hilt-bound in LivePlaybackModule). */
     livePlayback: com.nuvio.tv.core.contracts.LivePlayback,
+    playerMemoryBudget: com.nuvio.tv.core.contracts.PlayerMemoryBudget,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
@@ -163,7 +164,8 @@ class PlayerViewModel @Inject constructor(
         scope = viewModelScope,
         catchUpPort = livePlayback.catchUp,
         iptvClassifier = livePlayback.classifier,
-        playbackDns = livePlayback.dns
+        playbackDns = livePlayback.dns,
+        playerMemoryBudget = playerMemoryBudget
     )
 
     init {

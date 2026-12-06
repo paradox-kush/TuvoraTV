@@ -119,7 +119,9 @@ class PlayerRuntimeController(
     /** Fork: recognises IPTV ids for the expired-link re-mint (B1); null = no IPTV wiring. */
     internal val iptvClassifier: com.nuvio.tv.core.contracts.IptvContentClassifier? = null,
     /** Fork: per-playlist DNS (DoH) for IPTV VOD (B5); null = system DNS. */
-    internal val playbackDns: com.nuvio.tv.core.contracts.PlaybackDnsPort? = null
+    internal val playbackDns: com.nuvio.tv.core.contracts.PlaybackDnsPort? = null,
+    /** B319: device-tier buffer budget for the stock VOD load control; null = heap-only fallback. */
+    internal val playerMemoryBudget: com.nuvio.tv.core.contracts.PlayerMemoryBudget? = null
 ) {
 
     /** Resolved once so every `context.getString(...)` here follows the app language. */
