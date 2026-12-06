@@ -232,7 +232,7 @@ internal object MatroskaChapterLoader {
             .build()
         val call = httpClient.newCall(request)
         return suspendCancellableCoroutine { continuation ->
-            continuation.invokeOnCancellation { com.nuvio.tv.core.network.SafeCallCancel.cancel(call) }
+            continuation.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) {
                     if (continuation.isActive) {

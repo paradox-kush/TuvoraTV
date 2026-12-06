@@ -29,7 +29,7 @@ class OkHttpMdbListEngine(
     override suspend fun execute(request: MdbListHttpRequest): MdbListHttpResponse =
         suspendCancellableCoroutine { continuation ->
             val call = client.newCall(buildRequest(request))
-            continuation.invokeOnCancellation { com.nuvio.tv.core.network.SafeCallCancel.cancel(call) }
+            continuation.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) {
                     if (continuation.isActive) continuation.resumeWithException(e)

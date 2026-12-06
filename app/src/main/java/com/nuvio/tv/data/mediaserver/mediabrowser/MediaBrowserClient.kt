@@ -126,7 +126,7 @@ internal class MediaBrowserClient(
 
     private suspend fun send(request: Request): ApiResponse = suspendCancellableCoroutine { continuation ->
         val call = clientFor(request.url).newCall(request)
-        continuation.invokeOnCancellation { com.nuvio.tv.core.network.SafeCallCancel.cancel(call) }
+        continuation.invokeOnCancellation { call.cancel() }
         call.enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
                 if (continuation.isActive) continuation.resumeWithException(e)

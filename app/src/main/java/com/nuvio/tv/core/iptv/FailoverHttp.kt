@@ -189,7 +189,7 @@ internal class HeadersSignalInterceptor(private val signal: HttpAttemptSignal) :
 suspend inline fun <T> Call.executeCancellable(block: (Response) -> T): T {
     val call = this
     val hook = coroutineContext.job.invokeOnCompletion(onCancelling = true, invokeImmediately = true) { cause ->
-        if (cause != null) com.nuvio.tv.core.network.SafeCallCancel.cancel(call)
+        if (cause != null) call.cancel()
     }
     try {
         return call.execute().use(block)

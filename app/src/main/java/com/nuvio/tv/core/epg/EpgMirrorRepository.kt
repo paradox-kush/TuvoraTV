@@ -387,7 +387,7 @@ class EpgMirrorRepository @Inject constructor(
         // maps the resulting read failure to CancellationException. Twin of the KMP httpStreamLines.
         val call = http.newCall(Request.Builder().url("$base/$path").get().build())
         val cancelHook = kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]
-            ?.invokeOnCompletion(onCancelling = true, invokeImmediately = true) { cause -> if (cause != null) com.nuvio.tv.core.network.SafeCallCancel.cancel(call) }
+            ?.invokeOnCompletion(onCancelling = true, invokeImmediately = true) { cause -> if (cause != null) call.cancel() }
         try {
             call.execute().use { resp ->
                 check(resp.isSuccessful) { "index HTTP ${resp.code}" }

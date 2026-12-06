@@ -100,7 +100,7 @@ internal class SiloClient(
 
     private suspend fun send(request: Request): SiloResponse = suspendCancellableCoroutine { continuation ->
         val call = http.newCall(request)
-        continuation.invokeOnCancellation { com.nuvio.tv.core.network.SafeCallCancel.cancel(call) }
+        continuation.invokeOnCancellation { call.cancel() }
         call.enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
                 if (continuation.isActive) continuation.resumeWithException(e)

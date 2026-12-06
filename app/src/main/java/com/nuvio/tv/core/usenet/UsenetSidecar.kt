@@ -520,7 +520,7 @@ class UsenetSidecar private constructor(private val context: Context) {
         if (delete) request.delete() else request.post(payload.toString().toRequestBody("application/json".toMediaType()))
         val call = http.newCall(request.build())
         return suspendCancellableCoroutine { continuation ->
-            continuation.invokeOnCancellation { com.nuvio.tv.core.network.SafeCallCancel.cancel(call) }
+            continuation.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) { if (continuation.isActive) continuation.resumeWithException(UsenetPreparationException(context.getString(R.string.usenet_engine_connection_failed), UsenetPreparationException.Scope.ENGINE)) }
                 override fun onResponse(call: Call, response: Response) {

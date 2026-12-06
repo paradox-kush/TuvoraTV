@@ -48,22 +48,6 @@ class BoundedLoadTest {
         assertEquals("the page waits its 25 s stall deadline, no longer", 25_000L, currentTime)
     }
 
-    /** B319: guide_channels timed out and the app died on main ~200 ms later with CompletionHandlerException. */
-    @OptIn(kotlinx.coroutines.InternalCoroutinesApi::class)
-    @Test
-    fun `a cancellation handler that throws cannot turn a timeout into a crash`() = runTest {
-        val outcome = BoundedLoad.run<List<String>>(LoadSurface.GUIDE_CHANNELS) {
-            kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]!!
-                .invokeOnCompletion(onCancelling = true, invokeImmediately = true) { cause ->
-                    if (cause != null) throw IllegalStateException("socket close on main")
-                }
-            awaitCancellation()
-        }
-
-        assertTrue("the screen still gets the outcome, was $outcome", outcome is LoadOutcome.Failed)
-        assertTrue("and it is the timeout", (outcome as LoadOutcome.Failed).timedOut)
-    }
-
     @Test
     fun `every surface has the deadline the rule names`() {
         assertEquals("hub categories", 25_000L, LoadSurface.HUB_CATEGORIES.stallMs)

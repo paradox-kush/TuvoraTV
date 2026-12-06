@@ -758,7 +758,7 @@ class XtreamClient @Inject constructor(
         // leaving): cancel the OkHttp call itself, which closes the socket and unblocks the read.
         val calls = java.util.concurrent.CopyOnWriteArrayList<okhttp3.Call>()
         val cancelHook = coroutineContext.job.invokeOnCompletion(onCancelling = true, invokeImmediately = true) { cause ->
-            if (cause != null) com.nuvio.tv.core.network.SafeCallCancel.cancelAll(calls)
+            if (cause != null) calls.forEach { it.cancel() }
         }
         try {
           return withContext(com.nuvio.tv.core.network.StreamedCallCapture.element(calls)) {
