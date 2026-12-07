@@ -3351,8 +3351,11 @@ class PlaybackSessionTest {
         repeat(2) { round ->
             rig.preferred.videoMoving = true
             rig.preferred.audioMoving = true
-            runFor(29_000) // five healthy windows and most of the sixth: probation is not done
-            rig.preferred.videoMoving = false // the sixth window freezes, 30 s after the first frame
+            // Five healthy windows, then the whole sixth window frozen: probation (six windows) is not done.
+            // Freeze before the sixth window opens — the live stall probe reads the engine every 500 ms, so a
+            // window that saw 4 s of moving picture is (correctly) not a freeze.
+            runFor(24_500)
+            rig.preferred.videoMoving = false
             runUntil { rig.preferred.startCalls >= round + 3 || rig.session.snapshot.value.state == PlaybackState.FAILED }
         }
 

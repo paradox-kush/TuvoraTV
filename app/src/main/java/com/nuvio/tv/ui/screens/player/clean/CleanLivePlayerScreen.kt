@@ -322,10 +322,10 @@ internal fun CleanLivePlayerScreen(
             modifier = Modifier.fillMaxSize(),
         )
         // B301: a CH+/CH- zap with no picture yet dims the previous channel's retained frame (owner: dim, not black).
-        if (com.nuvio.tv.ui.screens.iptv.GuidePlaybackInteractionPolicy.dimPreviousFrame(uiState.bottomStatusCode, uiState.bottomErrorCode != null)) {
+        if (com.nuvio.tv.playback.ui.PreviousFrameDimPolicy.dim(uiState.bottomStatusCode, uiState.bottomErrorCode != null)) {
             Box(
                 Modifier.fillMaxSize().background(
-                    Color.Black.copy(alpha = com.nuvio.tv.ui.screens.iptv.GuidePlaybackInteractionPolicy.PREVIOUS_FRAME_DIM_ALPHA),
+                    Color.Black.copy(alpha = com.nuvio.tv.playback.ui.PreviousFrameDimPolicy.ALPHA),
                 ),
             )
         }
