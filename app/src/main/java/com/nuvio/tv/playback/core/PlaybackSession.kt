@@ -213,6 +213,7 @@ class PlaybackSession(
     private val stallWatch = LiveStallCounters()
     private var stallProbeJob: Job? = null
     private var stallProbeGeneration: Long? = null
+    private var stallFailureReportedGeneration: Long? = null
 
     /** Engine attempt whose stuck picture was already reported (libmpv keeps playing the audio). */
     private var pictureStuckReportedAttempt: Long? = null
@@ -2682,7 +2683,8 @@ class PlaybackSession(
             return
         }
         val failure = policy.liveReconnectExhaustedFailure().copy(retryability = Retryability.FATAL)
-        diagnostics.record(
+        // Re-asked every sample while a handoff ignores failures: report it once per tune.
+        if (stallFailureReportedGeneration != generation) diagnostics.record(
             PlaybackDiagnosticEvent(
                 generation = generation,
                 code = PlaybackDiagnosticCode.WATCHDOG_EXPIRED,
@@ -2690,6 +2692,7 @@ class PlaybackSession(
                 failure = failure,
             ),
         )
+        stallFailureReportedGeneration = generation
         if (snapshot.state == PlaybackState.LIVE_RECONNECTING) {
             reconnectJob?.cancel()
             applyReducer(PlaybackReducerInput.LiveReconnectEscalated(generation, failure))
