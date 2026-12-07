@@ -609,10 +609,10 @@ internal class AndroidMpvBackend(
         terminalEventsSuppressed = true
         // Deliberately NOT the serialized backend dispatcher: a native call wedged on that lane
         // (device-observed: emulator ANGLE/goldfish teardown blocking inside `stop`) would queue
-        // forced termination behind itself forever. The fork's forceTerminateWithResult is the
-        // designated concurrent-safe last-resort entry (idempotent before/after initialization),
-        // so it gets its own single-thread lane and can prove death while the graceful call is
-        // still stuck. The wedged thread itself stays leaked until process death — bounded,
+        // forced termination behind itself forever. Since sync 16 the stock lib has no
+        // concurrent-safe terminate entry (the fork's is gone), so forceTerminateWithResult goes
+        // through MpvNativeCloseGate (B269): it destroys only once no call is inside the core, and
+        // reports failure (leaking the wedged core) rather than freeing mutexes under a live call. The wedged thread itself stays leaked until process death — bounded,
         // fail-closed session release is the containment, not thread recovery.
         return terminationScope.async {
             lifecycle = MpvBackendLifecycle.RELEASING
@@ -1108,12 +1108,16 @@ internal class AndroidMpvBackend(
  * safe to call twice, so [destroyWithResult] / [forceTerminateWithResult] close at most once.
  */
 private class AndroidMpvNativeCore : MpvNativeCore {
-    private var mpv: MPV? = null
-    private val closed = java.util.concurrent.atomic.AtomicBoolean(false)
+    @Volatile private var mpv: MPV? = null
+    /** B269: no native call may be inside the core while it is destroyed; see [MpvNativeCloseGate]. */
+    private val gate = MpvNativeCloseGate()
     private var observerBridge: MPV.EventObserver? = null
     private var logObserverBridge: MPV.LogObserver? = null
 
     private fun instance(): MPV = checkNotNull(mpv) { "mpv core not created" }
+
+    /** Every call into the native core goes through here. */
+    private inline fun <T> native(crossinline block: (MPV) -> T): T = gate.call { block(instance()) }
 
     override fun create(context: Context) {
         mpv = MPV(
@@ -1122,7 +1126,7 @@ private class AndroidMpvNativeCore : MpvNativeCore {
             context.cacheDir.absolutePath,
         )
     }
-    override fun setOption(name: String, value: String): Boolean = instance().setOptionString(name, value) >= 0
+    override fun setOption(name: String, value: String): Boolean = native { it.setOptionString(name, value) } >= 0
     /** 0.2.1 initialises in the constructor. */
     override fun initialize() = Unit
     override fun addObserver(observer: MpvNativeObserver) {
@@ -1140,37 +1144,42 @@ private class AndroidMpvNativeCore : MpvNativeCore {
         }
         observerBridge = bridge
         logObserverBridge = logBridge
-        instance().addObserver(bridge)
-        instance().addLogObserver(logBridge)
+        native { it.addObserver(bridge); it.addLogObserver(logBridge) }
     }
     override fun removeObserver(observer: MpvNativeObserver) {
-        val core = mpv
-        if (core != null) {
-            observerBridge?.let(core::removeObserver)
-            logObserverBridge?.let(core::removeLogObserver)
+        if (mpv != null && !gate.isClosing) {
+            runCatching {
+                native { core ->
+                    observerBridge?.let(core::removeObserver)
+                    logObserverBridge?.let(core::removeLogObserver)
+                }
+            }
         }
         observerBridge = null
         logObserverBridge = null
     }
-    override fun observeLong(name: String) { instance().observeProperty(name, MPV.mpvFormat.MPV_FORMAT_INT64) }
-    override fun observeDouble(name: String) { instance().observeProperty(name, MPV.mpvFormat.MPV_FORMAT_DOUBLE) }
-    override fun observeBoolean(name: String) { instance().observeProperty(name, MPV.mpvFormat.MPV_FORMAT_FLAG) }
-    override fun observeString(name: String) { instance().observeProperty(name, MPV.mpvFormat.MPV_FORMAT_STRING) }
-    override fun observeNode(name: String) { instance().observeProperty(name, MPV.mpvFormat.MPV_FORMAT_NODE) }
-    override fun attachSurface(surface: Surface): Boolean = runCatching { instance().attachSurface(surface) }.isSuccess
-    override fun detachSurfaceWithResult(): Boolean = runCatching { instance().detachSurface() }.isSuccess
-    override fun command(vararg values: String) { instance().command(*values) }
-    override fun setString(name: String, value: String) { instance().setPropertyString(name, value) }
-    override fun setBoolean(name: String, value: Boolean) { instance().setPropertyBoolean(name, value) }
-    override fun long(name: String): Long? = instance().getPropertyLong(name)
-    override fun node(name: String): MPVNode = instance().getPropertyNode(name) ?: MPVNode.None
+    override fun observeLong(name: String) { native { it.observeProperty(name, MPV.mpvFormat.MPV_FORMAT_INT64) } }
+    override fun observeDouble(name: String) { native { it.observeProperty(name, MPV.mpvFormat.MPV_FORMAT_DOUBLE) } }
+    override fun observeBoolean(name: String) { native { it.observeProperty(name, MPV.mpvFormat.MPV_FORMAT_FLAG) } }
+    override fun observeString(name: String) { native { it.observeProperty(name, MPV.mpvFormat.MPV_FORMAT_STRING) } }
+    override fun observeNode(name: String) { native { it.observeProperty(name, MPV.mpvFormat.MPV_FORMAT_NODE) } }
+    override fun attachSurface(surface: Surface): Boolean = runCatching { native { it.attachSurface(surface) } }.isSuccess
+    override fun detachSurfaceWithResult(): Boolean = runCatching { native { it.detachSurface() } }.isSuccess
+    override fun command(vararg values: String) { native { it.command(*values) } }
+    override fun setString(name: String, value: String) { native { it.setPropertyString(name, value) } }
+    override fun setBoolean(name: String, value: Boolean) { native { it.setPropertyBoolean(name, value) } }
+    override fun long(name: String): Long? = native { it.getPropertyLong(name) }
+    override fun node(name: String): MPVNode = native { it.getPropertyNode(name) } ?: MPVNode.None
     override fun destroyWithResult(): Boolean = closeOnce()
     override fun forceTerminateWithResult(): Boolean = closeOnce()
 
+    /**
+     * Destroys at most once, and never while a call is inside the core (B269). False when a call is still
+     * wedged inside it: the core is leaked rather than freed under that call.
+     */
     private fun closeOnce(): Boolean {
         val core = mpv ?: return true // never created: nothing to destroy
-        if (!closed.compareAndSet(false, true)) return true
-        return runCatching { core.close() }.isSuccess
+        return gate.close { core.close() }
     }
 
     private companion object {
