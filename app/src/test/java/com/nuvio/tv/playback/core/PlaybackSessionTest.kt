@@ -3634,28 +3634,56 @@ class PlaybackSessionTest {
         close(session)
     }
 
+    // Lab S7c (2026-12-07, B298): a Stalker .m3u8 that answers an HTML page ended on "cannot play" because a
+    // single-use link skipped the ladder. The step now runs on a FRESH link (the spent one is never re-requested).
     @Test
-    fun `a single-use link never goes through the ladder`() = runTest {
+    fun `a single-use link runs the ladder on a freshly minted link`() = runTest {
         val surface = FakeSurface()
         val preferred = FakeEngine(type = EngineType.MEDIA3, surface = surface)
         val fallback = FakeEngine(type = EngineType.LIBMPV, surface = surface)
-        val request = PlaybackRequest(
-            "http://panel.example/live/u/p/104.m3u8",
-            contentType = ContentType.LIVE,
-            network = PlaybackNetworkRequest(
-                retryConnectionFailures = false,
-                transientLoadRetryPolicy = TransientLoadRetryPolicy.SESSION_ONLY,
-            ),
+        var minted = 0
+        val resolver = RecordingProviderResolver({ testScheduler.currentTime }) { selection ->
+            minted += 1
+            val request = PlaybackRequest(
+                url = "http://portal.invalid/s7/c/S$minted/live.m3u8",
+                contentType = selection.contentType,
+                contentKey = SecretValue(selection.contentKey.value),
+                providerConnectionLimit = selection.providerConnectionLimit,
+                network = PlaybackNetworkRequest(
+                    retryConnectionFailures = false,
+                    transientLoadRetryPolicy = TransientLoadRetryPolicy.SESSION_ONLY,
+                ),
+            )
+            ResolvedPlaybackRequest(request, request.summary(), ladderHls)
+        }
+        val session = session(
+            engine = preferred,
+            otherEngine = fallback,
+            policy = PlaybackPolicy(PlaybackPolicy.WatchdogConfiguration(enabled = false)),
+            requirementsResolver = PlaybackRequirementsResolver {
+                PlaybackResult.Success(requirements(setOf(EngineType.MEDIA3, EngineType.LIBMPV)))
+            },
+            providerPlaybackResolver = resolver,
+            clock = virtualClock(),
         )
-        val session = ladderSession(request, ladderHls, preferred, fallback)
         session.dispatch(PlaybackCommand.SurfaceAvailable)
-        session.dispatch(PlaybackCommand.Tune(request, SessionProfile.FULLSCREEN))
-        advanceUntilIdle()
+        session.dispatch(PlaybackCommand.Tune(providerSelection("s7c"), SessionProfile.FULLSCREEN))
+        runUntil { preferred.startCalls == 1 }
+        assertEquals("http://portal.invalid/s7/c/S1/live.m3u8", preferred.lastStartInput!!.request.url)
         preferred.emit(PlaybackEvent.Failed(1, ladderManifestFailure))
-        advanceUntilIdle()
+        runUntil { preferred.startCalls == 2 }
+        runCurrent()
 
-        assertEquals("the spent link is not re-requested on Media3", 1, preferred.startCalls)
-        assertEquals("existing behaviour: straight to the hand-off", 1, fallback.startCalls)
+        assertEquals("tune + exactly one fresh mint for the step", 2, resolver.resolves.size)
+        assertEquals(ProviderResolutionTrigger.RECOVERY, resolver.resolves[1].first)
+        assertEquals("the step runs on the same engine", 0, fallback.startCalls)
+        val reopened = preferred.lastStartInput!!
+        assertEquals("the .ts form of the FRESH link", "http://portal.invalid/s7/c/S2/live.ts", reopened.request.url)
+        assertEquals(DeliveryType.RAW_TRANSPORT_STREAM, reopened.evidence.delivery?.value)
+
+        preferred.emit(PlaybackEvent.FirstVideoFrame(1))
+        runCurrent()
+        assertEquals(PlaybackState.PLAYING, session.snapshot.value.state)
         close(session)
     }
 
