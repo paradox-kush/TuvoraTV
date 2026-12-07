@@ -46,7 +46,7 @@ class Media3SurfaceHostTest {
             onReleasedView = released::add,
         )
         val lease = lease(host, SurfaceMode.SURFACE_VIEW, secure = true)
-        val player = mockk<ExoPlayer>(relaxed = true)
+        val player = mainLooperPlayer()
         every { player.clearVideoSurfaceWithResult() } returnsMany listOf(false, true)
 
         assertTrue(lease.secure)
@@ -73,7 +73,7 @@ class Media3SurfaceHostTest {
             onReleasedView = { callbackCount++ },
         )
         val lease = lease(host, SurfaceMode.TEXTURE_VIEW, secure = false)
-        val player = mockk<ExoPlayer>(relaxed = true)
+        val player = mainLooperPlayer()
 
         assertFalse(lease.secure)
         lease.attach(player)
@@ -94,4 +94,9 @@ class Media3SurfaceHostTest {
     }
 
     private fun surfaceView() = SurfaceView(RuntimeEnvironment.getApplication())
+
+    /** The fullscreen/guide player: application looper is main, so Media3 owns the view callbacks (B289). */
+    private fun mainLooperPlayer() = mockk<ExoPlayer>(relaxed = true).also {
+        every { it.applicationLooper } returns android.os.Looper.getMainLooper()
+    }
 }
