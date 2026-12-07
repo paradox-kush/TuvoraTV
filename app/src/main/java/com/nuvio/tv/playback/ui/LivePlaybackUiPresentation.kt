@@ -88,7 +88,10 @@ object LivePlaybackUiPresenter {
             bottomStatusCode = status,
             bottomErrorCode = error,
             controlsEnabled = active,
-            openFullscreenEnabled = snapshot.canOpenFullscreen(terminalStream),
+            // B306: promoting a FAILED session restarts nothing; with a playback failure the guide's OK
+            // is Retry. A guide-only preview restriction still opens fullscreen, where it may play.
+            openFullscreenEnabled = snapshot.canOpenFullscreen(terminalStream) &&
+                error !is LivePlaybackUiErrorCode.PlaybackFailed,
             playWhenReady = snapshot.playWhenReady,
             isPlaying = snapshot.isPlaying,
             isPaused = active && !snapshot.playWhenReady,

@@ -333,7 +333,8 @@ internal fun CleanLivePlayerScreen(
                 hasLineup = false,
                 reportable = onSendReport != null,
                 errorShown = failed,
-                playbackFailed = chrome.retryEnabled,
+                // UX255: nothing to pause on any failed channel, so Pause can never take the first focus.
+                playbackFailed = chrome.messageIsError,
             )
             val messageText = chrome.messageRes?.let { stringResource(it) }
             LiveControlsOverlay(
@@ -514,8 +515,16 @@ internal object CleanLivePlayerUiPolicy {
             // playWhenReady is false only when the user pauses (isPaused = !playWhenReady), so the
             // screen still correctly sleeps on pause. See developer.android.com .../awake/screen-on.
             keepScreenOn = uiState.playWhenReady,
-            retryEnabled = error is LivePlaybackUiErrorCode.PlaybackFailed ||
-                error is LivePlaybackUiErrorCode.PreviewUnavailable,
+            // DR-46: every failure offers Retry (a fresh request, a new link where links are single-use),
+            // except a device that cannot play the stream at all.
+            retryEnabled = when (error) {
+                null -> false
+                is LivePlaybackUiErrorCode.StreamUnavailable ->
+                    error.reasonCode != StreamUnavailableReason.NO_ELIGIBLE_GRAPH
+                is LivePlaybackUiErrorCode.PlaybackFailed,
+                is LivePlaybackUiErrorCode.PreviewUnavailable,
+                -> true
+            },
             messageRes = error?.let(::errorMessageRes)
                 ?: uiState.bottomStatusCode?.let(::statusMessageRes),
             messageIsError = error != null,
