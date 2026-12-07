@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.iptv
 
+import com.nuvio.tv.playback.ui.LivePlaybackUiStatusCode
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -35,6 +36,14 @@ class GuidePlaybackInteractionPolicyTest {
     @Test fun `terminal playback error covers the retained video frame`() {
         assertTrue(GuidePlaybackInteractionPolicy.coverFailedFrame(true))
         assertFalse(GuidePlaybackInteractionPolicy.coverFailedFrame(false))
+    }
+    @Test fun `a new tune dims the previous channel's frame until its own picture arrives - B301 P9`() {
+        assertTrue("tuning", GuidePlaybackInteractionPolicy.dimPreviousFrame(LivePlaybackUiStatusCode.STARTING, hasPlaybackError = false))
+        assertTrue("resolving the link", GuidePlaybackInteractionPolicy.dimPreviousFrame(LivePlaybackUiStatusCode.RESOLVING, false))
+        assertFalse("the new picture is playing", GuidePlaybackInteractionPolicy.dimPreviousFrame(null, false))
+        assertFalse("a reconnect of the same channel is not a tune", GuidePlaybackInteractionPolicy.dimPreviousFrame(LivePlaybackUiStatusCode.RECONNECTING, false))
+        assertFalse("a stall of the same channel is not a tune", GuidePlaybackInteractionPolicy.dimPreviousFrame(LivePlaybackUiStatusCode.BUFFERING, false))
+        assertFalse("a failure covers the frame itself", GuidePlaybackInteractionPolicy.dimPreviousFrame(LivePlaybackUiStatusCode.STARTING, true))
     }
     @Test fun `focus on a row that is no longer listed does not re-aim the guide`() {
         // UX168: the hidden row's late focus callback re-aimed the guide at a channel that had left the

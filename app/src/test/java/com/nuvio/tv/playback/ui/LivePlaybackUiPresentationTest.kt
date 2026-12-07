@@ -334,4 +334,24 @@ class LivePlaybackUiPresentationTest {
         dnsPolicy = DnsPolicy.SYSTEM,
         providerConnectionConstrained = true,
     )
+
+    /** Lane A (P4-T3b, UX353, B315): Media3 READY on a frozen frame showed nothing for 7-26 s. */
+    @Test
+    fun `a stalled live picture shows the spinner and buffering while the engine still says playing`() {
+        val ui = LivePlaybackUiPresenter.present(
+            PlaybackSnapshot(state = PlaybackState.PLAYING, playWhenReady = true, isPlaying = true, livePictureStalled = true),
+        )
+        assertTrue("spinner", ui.spinnerVisible)
+        assertEquals("status", LivePlaybackUiStatusCode.BUFFERING, ui.bottomStatusCode)
+        val moving = LivePlaybackUiPresenter.present(
+            PlaybackSnapshot(state = PlaybackState.PLAYING, playWhenReady = true, isPlaying = true, livePictureStalled = false),
+        )
+        assertFalse("no spinner over a moving picture (UX396)", moving.spinnerVisible)
+        assertNull("no status over a moving picture", moving.bottomStatusCode)
+        val paused = LivePlaybackUiPresenter.present(
+            PlaybackSnapshot(state = PlaybackState.PLAYING, playWhenReady = false, livePictureStalled = true),
+        )
+        assertFalse("a viewer pause is never a stall", paused.spinnerVisible)
+        assertEquals("paused", LivePlaybackUiStatusCode.PAUSED, paused.bottomStatusCode)
+    }
 }

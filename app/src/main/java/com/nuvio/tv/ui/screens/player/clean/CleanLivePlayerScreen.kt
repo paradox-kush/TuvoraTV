@@ -321,6 +321,14 @@ internal fun CleanLivePlayerScreen(
             update = { owner -> owner.keepScreenOn = chrome.keepScreenOn },
             modifier = Modifier.fillMaxSize(),
         )
+        // B301: a CH+/CH- zap with no picture yet dims the previous channel's retained frame (owner: dim, not black).
+        if (com.nuvio.tv.ui.screens.iptv.GuidePlaybackInteractionPolicy.dimPreviousFrame(uiState.bottomStatusCode, uiState.bottomErrorCode != null)) {
+            Box(
+                Modifier.fillMaxSize().background(
+                    Color.Black.copy(alpha = com.nuvio.tv.ui.screens.iptv.GuidePlaybackInteractionPolicy.PREVIOUS_FRAME_DIM_ALPHA),
+                ),
+            )
+        }
         // Playback feedback, not a control — it stays regardless of the overlay.
         if (uiState.spinnerVisible) {
             CircularProgressIndicator(color = Color.White, modifier = Modifier.align(Alignment.Center).size(44.dp))

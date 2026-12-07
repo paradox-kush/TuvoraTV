@@ -1379,6 +1379,10 @@ fun LiveGuide(
             if (GuidePlaybackInteractionPolicy.coverFailedFrame(playbackError != null)) {
                 Box(Modifier.fillMaxSize().background(Color.Black))
             }
+            // B301 / P9: a tune with no picture yet dims the previous channel's retained frame (owner: dim, not black).
+            if (GuidePlaybackInteractionPolicy.dimPreviousFrame(playbackUi?.bottomStatusCode, playbackError != null)) {
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = GuidePlaybackInteractionPolicy.PREVIOUS_FRAME_DIM_ALPHA)))
+            }
             if (playbackUi?.spinnerVisible == true) {
                 LoadingIndicator(Modifier.align(Alignment.Center))
             }
