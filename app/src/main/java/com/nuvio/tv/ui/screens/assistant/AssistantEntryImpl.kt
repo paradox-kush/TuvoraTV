@@ -155,7 +155,7 @@ class AssistantEntryImpl @Inject constructor(
     }
 
     @Composable
-    override fun Host() {
+    override fun Host(onOpenTitle: (type: String, id: String, name: String) -> Unit) {
         val chat by controller.collectAsState()
         val current = chat ?: return
         val state by current.state.collectAsState()
@@ -168,6 +168,7 @@ class AssistantEntryImpl @Inject constructor(
             handOffUrl = url,
             onHandOffClosed = { handOff.value = null },
             nowMs = System::currentTimeMillis,
+            onOpenTitle = onOpenTitle,
         )
     }
 

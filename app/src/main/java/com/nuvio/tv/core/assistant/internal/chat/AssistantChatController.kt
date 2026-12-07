@@ -643,7 +643,7 @@ class AssistantChatController(
                 progress(turnId)
                 _state.update {
                     it.copy(
-                        titles = it.titles + out.titles.mapValues { (_, a) -> TitleArt(a.name, a.posterUrl) },
+                        titles = it.titles + out.titles.mapValues { (_, a) -> TitleArt(a.name, a.posterUrl, a.type) },
                         programmes = it.programmes + out.programmes,
                         progressOf = it.progressOf + out.progress,
                     )

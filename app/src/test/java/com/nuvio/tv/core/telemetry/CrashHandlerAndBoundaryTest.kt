@@ -77,6 +77,9 @@ class CrashHandlerAndBoundaryTest {
             // B316 live display switch: closed vocabulary (decision, outcome, rates, device/app setting, timing),
             // sanitized by PostHogPrivacy. Never a host, URL or channel name.
             "PostHogLiveDisplaySwitchSink.kt",
+            // Ask TV pairing (PAIRING_CONTRACT 5): `assistant_tv_pairing` {outcome, surface, seconds} only. Closed
+            // vocabulary; never a pairing id, code, key, token or account.
+            "AndroidAssistantPlatform.kt",
         )
         assertEquals("a new direct PostHog call site appeared", known, sites)
     }

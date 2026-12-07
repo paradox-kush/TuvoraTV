@@ -18,6 +18,9 @@ import com.nuvio.tv.core.assistant.internal.pairing.CreateFailure
  */
 internal object AssistantCopy {
     const val PANEL_TITLE = "Ask"
+
+    /** Screen-reader label for a pick in an answer: selecting it opens the title. */
+    fun openTitle(name: String) = if (name.isBlank()) "Open title" else "Open $name"
     const val ENTRY_LABEL = "Ask"
     const val HEADER_PLAN = "Using ChatGPT plan"
     const val LIMIT_LINE = "Limit reached"

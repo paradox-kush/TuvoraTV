@@ -1446,7 +1446,11 @@ open class MainActivity : ComponentActivity() {
                             sportsAlertsUi.BannerHost(this@Box)
 
                             // Ask's panel and connect screen: their own window over this screen, nothing while closed.
-                            assistantEntry.Host()
+                            // A pick in an answer opens its details page on top of the screen Ask was opened over.
+                            assistantEntry.Host(onOpenTitle = { type, id, _ ->
+                                // Not single-top: picking from Ask while on another title's page keeps that page for Back.
+                                navController.navigate(Screen.Detail.createRoute(itemId = id, itemType = type))
+                            })
 
                             val isTrailerPlaying by trailerPlayerPool.isTrailerPlaying.collectAsState()
                             LaunchedEffect(isTrailerPlaying) {

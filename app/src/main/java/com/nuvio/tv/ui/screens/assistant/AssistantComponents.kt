@@ -25,6 +25,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import com.nuvio.tv.ui.components.player.ControlButton
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -45,8 +46,6 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Border
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
-import androidx.tv.material3.IconButton
-import androidx.tv.material3.IconButtonDefaults
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.ui.components.NuvioDialog
@@ -63,7 +62,7 @@ import com.nuvio.tv.ui.theme.NuvioTheme
  *
  *  - B1 primary          → [NuvioButton]                 (`ui/screens/collection/CollectionEditorControls.kt`)
  *  - B2 secondary        → [SettingsDialogActionButton]  (`ui/screens/settings/SettingsDesignSystem.kt`)
- *  - B4 icon button      → tv-material `IconButton` with the vocabulary of upstream's `ActionIconButton`
+ *  - B4 icon button      → upstream's player `ControlButton`
  *                          (`ui/screens/detail/HeroSection.kt`), which is private to that file
  *  - C5 chip             → [SettingsChoiceChip]
  *  - D1 surface card     → surface tokens only (`BackgroundCard`, `radii.lg`): the catalog has no card component on TV
@@ -99,32 +98,26 @@ internal fun PanelButton(
 }
 
 /**
- * B4: a round icon stop of the composer (mic, Stop, Send, More). tv-material's `IconButton` with the colours, ring and
- * shape upstream's `ActionIconButton` uses on the details screen; the icon takes the button's content colour.
+ * B4: a round icon stop of the composer (mic, Stop, Send, More). Upstream's own player control button as it ships
+ * (DR-29: fork UI is built from upstream's components; the catalog's TV B4 is tv-material's IconButton in upstream's
+ * hands, and ActionIconButton is private to the details screen).
  */
 @Composable
 internal fun PanelIconButton(
     icon: ImageVector,
     contentDescription: String,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
+    focusRequester: FocusRequester? = null,
+    onFocused: () -> Unit = {},
 ) {
-    IconButton(
+    ControlButton(
+        icon = icon,
+        contentDescription = contentDescription,
         onClick = onClick,
-        modifier = modifier.size(NuvioTheme.spacing.xxxl),
-        colors = IconButtonDefaults.colors(
-            containerColor = NuvioTheme.colors.BackgroundCard,
-            focusedContainerColor = NuvioTheme.colors.Secondary,
-            contentColor = NuvioTheme.colors.TextPrimary,
-            focusedContentColor = NuvioTheme.colors.OnSecondary,
-        ),
-        border = IconButtonDefaults.border(
-            focusedBorder = Border(border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs), shape = CircleShape),
-        ),
-        shape = IconButtonDefaults.shape(shape = CircleShape),
-    ) {
-        Icon(imageVector = icon, contentDescription = contentDescription)
-    }
+        focusRequester = focusRequester,
+        onFocused = onFocused,
+        contentColor = NuvioTheme.colors.TextPrimary,
+    )
 }
 
 /** C5: a suggestion or refine chip. A suggestion is an action, never a selection, so it is never drawn selected. */

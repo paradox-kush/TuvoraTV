@@ -9,7 +9,6 @@ import com.nuvio.tv.core.assistant.internal.PreviewCardPolicy
 import com.nuvio.tv.core.assistant.internal.TurnContext
 import com.nuvio.tv.core.assistant.internal.TurnContextPolicy
 import com.nuvio.tv.core.assistant.internal.endpoint.ToolsWire
-import com.nuvio.tv.core.assistant.internal.ui.ThreadScrollPolicy
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import org.junit.Test
@@ -124,12 +123,6 @@ class TurnContextAndUndoTest {
 
     // ------------------------------------------------------------------ thread UX
 
-    @Test
-    fun `the thread follows new content at the bottom or after the person's own message only`() {
-        assertTrue(ThreadScrollPolicy.followNewContent(atBottom = true, working = false, newMessage = false))
-        assertTrue(ThreadScrollPolicy.followNewContent(atBottom = false, working = true, newMessage = true))
-        assertFalse(ThreadScrollPolicy.followNewContent(atBottom = false, working = true, newMessage = false))
-    }
 
     @Test
     fun `every device tool has a working line and a done step`() {

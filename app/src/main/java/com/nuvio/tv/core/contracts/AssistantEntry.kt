@@ -14,7 +14,11 @@ interface AssistantEntry {
     /** The sidebar's "Ask" was pressed (DR-47): opens the panel over the current screen. */
     fun open()
 
-    /** The panel and its connect screen, drawn inside the activity's root. Draws nothing while closed. */
+    /**
+     * The panel and its connect screen, drawn inside the activity's root. Draws nothing while closed. A pick in an
+     * answer calls [onOpenTitle] with the app's own content type and id (`movie`/`series`, `tmdb:603` or `tt…`), so
+     * the shell opens its details page; the panel closes itself first and never navigates.
+     */
     @Composable
-    fun Host()
+    fun Host(onOpenTitle: (type: String, id: String, name: String) -> Unit)
 }

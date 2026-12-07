@@ -111,10 +111,10 @@ class OpenUiStreamTest {
     @Test
     fun `blocks settle in order once everything they refer to is complete`() {
         val stream = OpenUiStream({ facts })
-        assertEquals(emptyList(), stream.append("root = Answer([intro, picks])\n"))
+        assertEquals(emptyList<AnswerBlock>(), stream.append("root = Answer([intro, picks])\n"))
         val first = stream.append("intro = Text(\"Three picks.\")\n")
         assertEquals(listOf<AnswerBlock>(AnswerBlock.Text("Three picks.")), first)
-        assertEquals("half a line is not settled", emptyList(), stream.append("picks = Posters([\"tt1\", \"tt2\""))
+        assertEquals("half a line is not settled", emptyList<AnswerBlock>(), stream.append("picks = Posters([\"tt1\", \"tt2\""))
         val second = stream.append(", \"tt3\"], \"Tense\")\n")
         assertEquals(listOf("tt1", "tt2", "tt3"), (second.single() as AnswerBlock.Posters).ids)
     }

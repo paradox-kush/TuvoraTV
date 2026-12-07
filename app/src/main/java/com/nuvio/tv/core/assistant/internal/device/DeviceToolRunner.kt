@@ -20,7 +20,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /** Art for a handed-out title id: device-only, never sent to the model. */
-data class DeviceTitleArt(val name: String, val posterUrl: String?, val year: Int?)
+data class DeviceTitleArt(val name: String, val posterUrl: String?, val year: Int?, val type: String? = null)
 
 /**
  * Whether the watch-data tools may read this profile's history (decided by [WatchSharingPolicy]). [NO_NOTICE] only
@@ -220,7 +220,7 @@ class DeviceToolRunner(
             modelOutput = facts.toString(),
             facts = facts,
             handedOut = mapOf(HandedOutKind.TITLE to titles.mapTo(LinkedHashSet()) { it.id }),
-            titles = titles.associate { it.id to DeviceTitleArt(it.name, it.posterUrl, it.year) },
+            titles = titles.associate { it.id to DeviceTitleArt(it.name, it.posterUrl, it.year, it.type) },
         )
     }
 
@@ -353,7 +353,7 @@ class DeviceToolRunner(
         modelOutput = facts.toString(),
         facts = facts,
         handedOut = mapOf(HandedOutKind.TITLE to hits.mapTo(LinkedHashSet()) { it.id }),
-        titles = hits.associate { it.id to DeviceTitleArt(it.name, it.posterUrl, it.year) },
+        titles = hits.associate { it.id to DeviceTitleArt(it.name, it.posterUrl, it.year, if (it.media == Media.MOVIE) "movie" else "series") },
     )
 
     /** History sharing is off (Assistant settings): no watch data is read, and the reply says where to turn it on. */

@@ -178,18 +178,17 @@ class TvPairingController(
                     val outcome = BoundedLoad.run(LoadSurface.ASSISTANT_PAIRING) { relay.take(id).getOrThrow() }
                     val take = (outcome as? LoadOutcome.Loaded)?.value
                     lastTake = take?.let { TakeStatus.parse(it.status) } ?: TakeStatus.FAILED
-                    failures = if (lastTake == TakeStatus.FAILED) failures + 1 else 0
                     if (lastTake == TakeStatus.DELIVERED) {
                         val envelope = take?.envelope
-                        if (envelope == null) {
-                            // "delivered" without the envelope is a broken answer, not a delivery.
-                            lastTake = TakeStatus.FAILED
-                            failures += 1
-                        } else {
+                        if (envelope != null) {
                             finish(id, envelope)
                             return
                         }
+                        // "delivered" without the envelope is a broken answer, not a delivery: it counts as a
+                        // failure in a row (not a reset then +1, which never reached the limit and polled to expiry).
+                        lastTake = TakeStatus.FAILED
                     }
+                    failures = if (lastTake == TakeStatus.FAILED) failures + 1 else 0
                 }
                 PairingWaitDecision.Delivered -> return
                 PairingWaitDecision.Expired -> {

@@ -33,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,10 +42,13 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.tv.material3.Border
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
@@ -66,9 +70,12 @@ import com.nuvio.tv.core.assistant.api.Turn
 import com.nuvio.tv.core.assistant.internal.PreviewCardPolicy
 import com.nuvio.tv.core.assistant.internal.chat.AssistantChatController
 import com.nuvio.tv.core.assistant.internal.chat.AssistantPanelState
+import com.nuvio.tv.core.assistant.internal.chat.PickTargets
 import com.nuvio.tv.core.assistant.internal.chat.UndoLinePolicy
 import com.nuvio.tv.core.assistant.internal.history.ToolValues
+import com.nuvio.tv.ui.components.LightweightCard
 import com.nuvio.tv.ui.components.LoadingIndicator
+import com.nuvio.tv.ui.components.PosterCardDefaults
 import com.nuvio.tv.ui.theme.NuvioTheme
 import kotlinx.coroutines.delay
 
@@ -77,7 +84,8 @@ import kotlinx.coroutines.delay
  * `internal/ui/AssistantThreadView.kt` + `AssistantCards.kt`, drawn with the prototype's panel pieces. They read
  * [AssistantPanelState] and call [AssistantChatController]; no I/O here.
  *
- * Focus (K3): messages and cards are read-only and never take focus; only buttons, chips, rows and the composer do.
+ * Focus (K3): messages and cards are read-only and never take focus; only buttons, chips, rows, the composer and a
+ * pick that opens a details page ([PickTile]) do.
  * [main] is the reply's main control (Apply, Cancel on a removal, Retry, the first choice); the panel focuses it once
  * when the reply lands (§4.3 focus table). Every piece is one of upstream's components (AssistantComponents.kt).
  */
@@ -169,7 +177,12 @@ private fun AnswerBlockView(turnId: String, block: AnswerBlock, state: Assistant
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)) {
                 block.ids.forEach { id ->
                     val art = state.titles[id]
-                    PosterTile(art?.name.orEmpty(), art?.posterUrl, modifier = Modifier.width(72.dp))
+                    // Opens the title's details page; a pick with no known page stays a plain, unfocusable picture.
+                    if (PickTargets.of(id, art) != null) {
+                        PickTile(id, art?.name.orEmpty(), art?.posterUrl)
+                    } else {
+                        PosterTile(art?.name.orEmpty(), art?.posterUrl, modifier = Modifier.width(72.dp))
+                    }
                 }
             }
         }
@@ -285,6 +298,30 @@ internal fun factLabel(ref: String): String {
         it.toIntOrNull() == null && !(it.length <= 3 && it.startsWith("r") && it.drop(1).toIntOrNull() != null)
     } ?: ref
     return key.replace('_', ' ').replaceFirstChar { it.uppercase() }
+}
+
+/** Opens a pick's details page; provided by the panel host, which owns the shell's open-title callback. */
+internal val LocalOpenPick = staticCompositionLocalOf<(String) -> Unit> { {} }
+
+/**
+ * A pick that opens its details page: upstream's poster card focus (focus-ring border + focused scale, as
+ * `ContentCard`), so the D-pad cursor is unmistakable on it. OK opens the title; the panel closes first.
+ */
+@Composable
+private fun PickTile(id: String, name: String, posterUrl: String?) {
+    val openPick = LocalOpenPick.current
+    val style = PosterCardDefaults.Style
+    val shape = RoundedCornerShape(NuvioTheme.radii.sm)
+    LightweightCard(
+        onClick = { openPick(id) },
+        modifier = Modifier.width(72.dp).semantics { contentDescription = AssistantCopy.openTitle(name) },
+        shape = shape,
+        containerColor = Color.Transparent,
+        focusedBorder = Border(border = NuvioTheme.focusRing.border(style.focusedBorderWidth), shape = shape),
+        focusedScale = style.focusedScale,
+    ) {
+        PosterTile(name, posterUrl, modifier = Modifier.fillMaxWidth())
+    }
 }
 
 /** A cover tile: the real image when it resolves, else the title on the card surface (never a fake cover). */

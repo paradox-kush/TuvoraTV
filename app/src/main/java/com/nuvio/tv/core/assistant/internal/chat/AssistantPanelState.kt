@@ -80,7 +80,7 @@ data class PreviewExtras(
     val undoOffered: Boolean = false,
 )
 
-data class TitleArt(val name: String, val posterUrl: String?)
+data class TitleArt(val name: String, val posterUrl: String?, val type: String? = null)
 
 data class SourceLink(val title: String, val url: String)
 

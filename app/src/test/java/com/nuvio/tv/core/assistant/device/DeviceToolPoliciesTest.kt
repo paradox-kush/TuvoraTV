@@ -168,7 +168,7 @@ class DeviceToolPoliciesTest {
     @Test
     fun `a body that does not parse is a failure not an empty list`() {
         assertNull(TmdbParse.results("<html>", Media.MOVIE))
-        assertEquals(emptyList(), TmdbParse.results("""{"results":[]}""", Media.MOVIE))
+        assertEquals(emptyList<TitleHit>(), TmdbParse.results("""{"results":[]}""", Media.MOVIE))
         val hits = TmdbParse.results("""{"results":[{"id":603,"title":"The Matrix","release_date":"1999-03-31","vote_average":8.2,"poster_path":"/x.jpg"}]}""", Media.MOVIE)!!
         assertEquals("m603", hits.single().id)
         assertEquals(1999, hits.single().year)
@@ -179,7 +179,7 @@ class DeviceToolPoliciesTest {
     fun `services are the subscription ones in the region`() {
         val body = """{"results":{"GB":{"flatrate":[{"provider_name":"Netflix"}],"rent":[{"provider_name":"Apple TV"}],"free":[{"provider_name":"BBC iPlayer"}]}}}"""
         assertEquals(listOf("Netflix", "BBC iPlayer"), TmdbParse.subscriptionServices(body, "gb"))
-        assertEquals(emptyList(), TmdbParse.subscriptionServices(body, "US"))
+        assertEquals(emptyList<String>(), TmdbParse.subscriptionServices(body, "US"))
     }
 
     @Test

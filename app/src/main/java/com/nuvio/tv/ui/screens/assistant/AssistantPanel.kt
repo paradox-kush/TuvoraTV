@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -56,6 +57,7 @@ import com.nuvio.tv.core.assistant.internal.chat.AssistantChatController
 import com.nuvio.tv.core.assistant.internal.chat.AssistantPanelState
 import com.nuvio.tv.core.assistant.internal.chat.ConnectionUi
 import com.nuvio.tv.core.assistant.internal.chat.PanelScreen
+import com.nuvio.tv.core.assistant.internal.chat.PickTargets
 import com.nuvio.tv.core.assistant.internal.chat.RecentChatsUi
 import com.nuvio.tv.core.assistant.internal.pairing.TvPairingController
 import com.nuvio.tv.ui.components.LoadingIndicator
@@ -86,8 +88,17 @@ internal fun AssistantPanelHost(
     handOffUrl: String?,
     onHandOffClosed: () -> Unit,
     nowMs: () -> Long,
+    /** The shell opens a title's details page (the app's content type, id, name); the panel never navigates itself. */
+    onOpenTitle: (type: String, id: String, name: String) -> Unit,
 ) {
     if (!state.open) return
+    // A pick opens its details page: the panel covers the screen on TV, so it closes first (the chat is kept).
+    val openPick: (String) -> Unit = { id ->
+        PickTargets.of(id, controller.state.value.titles[id])?.let { t ->
+            controller.close()
+            onOpenTitle(t.type, t.id, t.name)
+        }
+    }
     Dialog(
         onDismissRequest = controller::close,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
@@ -104,14 +115,16 @@ internal fun AssistantPanelHost(
             Box(modifier = Modifier.fillMaxSize().assistantBackKey { if (moreOpen) moreOpen = false else onPanelBack(state, controller) }) {
                 Row(modifier = Modifier.fillMaxSize()) {
                     Spacer(modifier = Modifier.weight(1f - PANEL_WIDTH_FRACTION))
-                    PanelSurface(
-                        state = state,
-                        controller = controller,
-                        nowMs = nowMs,
-                        moreOpen = moreOpen,
-                        onMore = { moreOpen = it },
-                        modifier = Modifier.weight(PANEL_WIDTH_FRACTION).fillMaxHeight(),
-                    )
+                    CompositionLocalProvider(LocalOpenPick provides openPick) {
+                        PanelSurface(
+                            state = state,
+                            controller = controller,
+                            nowMs = nowMs,
+                            moreOpen = moreOpen,
+                            onMore = { moreOpen = it },
+                            modifier = Modifier.weight(PANEL_WIDTH_FRACTION).fillMaxHeight(),
+                        )
+                    }
                 }
             }
         }
@@ -397,9 +410,8 @@ private fun Composer(
                         try { speech.launch(intent) } catch (_: ActivityNotFoundException) { focusedControl = NO_VOICE }
                     }
                 },
-                modifier = Modifier
-                    .focusRequester(mic)
-                    .onFocusChanged { if (it.isFocused && focusedControl != NO_VOICE) focusedControl = if (working) STOP_KEY else MIC_KEY },
+                focusRequester = mic,
+                onFocused = { if (focusedControl != NO_VOICE) focusedControl = if (working) STOP_KEY else MIC_KEY },
             )
             NuvioTextField(
                 value = draft,
@@ -416,14 +428,15 @@ private fun Composer(
                         controller.send()
                         refocusMic = true
                     },
-                    modifier = Modifier.focusRequester(send).onFocusChanged { if (it.isFocused) focusedControl = SEND_KEY },
+                    focusRequester = send,
+                    onFocused = { focusedControl = SEND_KEY },
                 )
             }
             PanelIconButton(
                 icon = Icons.Default.MoreHoriz,
                 contentDescription = AssistantCopy.MORE,
                 onClick = onMore,
-                modifier = Modifier.onFocusChanged { if (it.isFocused) focusedControl = MORE_KEY },
+                onFocused = { focusedControl = MORE_KEY },
             )
         }
         PanelNote(

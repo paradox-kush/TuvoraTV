@@ -122,7 +122,7 @@ class ResponsesClientTest {
         }
         val store = MemoryCredentialStore(credential())
         val events = client(engine, store).stream(request).toList()
-        assertEquals<List<String?>>(listOf("Bearer access-1", "Bearer access-2"), auths)
+        assertEquals(listOf<String?>("Bearer access-1", "Bearer access-2"), auths)
         assertEquals(AssistantStreamEvent.Completed(null), events.last())
         assertEquals("refresh-2", store.value?.refreshToken)
     }
