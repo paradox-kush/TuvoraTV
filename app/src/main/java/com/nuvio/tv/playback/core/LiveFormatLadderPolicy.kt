@@ -21,8 +21,9 @@ enum class LiveFormatStep {
  *
  * Contract (every line is a test):
  *  - live only, Media3 only (the ladder re-opens the SAME engine; libmpv sniffs for itself);
- *  - never for a single-use link (Stalker): re-requesting it spends the token, and a fresh link
- *    has its own reconnect/mint budget, so such sources are excluded;
+ *  - a single-use link (Stalker) runs the ladder too, but never on the spent URL: the caller mints a
+ *    fresh link first ([requiresFreshLink]) and applies the step to that (lab S7a-c, B297, B298 —
+ *    until 2026-12-07 these were excluded and every Stalker format mismatch ended on "cannot play");
  *  - each step at most once per channel (the caller keeps [Input.tried] by stream identity,
  *    never by URL); once nothing is left the caller falls through to today's hand-off.
  */
@@ -41,14 +42,13 @@ object LiveFormatLadderPolicy {
     fun next(input: Input): LiveFormatStep? {
         if (input.contentType != ContentType.LIVE) return null
         if (input.engine != EngineType.MEDIA3) return null
-        if (input.singleUse) return null
         if (input.failure.retryability != Retryability.HANDOFF_ELIGIBLE) return null
         val delivery = input.delivery
         return when {
             input.failure.code == FailureCode.MANIFEST_INVALID &&
                 input.failure.domain == FailureDomain.MANIFEST &&
                 delivery?.value == DeliveryType.HLS -> when {
-                LiveFormatStep.SIBLING_TS_URL !in input.tried && siblingTsUrl(input.url) != null ->
+                LiveFormatStep.SIBLING_TS_URL !in input.tried && siblingTsUrl(input.url, input.singleUse) != null ->
                     LiveFormatStep.SIBLING_TS_URL
                 LiveFormatStep.FORCE_RAW_TS !in input.tried -> LiveFormatStep.FORCE_RAW_TS
                 else -> null
@@ -67,9 +67,31 @@ object LiveFormatLadderPolicy {
         else -> setOf(step)
     }
 
-    /** `http://host/[live/]user/pass/123.m3u8` -> the same with `.ts`; null for any other shape. */
-    fun siblingTsUrl(url: String): String? =
-        if (XTREAM_LIVE_M3U8.matches(url)) url.dropLast(".m3u8".length) + ".ts" else null
+    /** A spent single-use link is never re-requested: the re-open needs a freshly minted one. */
+    fun requiresFreshLink(input: Input): Boolean = input.singleUse
+
+    /**
+     * The `.ts` form of a live `.m3u8` link, query kept (a play token rides it, as in the reference
+     * player's `tsLinkFor`); null when there is none to guess.
+     *  - Any link: the Xtream shape `http://host/[live/]user/pass/123.m3u8[?q]`.
+     *  - A single-use (minted) link also: any path ending `.m3u8`, or an `extension=m3u8` parameter
+     *    (Ministra play URLs). It is minted per open by the same portal that serves both forms; a
+     *    reusable non-Xtream URL is never guessed at, because that guess costs a request on a host
+     *    that never offered a `.ts`.
+     */
+    fun siblingTsUrl(url: String, singleUse: Boolean = false): String? {
+        val base = url.substringBefore('?')
+        val query = url.substring(base.length)
+        if (XTREAM_LIVE_M3U8.matches(base)) return base.dropLast(M3U8.length) + ".ts" + query
+        if (!singleUse) return null
+        if (base.endsWith(M3U8, ignoreCase = true) && base.substringAfter("://").contains('/')) {
+            return base.dropLast(M3U8.length) + ".ts" + query
+        }
+        if (EXTENSION_M3U8.containsMatchIn(query)) {
+            return base + EXTENSION_M3U8.replace(query) { it.groupValues[1] + "ts" }
+        }
+        return null
+    }
 
     /** The evidence the re-open presents to the engine; the forced fact is tagged as ladder-made. */
     fun evidenceFor(step: LiveFormatStep, current: StreamEvidence): StreamEvidence = when (step) {
@@ -92,6 +114,8 @@ object LiveFormatLadderPolicy {
             delivery.provenance != EvidenceProvenance.URL_INFERRED &&
             delivery.provenance != EvidenceProvenance.UNKNOWN
 
+    private const val M3U8 = ".m3u8"
+    private val EXTENSION_M3U8 = Regex("([?&]extension=)m3u8(?=&|$)", RegexOption.IGNORE_CASE)
     private val XTREAM_LIVE_M3U8 =
         Regex("^https?://[^/?#]+(/live)?/[^/?#]+/[^/?#]+/\\d+\\.m3u8$", RegexOption.IGNORE_CASE)
 }

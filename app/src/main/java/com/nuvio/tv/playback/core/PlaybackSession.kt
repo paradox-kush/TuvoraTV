@@ -693,7 +693,7 @@ class PlaybackSession(
             previous.key?.let(formatLadderWinners::remove)
             formatLadderTried = emptySet()
             formatLadderReopeningGeneration = event.generation
-            reopenForFormatLadder(event.generation, graph, engine, previous.original, effective)
+            reopenForFormatLadder(event.generation, graph, engine, previous.original, step = null, effective, event.failure)
             return true
         }
         val step = nextFormatLadderStep(event) ?: return false
@@ -711,7 +711,7 @@ class PlaybackSession(
                 formatStep = step.name,
             ),
         )
-        reopenForFormatLadder(event.generation, graph, engine, ladderResolved(step, current), effective)
+        reopenForFormatLadder(event.generation, graph, engine, current, step, effective, event.failure)
         return true
     }
 
@@ -735,7 +735,7 @@ class PlaybackSession(
 
     private fun ladderResolved(step: LiveFormatStep, current: ResolvedPlaybackRequest): ResolvedPlaybackRequest {
         val request = if (step == LiveFormatStep.SIBLING_TS_URL) {
-            LiveFormatLadderPolicy.siblingTsUrl(current.request.url)
+            LiveFormatLadderPolicy.siblingTsUrl(current.request.url, current.request.isSingleUseLink())
                 ?.let(current.request::withUrl) ?: current.request
         } else {
             current.request
@@ -749,6 +749,9 @@ class PlaybackSession(
 
     private fun rememberKey(request: PlaybackRequest): String? = request.contentKey?.value
 
+    private fun PlaybackRequest.isSingleUseLink(): Boolean =
+        network.transientLoadRetryPolicy == TransientLoadRetryPolicy.SESSION_ONLY
+
     /**
      * A channel whose format step produced a first frame earlier in this session starts with that step
      * applied, skipping the failing open. Live Media3, not single-use, and only while the step still
@@ -761,10 +764,12 @@ class PlaybackSession(
     ): ResolvedPlaybackRequest {
         val request = current.request
         if (request.contentType != ContentType.LIVE || graph.engine != EngineType.MEDIA3) return current
-        if (request.network.transientLoadRetryPolicy == TransientLoadRetryPolicy.SESSION_ONLY) return current
+        // A single-use link qualifies too: this is the tune's own freshly minted, unspent link.
         val key = rememberKey(request) ?: return current
         val step = formatLadderWinners[key] ?: return current
-        if (step == LiveFormatStep.SIBLING_TS_URL && LiveFormatLadderPolicy.siblingTsUrl(request.url) == null) return current
+        if (step == LiveFormatStep.SIBLING_TS_URL &&
+            LiveFormatLadderPolicy.siblingTsUrl(request.url, request.isSingleUseLink()) == null
+        ) return current
         val next = ladderResolved(step, current)
         formatLadderTried = LiveFormatLadderPolicy.spentBy(step)
         formatLadderTriedGeneration = gen
@@ -806,8 +811,8 @@ class PlaybackSession(
                 failure = event.failure,
                 delivery = current.evidence.delivery,
                 url = request.url,
-                // Stalker's SESSION_ONLY link is spent by its first open: excluded from the ladder.
-                singleUse = request.network.transientLoadRetryPolicy == TransientLoadRetryPolicy.SESSION_ONLY,
+                // Stalker's SESSION_ONLY link is spent by its first open: its steps run on a fresh link.
+                singleUse = request.isSingleUseLink(),
                 tried = triedSteps(gen),
             ),
         )
@@ -835,14 +840,24 @@ class PlaybackSession(
     }
 
     /** Release, swap the URL/evidence, and start the same engine again - the shape of [recoverOnce] without a re-mint. */
+    /**
+     * Re-opens [base] on the same engine with [step] applied (null: as it is). A single-use link was
+     * spent by the open that just failed, so it is never re-requested: after the release proof the
+     * provider mints a fresh one (RECOVERY, so the one-connection spacing still applies) and the step
+     * is applied to that (lab S7a-c, B297, B298).
+     */
     private fun reopenForFormatLadder(
         gen: Long,
         graph: PlaybackGraph,
         engine: PlaybackEngine,
-        next: ResolvedPlaybackRequest,
+        base: ResolvedPlaybackRequest,
+        step: LiveFormatStep?,
         effective: PlaybackRequirements,
+        failure: PlaybackFailure,
     ) {
         val startPaused = machine.paused
+        val freshLaunch = (machine.launch as? PlaybackLaunch.DeferredProvider)
+            ?.takeIf { base.request.isSingleUseLink() }
         generationScope(gen).launch {
             fun endReopen() {
                 if (formatLadderReopeningGeneration == gen) formatLadderReopeningGeneration = null
@@ -853,6 +868,28 @@ class PlaybackSession(
                 fail(gen, release.failure)
                 return@launch
             }
+            val source = if (freshLaunch != null) {
+                when (
+                    val minted = resolveLaunch(
+                        freshLaunch,
+                        FailurePhase.RECOVERY,
+                        ProviderResolutionContext(
+                            ProviderResolutionTrigger.RECOVERY,
+                            failure.toProviderResolutionFeedback(),
+                        ),
+                    )
+                ) {
+                    is PlaybackResult.Failure -> {
+                        endReopen()
+                        fail(gen, minted.failure)
+                        return@launch
+                    }
+                    is PlaybackResult.Success -> minted.value
+                }
+            } else {
+                base
+            }
+            val next = if (step != null) ladderResolved(step, source) else source
             val accepted = CompletableDeferred<Boolean>()
             lane.send(LaneMessage.FormatLadderReady(gen, next, accepted))
             if (!accepted.await()) {
