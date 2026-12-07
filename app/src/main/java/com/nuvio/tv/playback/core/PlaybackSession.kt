@@ -754,7 +754,8 @@ class PlaybackSession(
 
     /**
      * A channel whose format step produced a first frame earlier in this session starts with that step
-     * applied, skipping the failing open. Live Media3, not single-use, and only while the step still
+     * applied, skipping the failing open. Live, either engine (a single-use tune applies it to its own
+     * fresh link), and only while the step still
      * fits the request (the sibling step needs the Xtream .m3u8 shape).
      */
     private fun applyRememberedFormatStep(
@@ -763,7 +764,7 @@ class PlaybackSession(
         current: ResolvedPlaybackRequest,
     ): ResolvedPlaybackRequest {
         val request = current.request
-        if (request.contentType != ContentType.LIVE || graph.engine != EngineType.MEDIA3) return current
+        if (request.contentType != ContentType.LIVE) return current
         // A single-use link qualifies too: this is the tune's own freshly minted, unspent link.
         val key = rememberKey(request) ?: return current
         val step = formatLadderWinners[key] ?: return current

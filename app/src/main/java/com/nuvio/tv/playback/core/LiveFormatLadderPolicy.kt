@@ -20,7 +20,10 @@ enum class LiveFormatStep {
  * pure decision for that: no I/O, no URL ever leaves this object's return values.
  *
  * Contract (every line is a test):
- *  - live only, Media3 only (the ladder re-opens the SAME engine; libmpv sniffs for itself);
+ *  - live only, and the SAME engine is re-opened. Media3 gets all three steps. libmpv sniffs raw TS
+ *    itself, so it gets only the `.ts` form of an `.m3u8` that will not demux (an HTML page) and,
+ *    for a URL with no HLS name, forced HLS: FFmpeg's hls_probe refuses HLS that has neither an
+ *    `.m3u8`/`.m3u` name nor an HLS MIME type ("unrecognized file format", lab S7b);
  *  - a single-use link (Stalker) runs the ladder too, but never on the spent URL: the caller mints a
  *    fresh link first ([requiresFreshLink]) and applies the step to that (lab S7a-c, B297, B298 —
  *    until 2026-12-07 these were excluded and every Stalker format mismatch ended on "cannot play");
@@ -41,9 +44,27 @@ object LiveFormatLadderPolicy {
 
     fun next(input: Input): LiveFormatStep? {
         if (input.contentType != ContentType.LIVE) return null
-        if (input.engine != EngineType.MEDIA3) return null
         if (input.failure.retryability != Retryability.HANDOFF_ELIGIBLE) return null
         val delivery = input.delivery
+        return when (input.engine) {
+            EngineType.MEDIA3 -> nextForMedia3(input, delivery)
+            EngineType.LIBMPV -> nextForLibmpv(input, delivery)
+        }
+    }
+
+    private fun nextForLibmpv(input: Input, delivery: EvidenceFact<DeliveryType>?): LiveFormatStep? {
+        if (input.failure.code != FailureCode.DEMUX_FAILED || input.failure.domain != FailureDomain.DEMUX) return null
+        return when {
+            LiveFormatStep.SIBLING_TS_URL !in input.tried && siblingTsUrl(input.url, input.singleUse) != null ->
+                LiveFormatStep.SIBLING_TS_URL
+            // An HLS name (or a declared type) already steers FFmpeg's probe: nothing to force.
+            delivery?.value != DeliveryType.HLS && !isDeclared(delivery) &&
+                LiveFormatStep.FORCE_HLS !in input.tried -> LiveFormatStep.FORCE_HLS
+            else -> null
+        }
+    }
+
+    private fun nextForMedia3(input: Input, delivery: EvidenceFact<DeliveryType>?): LiveFormatStep? {
         return when {
             input.failure.code == FailureCode.MANIFEST_INVALID &&
                 input.failure.domain == FailureDomain.MANIFEST &&

@@ -332,13 +332,10 @@ internal class AndroidMpvBackend(
             core.setString("speed", plan.playbackRate.toString())
             paused = plan.startPaused
             lifecycle = MpvBackendLifecycle.LOADING
-            if (plan.startPositionMs > 0) {
-                core.command(
-                    "loadfile",
-                    plan.url,
-                    "replace",
-                    "start=${plan.startPositionMs / 1_000.0}",
-                )
+            val fileOptions = plan.fileOptions +
+                listOfNotNull("start=${plan.startPositionMs / 1_000.0}".takeIf { plan.startPositionMs > 0 })
+            if (fileOptions.isNotEmpty()) {
+                core.command("loadfile", plan.url, "replace", fileOptions.joinToString(","))
             } else {
                 core.command("loadfile", plan.url, "replace")
             }
