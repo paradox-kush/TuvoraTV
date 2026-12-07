@@ -127,7 +127,7 @@ object LivePlaybackUiPresenter {
 
         PlaybackState.DEGRADED,
         PlaybackState.PLAYING,
-        -> isBuffering
+        -> isBuffering || (livePictureStalled && playWhenReady)
 
         PlaybackState.IDLE,
         PlaybackState.RELEASING,
@@ -150,6 +150,8 @@ object LivePlaybackUiPresenter {
         -> when {
             isBuffering -> LivePlaybackUiStatusCode.BUFFERING
             !playWhenReady -> LivePlaybackUiStatusCode.PAUSED
+            // Lane A (B315 / P4-T3b / UX353): a frozen picture the engine still calls playing says so within 2 s.
+            livePictureStalled -> LivePlaybackUiStatusCode.BUFFERING
             else -> null
         }
         PlaybackState.RELEASING -> LivePlaybackUiStatusCode.RELEASING

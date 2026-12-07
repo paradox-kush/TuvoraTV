@@ -247,6 +247,12 @@ sealed interface PlaybackReducerInput {
         val cause: PlaybackFailure?,
     ) : PlaybackReducerInput
 
+    /** Lane A: the session's stall probe saw the live picture stop (or move again). Presentation only. */
+    data class LivePictureStallChanged(
+        val generation: Long,
+        val stalled: Boolean,
+    ) : PlaybackReducerInput
+
     /** The picture stayed healthy for the whole probation: the live incident is over. */
     data class LiveProbationPassed(
         val generation: Long,
@@ -375,6 +381,13 @@ object PlaybackStateMachine {
                         ),
                     ),
                 )
+            }
+        }
+        is PlaybackReducerInput.LivePictureStallChanged -> {
+            if (input.generation != state.snapshot.generation || state.snapshot.livePictureStalled == input.stalled) {
+                unchanged(state)
+            } else {
+                transition(state.copy(snapshot = state.snapshot.copy(livePictureStalled = input.stalled)))
             }
         }
         is PlaybackReducerInput.LiveProbationPassed -> {

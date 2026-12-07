@@ -12,6 +12,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.TestScope
+import com.nuvio.tv.playback.ui.LivePlaybackUiPresenter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -2504,7 +2505,8 @@ class PlaybackSessionTest {
         val expired = diagnostics.single { it.code == PlaybackDiagnosticCode.WATCHDOG_EXPIRED }
         assertEquals(FailureCode.NO_PROGRESS, expired.failure?.code)
         assertEquals(FailureDomain.VIDEO_RENDERER_SURFACE, expired.failure?.domain)
-        assertEquals(2, engine.snapshotMetricsCalls)
+        // The window's two reads, plus the lane-A stall probe's 500 ms samples in between.
+        assertTrue("window reads: ${engine.snapshotMetricsCalls}", engine.snapshotMetricsCalls >= 2)
         assertEquals(1, engine.releaseCalls)
         close(session)
     }
@@ -3219,6 +3221,28 @@ class PlaybackSessionTest {
 
         assertEquals("one reconnect did not cure it", 2, rig.preferred.startCalls)
         assertEquals(1, rig.fallback.startCalls)
+        close(rig.session)
+    }
+
+    /** Lane A (P4-T3b / UX353 / B272): a frozen picture is shown within 3 s, and a loop that never plays ends. */
+    @Test
+    fun `a frozen live picture is flagged within three seconds and a reconnect loop that never moves fails by ninety`() = runTest {
+        val rig = freezeRig(withFallback = false, clock = virtualClock())
+        rig.preferred.videoMoving = true
+        rig.preferred.audioMoving = true
+        startFrozenChannel(rig)
+        runFor(4_000)
+        assertFalse("playing", rig.session.snapshot.value.livePictureStalled)
+
+        rig.preferred.videoMoving = false
+        rig.preferred.audioMoving = false
+        runUntil(maxMs = 3_000) { rig.session.snapshot.value.livePictureStalled }
+        assertTrue("flagged within 3 s (TV 1.28.0: 7-8 s with nothing shown)", rig.session.snapshot.value.livePictureStalled)
+        assertTrue("the presenter shows it", LivePlaybackUiPresenter.present(rig.session.snapshot.value).spinnerVisible)
+
+        // Every reconnect shows a first frame, then nothing moves again (the B272 shape).
+        runUntil(maxMs = 90_000) { rig.session.snapshot.value.state == PlaybackState.FAILED }
+        assertEquals("ended with Retry inside 90 s (was ~217 s)", PlaybackState.FAILED, rig.session.snapshot.value.state)
         close(rig.session)
     }
 

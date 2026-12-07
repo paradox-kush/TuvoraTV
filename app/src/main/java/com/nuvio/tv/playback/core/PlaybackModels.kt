@@ -1272,6 +1272,12 @@ data class PlaybackSnapshot(
     val seekableEndMs: Long? = null,
     /** The live reconnect attempt in flight; null outside a reconnect (cleared with [isReconnecting]). */
     val liveReconnect: LiveReconnectProgress? = null,
+    /**
+     * Live, lane A: no picture progress for [LiveStallWatch.INDICATOR_AFTER_MS] while the engine still reports PLAYING
+     * (Media3 can sit READY on a frozen frame; the runtime window only judges every 5 s). The presenter shows the
+     * spinner and "Buffering…" for it; false the moment a frame moves (UX396 / UX326).
+     */
+    val livePictureStalled: Boolean = false,
 )
 
 /**
