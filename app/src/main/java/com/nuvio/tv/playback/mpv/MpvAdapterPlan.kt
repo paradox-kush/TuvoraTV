@@ -34,10 +34,13 @@ internal data class MpvAdapterPlan(
     val startPositionMs: Long = 0,
     val playbackRate: Float = 1f,
     val restorationCheckpoint: VodRestorationCheckpoint? = null,
+    /** mpv per-file options for this loadfile only (never globals: a reused core would keep them). */
+    val fileOptions: List<String> = emptyList(),
 ) {
     override fun toString(): String =
         "MpvAdapterPlan(scheme=${url.substringBefore(':', "unknown")}, " +
             "hasHeaders=${headers.isNotEmpty()}, optionNames=${preInitOptions.keys.sorted()}, " +
+            "fileOptions=$fileOptions, " +
             "propertyNames=${runtimeProperties.keys.sorted()}, surfaceMode=$surfaceMode, " +
             "startPaused=$startPaused, dnsMode=$dnsMode)"
 }
@@ -226,8 +229,23 @@ internal object MpvAdapterPlanFactory {
                 startPositionMs = input.startPositionMs,
                 playbackRate = input.playbackRate,
                 restorationCheckpoint = input.restorationCheckpoint,
+                fileOptions = fileOptions(input),
             ),
         )
+    }
+
+    /**
+     * Lab S7b / B297: the format ladder's FORCE_HLS step. FFmpeg's hls_probe refuses HLS whose URL has
+     * no .m3u8/.m3u name and whose Content-Type is not an HLS type; naming the demuxer skips the probe.
+     * Only a LADDER_FORCED fact does this: a URL guess or a provider's word never overrides the probe.
+     */
+    private fun fileOptions(input: PlaybackEngineStart): List<String> = buildList {
+        val delivery = input.evidence.delivery
+        if (delivery?.value == com.nuvio.tv.playback.core.DeliveryType.HLS &&
+            delivery.provenance == com.nuvio.tv.playback.core.EvidenceProvenance.LADDER_FORCED
+        ) {
+            add("demuxer-lavf-format=hls")
+        }
     }
 
     private fun bufferTargetMs(input: PlaybackEngineStart): Int {
