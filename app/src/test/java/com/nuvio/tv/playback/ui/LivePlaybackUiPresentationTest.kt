@@ -311,6 +311,28 @@ class LivePlaybackUiPresentationTest {
         assertTrue("secret-capable String fields: $stringFields", stringFields.isEmpty())
     }
 
+    @Test
+    fun `a failed guide preview offers Retry on OK, not fullscreen of the dead session`() {
+        // B306 / P7: the guide said "Press OK to try again", but OK on the failed channel promoted the
+        // FAILED session to fullscreen, which restarts nothing: the provider saw 0 requests and the
+        // old error came back. A playback failure (not a guide-only preview restriction) must make
+        // the guide's OK a Retry.
+        val ui = LivePlaybackUiPresenter.present(
+            PlaybackSnapshot(
+                state = PlaybackState.FAILED,
+                profile = SessionProfile.GUIDE,
+                requestSummary = liveSummary(),
+                failure = failure(FailureCode.NETWORK_UNREACHABLE, Retryability.FATAL),
+            ),
+        )
+
+        assertEquals(
+            LivePlaybackUiErrorCode.PlaybackFailed(FailureCode.NETWORK_UNREACHABLE),
+            ui.bottomErrorCode,
+        )
+        assertFalse("OK must retry, not open fullscreen", ui.openFullscreenEnabled)
+    }
+
     private fun failure(code: FailureCode, retryability: Retryability) = PlaybackFailure(
         code = code,
         domain = FailureDomain.UNKNOWN,

@@ -281,8 +281,8 @@ private fun BoxScope.GuideFullscreenOverlayContent(
         subtitleTracks = catalog?.subtitles?.size ?: 0,
         audioTracks = catalog?.audio?.size ?: 0,
         hasLineup = true,
-        // UX341: nothing to pause on a failed channel.
-        playbackFailed = playbackFailed,
+        // UX341 / UX255: nothing to pause on a failed channel, Retry or not.
+        playbackFailed = playbackFailed || liveChrome?.messageIsError == true,
     )
     // Zapping retunes every press: hold the track buttons steady until the stream settles.
     var settledButtons by remember { mutableStateOf<LiveControlsPolicy.Buttons?>(null) }

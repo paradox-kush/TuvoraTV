@@ -53,8 +53,15 @@ object IptvLoadFailurePolicy {
     /** Whether the hub should offer Retry for [kind] — a plain "this provider has none" does not. */
     fun offersRetry(kind: Kind): Boolean = kind != Kind.SECTION_UNAVAILABLE
 
-    /** Whether the support breadcrumb ([Failure.detail]) belongs on screen for [kind]. */
-    fun showsBreadcrumb(kind: Kind): Boolean = kind != Kind.SECTION_UNAVAILABLE
+    /**
+     * Whether the support breadcrumb ([Failure.detail]) belongs on screen for [kind]: never (UX222).
+     * "ConnectException · http://host:port" put the panel address (which can carry credentials) and an
+     * exception name on the card (style guide §12.3, DR-8), and the hub's upstream error card read the
+     * text before its colon as an add-on name and appended "retry, update or reinstall the addon".
+     * The card says what happened in our own sentence and offers Retry; [Failure.detail] stays for support.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    fun showsBreadcrumb(kind: Kind): Boolean = false
 
     /**
      * [status] is set only for [Kind.BLOCKED_BY_PROVIDER]; [portalText] only for [Kind.REFUSED]

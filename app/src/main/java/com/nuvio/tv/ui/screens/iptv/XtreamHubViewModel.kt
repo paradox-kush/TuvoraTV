@@ -578,7 +578,7 @@ class XtreamHubViewModel @Inject constructor(
                 _uiState.update { it.copy(categoriesLoad = LoadStatus.Empty, error = null, unavailableSection = section) }
                 return@launch
             }
-            _uiState.update { it.copy(categoriesLoad = outcome.status, error = "$text\n\n${failure.detail}") }
+            _uiState.update { it.copy(categoriesLoad = outcome.status, error = if (IptvLoadFailurePolicy.showsBreadcrumb(failure.kind)) "$text\n\n${failure.detail}" else text) }
         }
     }
 

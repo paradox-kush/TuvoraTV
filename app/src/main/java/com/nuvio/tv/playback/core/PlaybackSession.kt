@@ -107,6 +107,8 @@ class PlaybackSession(
     @Volatile private var warmEngineGeneration: Long? = null
     private var resolved: GenerationValue<ResolvedPlaybackRequest>? = null
     private var requirements: GenerationValue<PlaybackRequirements>? = null
+    /** B307: the failure that started each hand-off of this generation, oldest first ([HandoffDeadEndPolicy]). */
+    private var handoffCauses: GenerationValue<List<PlaybackFailure>>? = null
     private var latestRequirementsChangeId: Long = 0
     private val released = java.util.concurrent.atomic.AtomicBoolean(false)
     private var requirementsApplyJob: Job? = null
@@ -620,7 +622,7 @@ class PlaybackSession(
             is PlaybackAction.ResolveHandoffRequest -> resolveHandoff(action)
             is PlaybackAction.SelectPrimaryGraph -> select(action, failedGraph = null, excludedEngines = emptySet())
             is PlaybackAction.SelectHandoffGraph -> select(
-                action,
+                action.also { recordHandoffCause(it.generation, it.failure) },
                 failedGraph = action.failedGraph,
                 excludedEngines = action.excludedEngines,
             )
@@ -1159,6 +1161,17 @@ class PlaybackSession(
                 }
             }
             is PlaybackPolicy.Selection.Rejected -> {
+                // B307: a hand-off that dead-ends after a connection failure reports that failure
+                // (Retry offered), not "no compatible playback path".
+                val connectionCause = if (message.failedGraph == null) null else HandoffDeadEndPolicy.connectionCause(
+                    deadEnd = selection.failure,
+                    handoffCauses = handoffCauses?.takeIf { it.generation == message.generation }?.value.orEmpty(),
+                    lastAttemptReceivedBytes = machine.snapshot.progress.receivedBytes,
+                )
+                if (connectionCause != null) {
+                    fail(message.generation, connectionCause)
+                    return
+                }
                 fail(message.generation, selection.failure)
                 if (message.profile == SessionProfile.FULLSCREEN) {
                     applyReducer(
@@ -2823,6 +2836,11 @@ class PlaybackSession(
             generationJob = SupervisorJob(sessionJob)
         }
         return CoroutineScope(scope.coroutineContext + requireNotNull(generationJob))
+    }
+
+    private fun recordHandoffCause(generation: Long, failure: PlaybackFailure) {
+        val prior = handoffCauses?.takeIf { it.generation == generation }?.value.orEmpty()
+        handoffCauses = GenerationValue(generation, prior + failure)
     }
 
     private suspend fun fail(generation: Long, failure: PlaybackFailure) {

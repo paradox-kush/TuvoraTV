@@ -1354,6 +1354,39 @@ class PlaybackSessionTest {
     }
 
     @Test
+    fun `a refused connection with no engine left reports the connection failure with Retry`() = runTest {
+        // B307 / P5-T4d: the link points at a closed port. Media3 cannot connect and hands off; live
+        // has no other engine, so selection dead-ends. The viewer read "This channel has no compatible
+        // playback path." (terminally unavailable, no Retry) instead of a network failure.
+        val engine = FakeEngine()
+        val session = session(engine = engine)
+        session.dispatch(PlaybackCommand.SurfaceAvailable)
+        session.dispatch(PlaybackCommand.Tune(liveRequest, SessionProfile.FULLSCREEN))
+        advanceUntilIdle()
+        engine.emit(
+            PlaybackEvent.Failed(
+                1,
+                PlaybackFailure(
+                    FailureCode.NETWORK_UNREACHABLE,
+                    FailureDomain.NETWORK,
+                    FailurePhase.ENGINE_START,
+                    Retryability.HANDOFF_ELIGIBLE,
+                ),
+            ),
+        )
+        advanceUntilIdle()
+
+        val snapshot = session.snapshot.value
+        assertEquals(PlaybackState.FAILED, snapshot.state)
+        assertEquals("the real cause is reported", FailureCode.NETWORK_UNREACHABLE, snapshot.failure?.code)
+        assertFalse(
+            "a connection failure is not 'this channel cannot be played' (that hides Retry)",
+            snapshot.streamAvailability is StreamAvailability.TerminallyUnavailable,
+        )
+        close(session)
+    }
+
+    @Test
     fun `one live reconnect action retries indefinitely until progress`() = runTest {
         val engine = FakeEngine { start, input, events ->
             when (start) {
