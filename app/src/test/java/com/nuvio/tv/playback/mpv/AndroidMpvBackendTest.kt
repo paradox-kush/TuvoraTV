@@ -22,8 +22,10 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
@@ -652,6 +654,32 @@ class AndroidMpvBackendTest {
             core,
             ExternalSubtitleResolver { null },
         )
+    }
+
+    @Test
+    fun `per-file options ride the loadfile and never become globals`() = runTest {
+        val core = FakeCore()
+        val backend = backend(core, plan = testPlan().copy(fileOptions = listOf("demuxer-lavf-format=hls")))
+        assertSuccess(backend.attachSurface(FakeLease()))
+        assertSuccess(backend.start())
+        advanceUntilIdle()
+        val load = core.commands.single { it.firstOrNull() == "loadfile" }
+        assertEquals(listOf("loadfile", "https://example.test/live", "replace", "demuxer-lavf-format=hls"), load)
+        assertFalse("not set as a global", core.strings.any { it.first == "demuxer-lavf-format" })
+    }
+
+    @Test
+    fun `per-file options join the resume position`() = runTest {
+        val core = FakeCore()
+        val backend = backend(
+            core,
+            plan = testPlan().copy(fileOptions = listOf("demuxer-lavf-format=hls"), startPositionMs = 1_500),
+        )
+        assertSuccess(backend.attachSurface(FakeLease()))
+        assertSuccess(backend.start())
+        advanceUntilIdle()
+        val load = core.commands.single { it.firstOrNull() == "loadfile" }
+        assertEquals(listOf("loadfile", "https://example.test/live", "replace", "demuxer-lavf-format=hls,start=1.5"), load)
     }
 
     private fun testPlan() = MpvAdapterPlan(

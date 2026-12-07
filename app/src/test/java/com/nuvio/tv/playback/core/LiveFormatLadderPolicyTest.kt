@@ -137,9 +137,33 @@ class LiveFormatLadderPolicyTest {
         assertNull(next(input(contentType = ContentType.VOD, failure = demuxFailed, delivery = null)))
     }
 
+    // libmpv sniffs raw TS by itself, but FFmpeg refuses HLS without an .m3u8 name or HLS MIME (S7b), and an
+    // .m3u8 that answers HTML is "unrecognized file format" (S7c). Live TV leads with libmpv, so it needs the rungs too.
     @Test
-    fun `only Media3 is re-opened, libmpv keeps its own sniffing`() {
-        assertNull(next(input(engine = EngineType.LIBMPV)))
+    fun `libmpv an m3u8 that will not demux tries the ts form`() {
+        assertEquals(
+            LiveFormatStep.SIBLING_TS_URL,
+            next(input(engine = EngineType.LIBMPV, failure = demuxFailed, url = "http://portal.example/s7/c/S5/live.m3u8", singleUse = true)),
+        )
+        assertEquals(LiveFormatStep.SIBLING_TS_URL, next(input(engine = EngineType.LIBMPV, failure = demuxFailed)))
+    }
+
+    @Test
+    fun `libmpv an undeclared stream that will not demux is forced to HLS`() {
+        assertEquals(
+            LiveFormatStep.FORCE_HLS,
+            next(input(engine = EngineType.LIBMPV, failure = demuxFailed, delivery = null, url = extensionless)),
+        )
+    }
+
+    @Test
+    fun `libmpv never gets a forced raw TS step and never forces HLS on an m3u8 URL`() {
+        // a plain .m3u8 with no .ts form: FFmpeg already probes it as HLS by its name; nothing to force.
+        assertNull(next(input(engine = EngineType.LIBMPV, failure = demuxFailed, url = plainM3u8)))
+        assertNull(next(input(engine = EngineType.LIBMPV, failure = manifestInvalid, url = plainM3u8)))
+        assertNull(
+            next(input(engine = EngineType.LIBMPV, failure = demuxFailed, tried = setOf(LiveFormatStep.SIBLING_TS_URL))),
+        )
     }
 
     @Test
