@@ -48,6 +48,7 @@ class PlayerThreadSurfaceBridgeTest {
 
     private fun tilePlayer() = mockk<ExoPlayer>(relaxed = true).also {
         every { it.applicationLooper } returns tileThread.looper
+        every { it.clearVideoSurfaceWithResult() } returns true
     }
 
     @Test
