@@ -321,6 +321,14 @@ internal fun CleanLivePlayerScreen(
             update = { owner -> owner.keepScreenOn = chrome.keepScreenOn },
             modifier = Modifier.fillMaxSize(),
         )
+        // B301: a CH+/CH- zap with no picture yet dims the previous channel's retained frame (owner: dim, not black).
+        if (com.nuvio.tv.playback.ui.PreviousFrameDimPolicy.dim(uiState.bottomStatusCode, uiState.bottomErrorCode != null)) {
+            Box(
+                Modifier.fillMaxSize().background(
+                    Color.Black.copy(alpha = com.nuvio.tv.playback.ui.PreviousFrameDimPolicy.ALPHA),
+                ),
+            )
+        }
         // Playback feedback, not a control — it stays regardless of the overlay.
         if (uiState.spinnerVisible) {
             CircularProgressIndicator(color = Color.White, modifier = Modifier.align(Alignment.Center).size(44.dp))
@@ -333,7 +341,8 @@ internal fun CleanLivePlayerScreen(
                 hasLineup = false,
                 reportable = onSendReport != null,
                 errorShown = failed,
-                playbackFailed = chrome.retryEnabled,
+                // UX255: nothing to pause on any failed channel, so Pause can never take the first focus.
+                playbackFailed = chrome.messageIsError,
             )
             val messageText = chrome.messageRes?.let { stringResource(it) }
             LiveControlsOverlay(
@@ -514,8 +523,16 @@ internal object CleanLivePlayerUiPolicy {
             // playWhenReady is false only when the user pauses (isPaused = !playWhenReady), so the
             // screen still correctly sleeps on pause. See developer.android.com .../awake/screen-on.
             keepScreenOn = uiState.playWhenReady,
-            retryEnabled = error is LivePlaybackUiErrorCode.PlaybackFailed ||
-                error is LivePlaybackUiErrorCode.PreviewUnavailable,
+            // DR-46: every failure offers Retry (a fresh request, a new link where links are single-use),
+            // except a device that cannot play the stream at all.
+            retryEnabled = when (error) {
+                null -> false
+                is LivePlaybackUiErrorCode.StreamUnavailable ->
+                    error.reasonCode != StreamUnavailableReason.NO_ELIGIBLE_GRAPH
+                is LivePlaybackUiErrorCode.PlaybackFailed,
+                is LivePlaybackUiErrorCode.PreviewUnavailable,
+                -> true
+            },
             messageRes = error?.let(::errorMessageRes)
                 ?: uiState.bottomStatusCode?.let(::statusMessageRes),
             messageIsError = error != null,

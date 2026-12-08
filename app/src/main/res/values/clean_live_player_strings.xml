@@ -50,9 +50,10 @@
     <string name="clean_live_error_stream_expired">This channel is no longer available.</string>
     <string name="clean_live_error_stream_provider">The provider reports that this channel is unavailable.</string>
     <string name="clean_live_error_stream_no_graph">This channel has no compatible playback path.</string>
-    <string name="clean_live_error_network">The channel could not be reached over the network.</string>
+    <!-- Reconnects ran out after the stream dropped. Lane B: plain words + Retry (DR-46), never a host. -->
+    <string name="clean_live_error_network">Lost the connection to this channel. Check your connection, then retry.</string>
     <!-- UX340: the provider never answered (refused, unreachable, timeout). Fixed sentence: never a host or URL. -->
-    <string name="clean_live_error_provider_unreachable">Couldn\'t reach the provider. Check your connection, then try again.</string>
+    <string name="clean_live_error_provider_unreachable">Can’t reach this playlist’s server. Check your connection, then retry.</string>
     <!-- B259: a Stalker link was issued, then the provider's stream server sent nothing. Fixed sentence: never a host or URL. -->
     <string name="clean_live_error_provider_no_video">The provider\'s server sent no video. Try again later, or check with your provider.</string>
     <!-- 458 / 509: the panel's "max connections" answer. Same wording as player_error_stream_connection_limit, without its leading line breaks. -->
@@ -70,7 +71,8 @@
     <string name="clean_live_error_release">The player could not shut down. Close Tuvora and open it again to keep watching.</string>
     <string name="clean_live_error_no_graph">This device cannot play this stream. Try another channel or change the player in Settings → Playback.</string>
     <string name="clean_live_error_no_progress">Playback stopped making progress.</string>
-    <string name="clean_live_error_unknown">Live TV playback failed.</string>
+    <!-- UX285: nothing names the cause; say what happened and what the viewer can do. -->
+    <string name="clean_live_error_unknown">This channel didn’t start. Retry, or pick another channel.</string>
     <!-- F28: the shared live overlay (guide fullscreen + clean live player). -->
     <string name="live_action_add_favourite">Add to Favorites</string>
     <string name="live_action_remove_favourite">Remove from Favorites</string>

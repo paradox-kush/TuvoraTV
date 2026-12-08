@@ -3551,4 +3551,15 @@
         <item quantity="other">%d klip</item>
     </plurals>
 
+    <string name="layout_cw_sort_resume_first">Folytatás ott, ahol abbahagytam</string>
+    <string name="layout_cw_sort_resume_first_desc">Előbb a félbehagyott dolgok, aztán a következő epizódok. Mi tippelünk, te döntesz.</string>
+    <string name="layout_section_tv_home">TV kezdőképernyő</string>
+    <string name="layout_section_tv_home_desc">Mit tesz a Tuvora a TV saját kezdőképernyőjére</string>
+    <string name="layout_tv_home_show">Megjelenítés a TV kezdőképernyőjén</string>
+    <string name="layout_tv_home_show_sub">A Nézés folytatása elemeket a TV Következő lejátszás sorába teszi, így a Tuvora megnyitása nélkül folytathatod. A távirányítót tartó bárki látja.</string>
+    <string name="layout_tv_home_next_episodes">Következő epizódok felvétele</string>
+    <string name="layout_tv_home_next_episodes_sub">Hozzáadja azon sorozatok következő epizódját, amelyekből egyet már befejeztél. Csak a már adásba kerülteket.</string>
+    <string name="calendar_reminder_card_one">Új epizód került adásba</string>
+    <string name="calendar_reminder_card_many">%1$d új epizód került adásba</string>
+    <string name="calendar_corner_many">%1$d új epizód került adásba</string>
 </resources>

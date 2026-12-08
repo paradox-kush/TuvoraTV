@@ -21,13 +21,16 @@ internal object GuidePreviewStatusPolicy {
     }
 
     /**
-     * The docked pill: "Tuning…" while a spinner is up, except during a reconnect, which keeps its own words
-     * (the attempt line). The reconnect's spinner used to win and the pill read "Tuning…" the whole time.
+     * The docked pill: "Tuning…" while a spinner is up, except during a reconnect or a stall, which keep their own
+     * words. The reconnect's spinner used to win and the pill read "Tuning…" the whole time; a playing channel whose
+     * picture froze (lane A's stall, BUFFERING) read "Tuning…" too, as if the channel had changed (lab P4-T3b).
      */
     @StringRes
     fun pillRes(code: LivePlaybackUiStatusCode?, spinnerVisible: Boolean): Int? {
         val statusRes = code?.let(::statusRes)
-        if (statusRes == R.string.iptv_guide_preview_reconnecting) return statusRes
+        if (statusRes == R.string.iptv_guide_preview_reconnecting || statusRes == R.string.iptv_guide_preview_buffering) {
+            return statusRes
+        }
         return if (spinnerVisible || statusRes == R.string.iptv_guide_tuning) R.string.iptv_guide_tuning else statusRes
     }
 

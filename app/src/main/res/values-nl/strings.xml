@@ -3562,4 +3562,15 @@
     </plurals>
 
     <string name="auth_qr_phone_hint">Gebruik je telefoon om in te loggen met e-mail/wachtwoord. TV blijft QR-only voor sneller inloggen.</string>
+    <string name="layout_cw_sort_resume_first">Verdergaan waar ik was</string>
+    <string name="layout_cw_sort_resume_first_desc">Eerst wat half bekeken is, dan de volgende afleveringen. Wij gokken; jij beslist.</string>
+    <string name="layout_section_tv_home">Startscherm van de tv</string>
+    <string name="layout_section_tv_home_desc">Wat Tuvora op het eigen startscherm van je tv zet</string>
+    <string name="layout_tv_home_show">Tonen op het startscherm van de tv</string>
+    <string name="layout_tv_home_show_sub">Zet Verder kijken in de rij Volgende afspelen van je tv, zodat je verder kunt zonder Tuvora te openen. Iedereen met de afstandsbediening kan het zien.</string>
+    <string name="layout_tv_home_next_episodes">Volgende afleveringen opnemen</string>
+    <string name="layout_tv_home_next_episodes_sub">Voegt de volgende aflevering toe van series waarvan je er een hebt uitgekeken. Alleen afleveringen die al zijn uitgezonden.</string>
+    <string name="calendar_reminder_card_one">Er is een nieuwe aflevering uitgezonden</string>
+    <string name="calendar_reminder_card_many">Er zijn %1$d nieuwe afleveringen uitgezonden</string>
+    <string name="calendar_corner_many">Er zijn %1$d nieuwe afleveringen uitgezonden</string>
 </resources>

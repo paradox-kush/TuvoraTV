@@ -6,6 +6,7 @@ import com.nuvio.tv.core.iptv.stalker.StalkerPortalRefusedException
 import com.nuvio.tv.core.iptv.stalker.StalkerSessionUnavailableException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -105,6 +106,14 @@ class IptvLoadFailurePolicyTest {
         val failure = classify(StalkerSessionUnavailableException("nothing here", emptySection = true), host = "http://p.example")
         assertEquals("live, movies, one category and the save form", IptvLoadFailurePolicy.Kind.REFUSED, failure.kind)
         assertEquals("nothing here", failure.portalText)
+    }
+
+    @Test
+    fun `no failure puts the panel address or an exception name on screen`() {
+        // UX222: the Live TV card read "ConnectException · http://host:port" plus add-on advice.
+        IptvLoadFailurePolicy.Kind.entries.forEach { kind ->
+            assertFalse("breadcrumb on screen for $kind", IptvLoadFailurePolicy.showsBreadcrumb(kind))
+        }
     }
 
     @Test

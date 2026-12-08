@@ -107,6 +107,8 @@ class PlaybackSession(
     @Volatile private var warmEngineGeneration: Long? = null
     private var resolved: GenerationValue<ResolvedPlaybackRequest>? = null
     private var requirements: GenerationValue<PlaybackRequirements>? = null
+    /** B307: the failure that started each hand-off of this generation, oldest first ([HandoffDeadEndPolicy]). */
+    private var handoffCauses: GenerationValue<List<PlaybackFailure>>? = null
     private var latestRequirementsChangeId: Long = 0
     private val released = java.util.concurrent.atomic.AtomicBoolean(false)
     private var requirementsApplyJob: Job? = null
@@ -204,6 +206,16 @@ class PlaybackSession(
 
     /** Counts runtime freezes so each one is its own compatibility strike. */
     private var freezeOrdinal = 0
+
+    /**
+     * Lane A: the two live stall deadlines (picture stalled -> spinner at 2 s; an incident no reconnect cures ->
+     * Failed + Retry at 60 s), sampled every [STALL_SAMPLE_MS] from the engine's own counters. One per generation:
+     * a zap or the viewer's Retry starts it over, the session's own reconnects and handoff never do.
+     */
+    private val stallWatch = LiveStallCounters()
+    private var stallProbeJob: Job? = null
+    private var stallProbeGeneration: Long? = null
+    private var stallFailureReportedGeneration: Long? = null
 
     /** Engine attempt whose stuck picture was already reported (libmpv keeps playing the audio). */
     private var pictureStuckReportedAttempt: Long? = null
@@ -367,6 +379,7 @@ class PlaybackSession(
             is LaneMessage.WatchdogExpired -> watchdogExpired(message)
             is LaneMessage.StageDeadlineExpired -> stageDeadlineExpired(message)
             is LaneMessage.RuntimeWindowFinished -> runtimeWindowFinished(message)
+            is LaneMessage.StallSampled -> stallSampled(message)
             is LaneMessage.ReconnectFailureObserved -> {
                 applyReducer(PlaybackReducerInput.Event(message.event))
                 message.accepted.complete(Unit)
@@ -468,11 +481,13 @@ class PlaybackSession(
             decodePolicy.startTune()
             decodeFormatFacts = DecodeFormatFacts()
             decodeVideoMime = null
+            stallWatch.reset()
             recordedCompatibilityOutcomes.removeAll { it.generation != activeGeneration }
         }
         _snapshot.value = transition.state.snapshot
         _surfaceAvailable.value = transition.state.surfaceAvailable
         reconcileWatchdog()
+        reconcileStallProbe()
         reconcileStageDeadline()
         recordCompatibilityOutcome(before, transition.state, input)
         transition.actions.forEach { execute(it) }
@@ -607,7 +622,7 @@ class PlaybackSession(
             is PlaybackAction.ResolveHandoffRequest -> resolveHandoff(action)
             is PlaybackAction.SelectPrimaryGraph -> select(action, failedGraph = null, excludedEngines = emptySet())
             is PlaybackAction.SelectHandoffGraph -> select(
-                action,
+                action.also { recordHandoffCause(it.generation, it.failure) },
                 failedGraph = action.failedGraph,
                 excludedEngines = action.excludedEngines,
             )
@@ -693,7 +708,7 @@ class PlaybackSession(
             previous.key?.let(formatLadderWinners::remove)
             formatLadderTried = emptySet()
             formatLadderReopeningGeneration = event.generation
-            reopenForFormatLadder(event.generation, graph, engine, previous.original, effective)
+            reopenForFormatLadder(event.generation, graph, engine, previous.original, step = null, effective, event.failure)
             return true
         }
         val step = nextFormatLadderStep(event) ?: return false
@@ -711,7 +726,7 @@ class PlaybackSession(
                 formatStep = step.name,
             ),
         )
-        reopenForFormatLadder(event.generation, graph, engine, ladderResolved(step, current), effective)
+        reopenForFormatLadder(event.generation, graph, engine, current, step, effective, event.failure)
         return true
     }
 
@@ -735,7 +750,7 @@ class PlaybackSession(
 
     private fun ladderResolved(step: LiveFormatStep, current: ResolvedPlaybackRequest): ResolvedPlaybackRequest {
         val request = if (step == LiveFormatStep.SIBLING_TS_URL) {
-            LiveFormatLadderPolicy.siblingTsUrl(current.request.url)
+            LiveFormatLadderPolicy.siblingTsUrl(current.request.url, current.request.isSingleUseLink())
                 ?.let(current.request::withUrl) ?: current.request
         } else {
             current.request
@@ -749,9 +764,13 @@ class PlaybackSession(
 
     private fun rememberKey(request: PlaybackRequest): String? = request.contentKey?.value
 
+    private fun PlaybackRequest.isSingleUseLink(): Boolean =
+        network.transientLoadRetryPolicy == TransientLoadRetryPolicy.SESSION_ONLY
+
     /**
      * A channel whose format step produced a first frame earlier in this session starts with that step
-     * applied, skipping the failing open. Live Media3, not single-use, and only while the step still
+     * applied, skipping the failing open. Live, either engine (a single-use tune applies it to its own
+     * fresh link), and only while the step still
      * fits the request (the sibling step needs the Xtream .m3u8 shape).
      */
     private fun applyRememberedFormatStep(
@@ -760,11 +779,13 @@ class PlaybackSession(
         current: ResolvedPlaybackRequest,
     ): ResolvedPlaybackRequest {
         val request = current.request
-        if (request.contentType != ContentType.LIVE || graph.engine != EngineType.MEDIA3) return current
-        if (request.network.transientLoadRetryPolicy == TransientLoadRetryPolicy.SESSION_ONLY) return current
+        if (request.contentType != ContentType.LIVE) return current
+        // A single-use link qualifies too: this is the tune's own freshly minted, unspent link.
         val key = rememberKey(request) ?: return current
         val step = formatLadderWinners[key] ?: return current
-        if (step == LiveFormatStep.SIBLING_TS_URL && LiveFormatLadderPolicy.siblingTsUrl(request.url) == null) return current
+        if (step == LiveFormatStep.SIBLING_TS_URL &&
+            LiveFormatLadderPolicy.siblingTsUrl(request.url, request.isSingleUseLink()) == null
+        ) return current
         val next = ladderResolved(step, current)
         formatLadderTried = LiveFormatLadderPolicy.spentBy(step)
         formatLadderTriedGeneration = gen
@@ -806,8 +827,8 @@ class PlaybackSession(
                 failure = event.failure,
                 delivery = current.evidence.delivery,
                 url = request.url,
-                // Stalker's SESSION_ONLY link is spent by its first open: excluded from the ladder.
-                singleUse = request.network.transientLoadRetryPolicy == TransientLoadRetryPolicy.SESSION_ONLY,
+                // Stalker's SESSION_ONLY link is spent by its first open: its steps run on a fresh link.
+                singleUse = request.isSingleUseLink(),
                 tried = triedSteps(gen),
             ),
         )
@@ -835,14 +856,24 @@ class PlaybackSession(
     }
 
     /** Release, swap the URL/evidence, and start the same engine again - the shape of [recoverOnce] without a re-mint. */
+    /**
+     * Re-opens [base] on the same engine with [step] applied (null: as it is). A single-use link was
+     * spent by the open that just failed, so it is never re-requested: after the release proof the
+     * provider mints a fresh one (RECOVERY, so the one-connection spacing still applies) and the step
+     * is applied to that (lab S7a-c, B297, B298).
+     */
     private fun reopenForFormatLadder(
         gen: Long,
         graph: PlaybackGraph,
         engine: PlaybackEngine,
-        next: ResolvedPlaybackRequest,
+        base: ResolvedPlaybackRequest,
+        step: LiveFormatStep?,
         effective: PlaybackRequirements,
+        failure: PlaybackFailure,
     ) {
         val startPaused = machine.paused
+        val freshLaunch = (machine.launch as? PlaybackLaunch.DeferredProvider)
+            ?.takeIf { base.request.isSingleUseLink() }
         generationScope(gen).launch {
             fun endReopen() {
                 if (formatLadderReopeningGeneration == gen) formatLadderReopeningGeneration = null
@@ -853,6 +884,28 @@ class PlaybackSession(
                 fail(gen, release.failure)
                 return@launch
             }
+            val source = if (freshLaunch != null) {
+                when (
+                    val minted = resolveLaunch(
+                        freshLaunch,
+                        FailurePhase.RECOVERY,
+                        ProviderResolutionContext(
+                            ProviderResolutionTrigger.RECOVERY,
+                            failure.toProviderResolutionFeedback(),
+                        ),
+                    )
+                ) {
+                    is PlaybackResult.Failure -> {
+                        endReopen()
+                        fail(gen, minted.failure)
+                        return@launch
+                    }
+                    is PlaybackResult.Success -> minted.value
+                }
+            } else {
+                base
+            }
+            val next = if (step != null) ladderResolved(step, source) else source
             val accepted = CompletableDeferred<Boolean>()
             lane.send(LaneMessage.FormatLadderReady(gen, next, accepted))
             if (!accepted.await()) {
@@ -1146,6 +1199,17 @@ class PlaybackSession(
                 }
             }
             is PlaybackPolicy.Selection.Rejected -> {
+                // B307: a hand-off that dead-ends after a connection failure reports that failure
+                // (Retry offered), not "no compatible playback path".
+                val connectionCause = if (message.failedGraph == null) null else HandoffDeadEndPolicy.connectionCause(
+                    deadEnd = selection.failure,
+                    handoffCauses = handoffCauses?.takeIf { it.generation == message.generation }?.value.orEmpty(),
+                    lastAttemptReceivedBytes = machine.snapshot.progress.receivedBytes,
+                )
+                if (connectionCause != null) {
+                    fail(message.generation, connectionCause)
+                    return
+                }
                 fail(message.generation, selection.failure)
                 if (message.profile == SessionProfile.FULLSCREEN) {
                     applyReducer(
@@ -2595,6 +2659,101 @@ class PlaybackSession(
         sessionInstance = instanceId,
     )
 
+    // ---- Lane A: live stall deadlines ----
+
+    /**
+     * Runs the stall probe while a live channel that has played is meant to be on screen, through its reconnects and
+     * handoff (the incident clock must keep running exactly then). Only with the watchdog enabled, like every other
+     * playback deadline. Each sample is a metrics read plus one lane message; it never touches the network.
+     */
+    private fun reconcileStallProbe() {
+        val snapshot = machine.snapshot
+        val wanted = policy.watchdogEnabled() &&
+            machine.request?.contentType == ContentType.LIVE &&
+            machine.sessionActive &&
+            machine.lifecycleActive &&
+            snapshot.state in STALL_PROBE_STATES &&
+            // Starts once a picture has rendered on this tune (audio-only streams never arm it, like the runtime
+            // window); once armed it keeps running through reconnects, whose rebuilt engine has no tracks yet.
+            (stallWatch.isArmed || (snapshot.tracks.hasVideoTrack && snapshot.progress.renderedVideoFrame))
+        if (!wanted) {
+            stallProbeJob?.cancel()
+            stallProbeJob = null
+            stallProbeGeneration = null
+            return
+        }
+        if (stallProbeJob?.isActive == true && stallProbeGeneration == snapshot.generation) return
+        stallProbeJob?.cancel()
+        val generation = snapshot.generation
+        stallProbeGeneration = generation
+        stallProbeJob = generationScope(generation).launch {
+            while (currentCoroutineContext().isActive) {
+                clock.delayMs(STALL_SAMPLE_MS)
+                val engine = activeGraph?.let { engineRegistry.engine(it.engine) }
+                val metrics = engine?.let { metricsSnapshot(it, generation) }
+                lane.send(LaneMessage.StallSampled(generation, metrics))
+            }
+        }
+    }
+
+    private suspend fun stallSampled(message: LaneMessage.StallSampled) {
+        val snapshot = machine.snapshot
+        if (message.generation != snapshot.generation || machine.request?.contentType != ContentType.LIVE) return
+        val metrics = message.metrics?.takeIf { it.generation == message.generation }
+        // A display-mode re-sync idles the video on purpose (B316): it reads like a pause, never a stall.
+        val wantsToPlay = snapshot.playWhenReady && !machine.paused && !displaySwitchWindowIgnored(0L)
+        val video = metrics?.videoFramesRendered
+        // The playhead stand-in: the audio output counter when the engine has one, else the position.
+        val playhead = metrics?.audioBuffersRendered ?: snapshot.positionMs
+        val verdict = stallWatch.sample(
+            nowMs = clock.nowEpochMs(),
+            wantsToPlay = wantsToPlay,
+            hasVideoTrack = snapshot.tracks.hasVideoTrack && video != null,
+            videoTicks = video ?: -1L,
+            positionMs = playhead,
+        )
+        if (verdict == LiveStallWatch.Verdict.Failed) {
+            stallDeadlineFailed(message.generation)
+            return
+        }
+        val stalled = verdict is LiveStallWatch.Verdict.Stalled
+        if (snapshot.livePictureStalled != stalled) {
+            applyReducer(PlaybackReducerInput.LivePictureStallChanged(message.generation, stalled))
+        }
+    }
+
+    /**
+     * The incident outlived [LiveStallWatch.FAIL_AFTER_MS] with nothing moving (B309 / B272 / UX353): end it with the
+     * reconnect-exhausted failure (error + Retry), whatever the reconnect loop or the runtime windows are doing. Asked
+     * again on every sample until the machine is in a state that takes it (a handoff in flight ignores failures).
+     */
+    private suspend fun stallDeadlineFailed(generation: Long) {
+        val snapshot = machine.snapshot
+        if (snapshot.state == PlaybackState.FAILED) {
+            stallProbeJob?.cancel()
+            return
+        }
+        val failure = policy.liveReconnectExhaustedFailure().copy(retryability = Retryability.FATAL)
+        // Re-asked every sample while a handoff ignores failures: report it once per tune.
+        if (stallFailureReportedGeneration != generation) diagnostics.record(
+            PlaybackDiagnosticEvent(
+                generation = generation,
+                code = PlaybackDiagnosticCode.WATCHDOG_EXPIRED,
+                engine = activeGraph?.engine,
+                failure = failure,
+            ),
+        )
+        stallFailureReportedGeneration = generation
+        if (snapshot.state == PlaybackState.LIVE_RECONNECTING) {
+            reconnectJob?.cancel()
+            applyReducer(PlaybackReducerInput.LiveReconnectEscalated(generation, failure))
+        } else {
+            val event = PlaybackEvent.Failed(generation, failure)
+            engineEvents.emit(event)
+            applyReducer(PlaybackReducerInput.Event(event))
+        }
+    }
+
     private suspend fun emitWatchdogFailure(
         generation: Long,
         phase: PlaybackPolicy.WatchdogPhase,
@@ -2715,6 +2874,11 @@ class PlaybackSession(
             generationJob = SupervisorJob(sessionJob)
         }
         return CoroutineScope(scope.coroutineContext + requireNotNull(generationJob))
+    }
+
+    private fun recordHandoffCause(generation: Long, failure: PlaybackFailure) {
+        val prior = handoffCauses?.takeIf { it.generation == generation }?.value.orEmpty()
+        handoffCauses = GenerationValue(generation, prior + failure)
     }
 
     private suspend fun fail(generation: Long, failure: PlaybackFailure) {
@@ -3106,6 +3270,10 @@ class PlaybackSession(
             val attempt: Long,
             val phase: PlaybackPolicy.WatchdogPhase,
         ) : LaneMessage
+        data class StallSampled(
+            val generation: Long,
+            val metrics: PlaybackEngineMetricsSnapshot?,
+        ) : LaneMessage
         data class RuntimeWindowFinished(
             val token: Long,
             val generation: Long,
@@ -3126,6 +3294,19 @@ class PlaybackSession(
         const val FORMAT_LADDER_MEMORY = 32
         const val ABANDON_TIMEOUT_MS = 1_000L
         const val SURFACE_RECHECK_MS = 500L
+
+        /** Lane A stall probe cadence: 4 samples inside the 2 s indicator deadline. */
+        const val STALL_SAMPLE_MS = 500L
+
+        /** Where a live channel that has played can stall: on screen, buffering, or being reconnected / handed off. */
+        val STALL_PROBE_STATES = setOf(
+            PlaybackState.PLAYING,
+            PlaybackState.DEGRADED,
+            PlaybackState.LIVE_RECONNECTING,
+            PlaybackState.RECOVERING_IN_PLACE,
+            PlaybackState.HANDING_OFF_ONCE,
+            PlaybackState.STARTING_PRIMARY,
+        )
         const val MAX_TRACKED_CHANNELS = 16
         /** B265: the live failure diagnostics that carry the stream shape. */
         val STREAM_SHAPE_CODES = setOf(

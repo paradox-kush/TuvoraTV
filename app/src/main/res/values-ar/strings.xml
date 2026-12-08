@@ -3588,4 +3588,15 @@
     <string name="web_stream_badge_importing">جارٍ الاستيراد\u2026</string>
     <string name="web_stream_badge_load_error">تعذر تحميل إعدادات شارات البث</string>
     <string name="auth_qr_phone_hint">استخدم هاتفك لتسجيل الدخول بالبريد/كلمة المرور. يبقى التلفاز عبر QR فقط لتسجيل دخول أسرع.</string>
+    <string name="layout_cw_sort_resume_first">أكمل من حيث توقفت</string>
+    <string name="layout_cw_sort_resume_first_desc">الأعمال التي شاهدت نصفها أولاً، ثم الحلقات التالية. نحن نخمّن وأنت تقرّر.</string>
+    <string name="layout_section_tv_home">الشاشة الرئيسية للتلفزيون</string>
+    <string name="layout_section_tv_home_desc">ما يضعه Tuvora على الشاشة الرئيسية لتلفزيونك</string>
+    <string name="layout_tv_home_show">العرض على الشاشة الرئيسية للتلفزيون</string>
+    <string name="layout_tv_home_show_sub">يضع «متابعة المشاهدة» في صف «التشغيل التالي» بتلفزيونك لتكمل دون فتح Tuvora. أي شخص يمسك بجهاز التحكم يمكنه رؤيته.</string>
+    <string name="layout_tv_home_next_episodes">تضمين الحلقات التالية</string>
+    <string name="layout_tv_home_next_episodes_sub">يضيف الحلقة التالية من المسلسلات التي أنهيت إحدى حلقاتها. فقط الحلقات التي عُرضت.</string>
+    <string name="calendar_reminder_card_one">عُرضت حلقة جديدة</string>
+    <string name="calendar_reminder_card_many">عُرضت %1$d حلقات جديدة</string>
+    <string name="calendar_corner_many">عُرضت %1$d حلقات جديدة</string>
 </resources>

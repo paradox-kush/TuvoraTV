@@ -3469,4 +3469,15 @@
     </plurals>
 
     <string name="auth_qr_phone_hint">Gunakan ponsel Anda untuk masuk dengan email/kata sandi. TV tetap hanya QR untuk login lebih cepat.</string>
+    <string name="layout_cw_sort_resume_first">Lanjutkan dari terakhir</string>
+    <string name="layout_cw_sort_resume_first_desc">Yang setengah ditonton dulu, lalu episode berikutnya. Kami menebak; kamu yang memutuskan.</string>
+    <string name="layout_section_tv_home">Layar utama TV</string>
+    <string name="layout_section_tv_home_desc">Apa yang Tuvora taruh di layar utama TV-mu</string>
+    <string name="layout_tv_home_show">Tampilkan di layar utama TV</string>
+    <string name="layout_tv_home_show_sub">Menaruh Lanjutkan Menonton di baris Putar Berikutnya di TV-mu agar bisa lanjut tanpa membuka Tuvora. Siapa pun yang memegang remote bisa melihatnya.</string>
+    <string name="layout_tv_home_next_episodes">Sertakan episode berikutnya</string>
+    <string name="layout_tv_home_next_episodes_sub">Menambahkan episode berikutnya dari serial yang sudah kamu tonton satu episodenya. Hanya yang sudah tayang.</string>
+    <string name="calendar_reminder_card_one">Episode baru telah tayang</string>
+    <string name="calendar_reminder_card_many">%1$d episode baru telah tayang</string>
+    <string name="calendar_corner_many">%1$d episode baru telah tayang</string>
 </resources>

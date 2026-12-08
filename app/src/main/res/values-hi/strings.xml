@@ -988,4 +988,15 @@
     <string name="playback_player_auto">ऑटो (सामग्री के लिए सर्वश्रेष्ठ)</string>
     <string name="playback_player_auto_desc">ExoPlayer मूवीज़ और टीवी शोज़ के लिए · MPV एनीमे के लिए</string>
     <string name="auth_qr_phone_hint">ईमेल/पासवर्ड से साइन इन करने के लिए फोन का उपयोग करें। तेज लॉगिन के लिए टीवी QR-केवल रहता है।</string>
+    <string name="layout_cw_sort_resume_first">जहाँ छोड़ा था, वहीं से शुरू करें</string>
+    <string name="layout_cw_sort_resume_first_desc">पहले आधे देखे हुए, फिर अगले एपिसोड। अंदाज़ा हमारा, फ़ैसला आपका।</string>
+    <string name="layout_section_tv_home">टीवी होम स्क्रीन</string>
+    <string name="layout_section_tv_home_desc">Tuvora आपके टीवी की अपनी होम स्क्रीन पर क्या रखता है</string>
+    <string name="layout_tv_home_show">टीवी होम स्क्रीन पर दिखाएँ</string>
+    <string name="layout_tv_home_show_sub">Continue Watching को आपके टीवी की Play Next पंक्ति में रखता है, ताकि आप Tuvora खोले बिना आगे देख सकें। रिमोट पकड़ने वाला कोई भी इसे देख सकता है।</string>
+    <string name="layout_tv_home_next_episodes">अगले एपिसोड शामिल करें</string>
+    <string name="layout_tv_home_next_episodes_sub">जिन शोज़ का एक एपिसोड आप देख चुके हैं, उनका अगला एपिसोड जोड़ता है। सिर्फ़ वही जो प्रसारित हो चुके हैं।</string>
+    <string name="calendar_reminder_card_one">एक नया एपिसोड प्रसारित हुआ</string>
+    <string name="calendar_reminder_card_many">%1$d नए एपिसोड प्रसारित हुए</string>
+    <string name="calendar_corner_many">%1$d नए एपिसोड प्रसारित हुए</string>
 </resources>

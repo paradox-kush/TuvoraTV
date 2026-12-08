@@ -24,4 +24,10 @@ internal object GuidePlaybackInteractionPolicy {
         focusedId != null && focusedId == errorChannelId
 
     fun coverFailedFrame(hasPlaybackError: Boolean): Boolean = hasPlaybackError
+
+    /** B301: see [com.nuvio.tv.playback.ui.PreviousFrameDimPolicy]. */
+    fun dimPreviousFrame(status: com.nuvio.tv.playback.ui.LivePlaybackUiStatusCode?, hasPlaybackError: Boolean): Boolean =
+        com.nuvio.tv.playback.ui.PreviousFrameDimPolicy.dim(status, hasPlaybackError)
+
+    const val PREVIOUS_FRAME_DIM_ALPHA = com.nuvio.tv.playback.ui.PreviousFrameDimPolicy.ALPHA
 }

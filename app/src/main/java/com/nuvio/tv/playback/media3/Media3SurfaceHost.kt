@@ -90,24 +90,41 @@ class ViewMedia3SurfaceHost(
         private var attached = false
         private var released = false
 
+        // B289: set only for a player on its own thread (a multiview tile); Media3 then never sees the holder.
+        @Volatile private var marshalled: MarshalledSurfaceHolderBinding? = null
+
         override fun attach(player: ExoPlayer) {
             check(!released) { "Released surface lease cannot be attached" }
             view.setSecure(secure)
-            player.setVideoSurfaceView(view)
+            when (SurfaceBindingPolicy.forPlayer(player)) {
+                SurfaceBinding.MEDIA3_OWNS_CALLBACKS -> player.setVideoSurfaceView(view)
+                SurfaceBinding.MARSHAL_TO_PLAYER_THREAD -> marshalled = MarshalledSurfaceHolderBinding(
+                    view.holder,
+                    PlayerThreadSurfaceBridge.forPlayer(player),
+                ).also { it.bind() }
+            }
             attached = true
         }
 
         override fun detach(player: ExoPlayer): Boolean {
+            unbindMarshalled()
             val acknowledged = player.clearVideoSurfaceWithResult()
             if (acknowledged) attached = false
             return acknowledged
         }
 
         override fun confirmPlayerReleased() {
+            unbindMarshalled()
             attached = false
         }
 
+        private fun unbindMarshalled() {
+            marshalled?.unbind()
+            marshalled = null
+        }
+
         override fun abandon() {
+            unbindMarshalled()
             val notify = synchronized(this) {
                 attached = false
                 if (released) false else {
@@ -139,23 +156,39 @@ class ViewMedia3SurfaceHost(
         private var attached = false
         private var released = false
 
+        @Volatile private var marshalled: MarshalledTextureViewBinding? = null
+
         override fun attach(player: ExoPlayer) {
             check(!released) { "Released surface lease cannot be attached" }
-            player.setVideoTextureView(view)
+            when (SurfaceBindingPolicy.forPlayer(player)) {
+                SurfaceBinding.MEDIA3_OWNS_CALLBACKS -> player.setVideoTextureView(view)
+                SurfaceBinding.MARSHAL_TO_PLAYER_THREAD -> marshalled = MarshalledTextureViewBinding(
+                    view,
+                    PlayerThreadSurfaceBridge.forPlayer(player),
+                ).also { it.bind() }
+            }
             attached = true
         }
 
         override fun detach(player: ExoPlayer): Boolean {
+            unbindMarshalled()
             val acknowledged = player.clearVideoSurfaceWithResult()
             if (acknowledged) attached = false
             return acknowledged
         }
 
         override fun confirmPlayerReleased() {
+            unbindMarshalled()
             attached = false
         }
 
+        private fun unbindMarshalled() {
+            marshalled?.unbind()
+            marshalled = null
+        }
+
         override fun abandon() {
+            unbindMarshalled()
             val notify = synchronized(this) {
                 attached = false
                 if (released) false else {

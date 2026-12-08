@@ -3157,4 +3157,15 @@
     <string name="stream_test_video_bitrate">Prosečni video bitrejt: %1$s</string>
     <string name="stream_test_error_connection">Povezivanje nije uspelo. Veza poslednje puštenog strima je možda istekla ili je nedostupna. Pustite video ponovo i pokušajte opet.</string>
 
+    <string name="layout_cw_sort_resume_first">Nastavi gde sam stao</string>
+    <string name="layout_cw_sort_resume_first_desc">Prvo ono što je napola odgledano, pa sledeće epizode. Mi nagađamo, ti odlučuješ.</string>
+    <string name="layout_section_tv_home">Početni ekran TV-a</string>
+    <string name="layout_section_tv_home_desc">Šta Tuvora stavlja na početni ekran tvog TV-a</string>
+    <string name="layout_tv_home_show">Prikaži na početnom ekranu TV-a</string>
+    <string name="layout_tv_home_show_sub">Stavlja Nastavku gledanja u red Sledeće za reprodukciju na tvom TV-u da možeš da nastaviš bez otvaranja Tuvore. Svako ko drži daljinski može da ga vidi.</string>
+    <string name="layout_tv_home_next_episodes">Uključi sledeće epizode</string>
+    <string name="layout_tv_home_next_episodes_sub">Dodaje sledeću epizodu serija od kojih si završio jednu. Samo one koje su već emitovane.</string>
+    <string name="calendar_reminder_card_one">Emitovana je nova epizoda</string>
+    <string name="calendar_reminder_card_many">Emitovano je %1$d novih epizoda</string>
+    <string name="calendar_corner_many">Emitovano je %1$d novih epizoda</string>
 </resources>

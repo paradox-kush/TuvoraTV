@@ -3596,4 +3596,15 @@
     <string name="sub_startup_mode_preferred_desc">Video başlamadan önce eklenti altyazılarını arar ve yalnızca seçtiğiniz dillerdeki altyazıları hazır eder.</string>
     <string name="sub_startup_mode_all_desc">Bulunan tüm eklenti altyazılarını baştan arka planda getirir. Videonun başlaması biraz daha uzun sürebilir.</string>
     <string name="auth_qr_phone_hint">E-posta/şifre ile giriş yapmak için telefonunuzu kullanın. Daha hızlı giriş için TV sadece QR ekranında kalır.</string>
+    <string name="layout_cw_sort_resume_first">Kaldığım yerden devam et</string>
+    <string name="layout_cw_sort_resume_first_desc">Önce yarım kalanlar, sonra sonraki bölümler. Biz tahmin ederiz; karar senin.</string>
+    <string name="layout_section_tv_home">TV ana ekranı</string>
+    <string name="layout_section_tv_home_desc">Tuvora\'nın TV\'nin kendi ana ekranına koyduğu şeyler</string>
+    <string name="layout_tv_home_show">TV ana ekranında göster</string>
+    <string name="layout_tv_home_show_sub">İzlemeye Devam Et\'i TV\'nin Sıradaki Oynatma satırına koyar; Tuvora\'yı açmadan devam edebilirsin. Kumandayı tutan herkes görebilir.</string>
+    <string name="layout_tv_home_next_episodes">Sonraki bölümleri dahil et</string>
+    <string name="layout_tv_home_next_episodes_sub">Bir bölümünü bitirdiğin dizilerin sonraki bölümünü ekler. Yalnızca yayınlanmış olanlar.</string>
+    <string name="calendar_reminder_card_one">Yeni bir bölüm yayınlandı</string>
+    <string name="calendar_reminder_card_many">%1$d yeni bölüm yayınlandı</string>
+    <string name="calendar_corner_many">%1$d yeni bölüm yayınlandı</string>
 </resources>

@@ -3429,4 +3429,15 @@ Utilizas esta función bajo tu entera responsabilidad. P2P se puede desactivar e
     <string name="sub_mode_standard">Pistas estándar</string>
     <string name="sub_mode_standard_sub">Renderizado de subtítulos básico sin soporte de animación. Más compatible.</string>
     <string name="sub_mode_overlay_canvas_sub">Soporte HDR con renderizado Canvas. Puede bloquear el hilo de la interfaz.</string>
+    <string name="layout_cw_sort_resume_first">Seguir donde lo dejé</string>
+    <string name="layout_cw_sort_resume_first_desc">Primero lo que dejaste a medias, luego los siguientes episodios. Nosotros adivinamos; tú mandas.</string>
+    <string name="layout_section_tv_home">Pantalla de inicio de la TV</string>
+    <string name="layout_section_tv_home_desc">Lo que Tuvora pone en la pantalla de inicio de tu TV</string>
+    <string name="layout_tv_home_show">Mostrar en la pantalla de inicio de la TV</string>
+    <string name="layout_tv_home_show_sub">Pone Continuar viendo en la fila Reproducir a continuación de tu TV para que sigas sin abrir Tuvora. Cualquiera que tenga el mando puede verlo.</string>
+    <string name="layout_tv_home_next_episodes">Incluir próximos episodios</string>
+    <string name="layout_tv_home_next_episodes_sub">Añade el siguiente episodio de las series de las que has terminado uno. Solo los ya emitidos.</string>
+    <string name="calendar_reminder_card_one">Se ha emitido un episodio nuevo</string>
+    <string name="calendar_reminder_card_many">Se han emitido %1$d episodios nuevos</string>
+    <string name="calendar_corner_many">Se han emitido %1$d episodios nuevos</string>
 </resources>

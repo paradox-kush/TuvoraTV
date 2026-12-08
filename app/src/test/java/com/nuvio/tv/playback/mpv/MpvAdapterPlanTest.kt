@@ -294,6 +294,34 @@ class MpvAdapterPlanTest {
         assertEquals("MAG UA still sent", "MAG-UA", plan.preInitOptions["user-agent"])
     }
 
+    // Lab S7b / B297: FFmpeg's hls_probe refuses HLS with neither an .m3u8 name nor an HLS MIME type, so mpv
+    // says "unrecognized file format". The ladder's FORCE_HLS step names the demuxer for that one file.
+    @Test
+    fun `a ladder-forced HLS fact names the lavf hls demuxer for this file only`() {
+        val forced = com.nuvio.tv.playback.core.StreamEvidence(
+            delivery = com.nuvio.tv.playback.core.EvidenceFact(
+                com.nuvio.tv.playback.core.DeliveryType.HLS,
+                com.nuvio.tv.playback.core.EvidenceProvenance.LADDER_FORCED,
+            ),
+        )
+        val p = plan(start().copy(evidence = forced))
+        assertEquals(listOf("demuxer-lavf-format=hls"), p.fileOptions)
+        assertFalse("never a global option: a reused core would keep it", "demuxer-lavf-format" in p.preInitOptions)
+    }
+
+    @Test
+    fun `an HLS fact guessed from the URL or declared never forces the demuxer`() {
+        listOf(
+            com.nuvio.tv.playback.core.EvidenceProvenance.URL_INFERRED,
+            com.nuvio.tv.playback.core.EvidenceProvenance.PROVIDER_DECLARED,
+        ).forEach { provenance ->
+            val evidence = com.nuvio.tv.playback.core.StreamEvidence(
+                delivery = com.nuvio.tv.playback.core.EvidenceFact(com.nuvio.tv.playback.core.DeliveryType.HLS, provenance),
+            )
+            assertEquals(provenance.name, emptyList<String>(), plan(start().copy(evidence = evidence)).fileOptions)
+        }
+    }
+
     private fun plan(input: PlaybackEngineStart) =
         (MpvAdapterPlanFactory.create(input) as PlaybackResult.Success).value
 

@@ -1206,7 +1206,7 @@
     <string name="layout_cw_sort_mode_sub">How Continue Watching items are arranged</string>
     <string name="layout_cw_sort_resume_first">Pick up where I left off</string>
     <string name="layout_cw_sort_resume_first_desc">Half-watched things first, then next episodes. We guess; you overrule.</string>
-    <string name="layout_cw_sort_default">Most recent first</string>
+    <string name="layout_cw_sort_default">Default</string>
     <string name="layout_cw_sort_default_desc">Sort all items by recency</string>
     <string name="layout_cw_sort_streaming">Streaming Style</string>
     <string name="layout_cw_sort_streaming_desc">Released items first, upcoming at the end</string>
@@ -3786,7 +3786,7 @@
     <string name="iptv_hub_error_load_failed">Failed to load</string>
     <string name="iptv_hub_recently_added_movies">Recently added</string>
     <string name="iptv_hub_recently_updated_series">Recently updated</string>
-    <string name="iptv_hub_error_unreachable">Couldn\'t reach this playlist. Check the portal is up and try again.</string>
+    <string name="iptv_hub_error_unreachable">Couldn’t reach this playlist. Check the portal is up, then retry.</string>
     <string name="iptv_hub_no_series_title">This playlist has no series</string>
     <string name="iptv_hub_no_section_message">Its portal says there is nothing in this section, so there is nothing to retry.</string>
     <string name="iptv_hub_error_blocked">This playlist\'s server is blocking us. The portal is up — its firewall answered HTTP %1$d instead of letting us in. This usually clears by itself; a different network gets past it sooner.</string>
@@ -4309,13 +4309,13 @@
     <string name="calendar_settings_unhide">Show hidden titles again</string>
     <string name="calendar_settings_unhide_hint">%1$d hidden</string>
     <string name="calendar_coming_up_row">Coming up</string>
-    <string name="calendar_reminder_card_one">A new episode is out</string>
-    <string name="calendar_reminder_card_many">%1$d new episodes are out</string>
+    <string name="calendar_reminder_card_one">A new episode aired</string>
+    <string name="calendar_reminder_card_many">%1$d new episodes aired</string>
     <string name="calendar_reminder_more">+%1$d more</string>
     <string name="calendar_reminder_open">Open Calendar</string>
     <string name="calendar_reminder_later">Later</string>
     <string name="calendar_corner_one">%1$s has a new episode</string>
-    <string name="calendar_corner_many">%1$d new episodes are out</string>
+    <string name="calendar_corner_many">%1$d new episodes aired</string>
     <string name="calendar_corner_hint">They\'re waiting in your Calendar.</string>
     <string name="calendar_month_previous">Previous month</string>
     <string name="calendar_month_next">Next month</string>

@@ -1755,4 +1755,15 @@
     <string name="party_phone_chat_note">Öppna Watch Party på din telefon med den här profilen för att chatta.</string>
 
     <string name="auth_qr_phone_hint">Använd din telefon för att logga in med e-post/lösenord. TV:n använder enbart QR för snabbare inloggning.</string>
+    <string name="layout_cw_sort_resume_first">Fortsätt där jag slutade</string>
+    <string name="layout_cw_sort_resume_first_desc">Halvtittat först, sedan nästa avsnitt. Vi gissar; du avgör.</string>
+    <string name="layout_section_tv_home">TV:ns startskärm</string>
+    <string name="layout_section_tv_home_desc">Vad Tuvora lägger på TV:ns egen startskärm</string>
+    <string name="layout_tv_home_show">Visa på TV:ns startskärm</string>
+    <string name="layout_tv_home_show_sub">Lägger Fortsätt titta i TV:ns Spela upp nästa-rad så att du kan fortsätta utan att öppna Tuvora. Alla som håller i fjärrkontrollen kan se det.</string>
+    <string name="layout_tv_home_next_episodes">Ta med nästa avsnitt</string>
+    <string name="layout_tv_home_next_episodes_sub">Lägger till nästa avsnitt av serier där du har sett ett avsnitt. Bara de som har sänts.</string>
+    <string name="calendar_reminder_card_one">Ett nytt avsnitt har sänts</string>
+    <string name="calendar_reminder_card_many">%1$d nya avsnitt har sänts</string>
+    <string name="calendar_corner_many">%1$d nya avsnitt har sänts</string>
 </resources>

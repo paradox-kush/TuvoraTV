@@ -323,6 +323,34 @@ class Media3AdapterPlanTest {
     }
 
     /**
+     * Lab P4-S7e / P4-T6b (2026-12-08): a live HLS playlist that stopped updating (or reset its sequence) surfaced as
+     * Media3's PlaylistStuckException, which mapped to UNKNOWN + hand-off. The hand-off found no other engine and the
+     * viewer read "This device cannot play this stream" about a stream that had just played. It is the provider's
+     * live edge that stopped: a network-side stall, retried with a fresh request, never a hand-off.
+     */
+    @Test
+    fun `a stuck or reset live HLS playlist is a provider stall retried fresh not a hand-off`() {
+        fun failureFor(cause: java.io.IOException) = Media3FailureMapper.map(
+            PlaybackException("source error", cause, PlaybackException.ERROR_CODE_IO_UNSPECIFIED),
+        )
+        val uri = mockk<android.net.Uri>(relaxed = true)
+        for (cause in listOf(
+            androidx.media3.exoplayer.hls.playlist.HlsPlaylistTracker.PlaylistStuckException(uri),
+            androidx.media3.exoplayer.hls.playlist.HlsPlaylistTracker.PlaylistResetException(uri),
+        )) {
+            val failure = failureFor(cause)
+            assertEquals(cause::class.simpleName, FailureCode.NETWORK_TIMEOUT, failure.code)
+            assertEquals(cause::class.simpleName, FailureDomain.NETWORK, failure.domain)
+            assertEquals(cause::class.simpleName, Retryability.RETRYABLE_WITH_FRESH_REQUEST, failure.retryability)
+        }
+        assertEquals(
+            "an unexplained IO error keeps its hand-off",
+            Retryability.HANDOFF_ELIGIBLE,
+            failureFor(java.io.IOException("other")).retryability,
+        )
+    }
+
+    /**
      * T10 (W2 device pass): a live channel answering 404 read "could not be reached over the network"
      * and ran the reconnect loop (black for ~10 s, no message). A missing stream is said at once.
      */

@@ -796,6 +796,38 @@ class PlaybackStateMachineTest {
         assertEquals(PlaybackState.PLAYING, cleared.snapshot.state)
     }
 
+    /** Lane A: the stall probe's flag is presentation only and belongs to its generation. */
+    @Test
+    fun `a stalled picture is flagged for its own generation only`() {
+        val playing = playingState(ContentType.LIVE)
+        val stalled = PlaybackStateMachine.reduce(playing, PlaybackReducerInput.LivePictureStallChanged(1, true)).state
+        assertTrue("flagged", stalled.snapshot.livePictureStalled)
+        assertEquals("still playing: the flag decides nothing", PlaybackState.PLAYING, stalled.snapshot.state)
+        val stale = PlaybackStateMachine.reduce(playing, PlaybackReducerInput.LivePictureStallChanged(99, true)).state
+        assertFalse("another generation's sample is ignored", stale.snapshot.livePictureStalled)
+        val cleared = PlaybackStateMachine.reduce(stalled, PlaybackReducerInput.LivePictureStallChanged(1, false)).state
+        assertFalse("moving again", cleared.snapshot.livePictureStalled)
+    }
+
+    /** Lane A (B272 / B309): the stall deadline's FATAL failure ends a running reconnect loop in FAILED. */
+    @Test
+    fun `a fatal escalation during a live reconnect fails with Retry`() {
+        val reconnecting = PlaybackStateMachine.reduce(
+            playingState(ContentType.LIVE),
+            PlaybackEvent.PlaybackEnded(1, PlaybackEndReason.EOF),
+        ).state
+        assertEquals("precondition", PlaybackState.LIVE_RECONNECTING, reconnecting.snapshot.state)
+        val failed = PlaybackStateMachine.reduce(
+            reconnecting,
+            PlaybackReducerInput.LiveReconnectEscalated(1, failure(Retryability.FATAL)),
+        ).state
+        assertTrue(
+            "terminal (directly, or after the release barrier): ${failed.snapshot.state}",
+            failed.snapshot.state == PlaybackState.FAILED || failed.afterRelease == AfterRelease.FAIL,
+        )
+        assertFalse("the reconnect line is gone", failed.snapshot.isReconnecting)
+    }
+
     @Test
     fun `a handoff eligible freeze during probation hands off`() {
         val handoff = PlaybackStateMachine.reduce(

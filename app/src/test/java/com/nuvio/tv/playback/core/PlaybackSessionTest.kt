@@ -12,6 +12,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.TestScope
+import com.nuvio.tv.playback.ui.LivePlaybackUiPresenter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -1353,6 +1354,71 @@ class PlaybackSessionTest {
     }
 
     @Test
+    fun `a refused connection with no engine left reports the connection failure with Retry`() = runTest {
+        // B307 / P5-T4d: the link points at a closed port. Media3 cannot connect and hands off; live
+        // has no other engine, so selection dead-ends. The viewer read "This channel has no compatible
+        // playback path." (terminally unavailable, no Retry) instead of a network failure.
+        val engine = FakeEngine()
+        val session = session(engine = engine)
+        session.dispatch(PlaybackCommand.SurfaceAvailable)
+        session.dispatch(PlaybackCommand.Tune(liveRequest, SessionProfile.FULLSCREEN))
+        advanceUntilIdle()
+        engine.emit(
+            PlaybackEvent.Failed(
+                1,
+                PlaybackFailure(
+                    FailureCode.NETWORK_UNREACHABLE,
+                    FailureDomain.NETWORK,
+                    FailurePhase.ENGINE_START,
+                    Retryability.HANDOFF_ELIGIBLE,
+                ),
+            ),
+        )
+        advanceUntilIdle()
+
+        val snapshot = session.snapshot.value
+        assertEquals(PlaybackState.FAILED, snapshot.state)
+        assertEquals("the real cause is reported", FailureCode.NETWORK_UNREACHABLE, snapshot.failure?.code)
+        assertFalse(
+            "a connection failure is not 'this channel cannot be played' (that hides Retry)",
+            snapshot.streamAvailability is StreamAvailability.TerminallyUnavailable,
+        )
+        close(session)
+    }
+
+    @Test
+    fun `a refused connection retried by the reconnect loop ends with the give-up and Retry not a dead end`() = runTest {
+        // Lab P5-T4d re-run 2026-12-08: Media3 reports a refused connection as retry-in-place, so the live reconnect
+        // loop runs first; its exhaustion hands off, live has no other engine, and selection dead-ends. The chain
+        // held only LIVE_RECONNECT_EXHAUSTED, the dead-end policy did not recognise it, and the viewer got
+        // "Can't play" with no Retry.
+        val refused = PlaybackFailure(
+            FailureCode.NETWORK_UNREACHABLE,
+            FailureDomain.NETWORK,
+            FailurePhase.PLAYBACK,
+            Retryability.RETRYABLE_IN_PLACE,
+        )
+        val engine = FakeEngine { start, input, events ->
+            if (start > 1) events.emit(PlaybackEvent.Failed(input.generation, refused))
+        }
+        val session = session(engine = engine)
+        session.dispatch(PlaybackCommand.SurfaceAvailable)
+        session.dispatch(PlaybackCommand.Tune(liveRequest, SessionProfile.FULLSCREEN))
+        advanceUntilIdle()
+        engine.emit(PlaybackEvent.Failed(1, refused))
+        advanceUntilIdle()
+
+        val snapshot = session.snapshot.value
+        assertEquals(PlaybackState.FAILED, snapshot.state)
+        assertEquals("the give-up is reported", FailureCode.LIVE_RECONNECT_EXHAUSTED, snapshot.failure?.code)
+        assertFalse(
+            "a refused connection is not 'this channel cannot be played' (that hides Retry)",
+            snapshot.streamAvailability is StreamAvailability.TerminallyUnavailable,
+        )
+        close(session)
+    }
+
+    @Test
     fun `one live reconnect action retries indefinitely until progress`() = runTest {
         val engine = FakeEngine { start, input, events ->
             when (start) {
@@ -2504,7 +2570,8 @@ class PlaybackSessionTest {
         val expired = diagnostics.single { it.code == PlaybackDiagnosticCode.WATCHDOG_EXPIRED }
         assertEquals(FailureCode.NO_PROGRESS, expired.failure?.code)
         assertEquals(FailureDomain.VIDEO_RENDERER_SURFACE, expired.failure?.domain)
-        assertEquals(2, engine.snapshotMetricsCalls)
+        // The window's two reads, plus the lane-A stall probe's 500 ms samples in between.
+        assertTrue("window reads: ${engine.snapshotMetricsCalls}", engine.snapshotMetricsCalls >= 2)
         assertEquals(1, engine.releaseCalls)
         close(session)
     }
@@ -3222,6 +3289,28 @@ class PlaybackSessionTest {
         close(rig.session)
     }
 
+    /** Lane A (P4-T3b / UX353 / B272): a frozen picture is shown within 3 s, and a loop that never plays ends. */
+    @Test
+    fun `a frozen live picture is flagged within three seconds and a reconnect loop that never moves fails by ninety`() = runTest {
+        val rig = freezeRig(withFallback = false, clock = virtualClock())
+        rig.preferred.videoMoving = true
+        rig.preferred.audioMoving = true
+        startFrozenChannel(rig)
+        runFor(4_000)
+        assertFalse("playing", rig.session.snapshot.value.livePictureStalled)
+
+        rig.preferred.videoMoving = false
+        rig.preferred.audioMoving = false
+        runUntil(maxMs = 3_000) { rig.session.snapshot.value.livePictureStalled }
+        assertTrue("flagged within 3 s (TV 1.28.0: 7-8 s with nothing shown)", rig.session.snapshot.value.livePictureStalled)
+        assertTrue("the presenter shows it", LivePlaybackUiPresenter.present(rig.session.snapshot.value).spinnerVisible)
+
+        // Every reconnect shows a first frame, then nothing moves again (the B272 shape).
+        runUntil(maxMs = 90_000) { rig.session.snapshot.value.state == PlaybackState.FAILED }
+        assertEquals("ended with Retry inside 90 s (was ~217 s)", PlaybackState.FAILED, rig.session.snapshot.value.state)
+        close(rig.session)
+    }
+
     @Test
     fun `without libmpv a repeated source freeze keeps reconnecting`() = runTest {
         val rig = freezeRig(withFallback = false)
@@ -3294,8 +3383,11 @@ class PlaybackSessionTest {
         repeat(2) { round ->
             rig.preferred.videoMoving = true
             rig.preferred.audioMoving = true
-            runFor(29_000) // five healthy windows and most of the sixth: probation is not done
-            rig.preferred.videoMoving = false // the sixth window freezes, 30 s after the first frame
+            // Five healthy windows, then the whole sixth window frozen: probation (six windows) is not done.
+            // Freeze before the sixth window opens — the live stall probe reads the engine every 500 ms, so a
+            // window that saw 4 s of moving picture is (correctly) not a freeze.
+            runFor(24_500)
+            rig.preferred.videoMoving = false
             runUntil { rig.preferred.startCalls >= round + 3 || rig.session.snapshot.value.state == PlaybackState.FAILED }
         }
 
@@ -3634,28 +3726,56 @@ class PlaybackSessionTest {
         close(session)
     }
 
+    // Lab S7c (2026-12-07, B298): a Stalker .m3u8 that answers an HTML page ended on "cannot play" because a
+    // single-use link skipped the ladder. The step now runs on a FRESH link (the spent one is never re-requested).
     @Test
-    fun `a single-use link never goes through the ladder`() = runTest {
+    fun `a single-use link runs the ladder on a freshly minted link`() = runTest {
         val surface = FakeSurface()
         val preferred = FakeEngine(type = EngineType.MEDIA3, surface = surface)
         val fallback = FakeEngine(type = EngineType.LIBMPV, surface = surface)
-        val request = PlaybackRequest(
-            "http://panel.example/live/u/p/104.m3u8",
-            contentType = ContentType.LIVE,
-            network = PlaybackNetworkRequest(
-                retryConnectionFailures = false,
-                transientLoadRetryPolicy = TransientLoadRetryPolicy.SESSION_ONLY,
-            ),
+        var minted = 0
+        val resolver = RecordingProviderResolver({ testScheduler.currentTime }) { selection ->
+            minted += 1
+            val request = PlaybackRequest(
+                url = "http://portal.invalid/s7/c/S$minted/live.m3u8",
+                contentType = selection.contentType,
+                contentKey = SecretValue(selection.contentKey.value),
+                providerConnectionLimit = selection.providerConnectionLimit,
+                network = PlaybackNetworkRequest(
+                    retryConnectionFailures = false,
+                    transientLoadRetryPolicy = TransientLoadRetryPolicy.SESSION_ONLY,
+                ),
+            )
+            ResolvedPlaybackRequest(request, request.summary(), ladderHls)
+        }
+        val session = session(
+            engine = preferred,
+            otherEngine = fallback,
+            policy = PlaybackPolicy(PlaybackPolicy.WatchdogConfiguration(enabled = false)),
+            requirementsResolver = PlaybackRequirementsResolver {
+                PlaybackResult.Success(requirements(setOf(EngineType.MEDIA3, EngineType.LIBMPV)))
+            },
+            providerPlaybackResolver = resolver,
+            clock = virtualClock(),
         )
-        val session = ladderSession(request, ladderHls, preferred, fallback)
         session.dispatch(PlaybackCommand.SurfaceAvailable)
-        session.dispatch(PlaybackCommand.Tune(request, SessionProfile.FULLSCREEN))
-        advanceUntilIdle()
+        session.dispatch(PlaybackCommand.Tune(providerSelection("s7c"), SessionProfile.FULLSCREEN))
+        runUntil { preferred.startCalls == 1 }
+        assertEquals("http://portal.invalid/s7/c/S1/live.m3u8", preferred.lastStartInput!!.request.url)
         preferred.emit(PlaybackEvent.Failed(1, ladderManifestFailure))
-        advanceUntilIdle()
+        runUntil { preferred.startCalls == 2 }
+        runCurrent()
 
-        assertEquals("the spent link is not re-requested on Media3", 1, preferred.startCalls)
-        assertEquals("existing behaviour: straight to the hand-off", 1, fallback.startCalls)
+        assertEquals("tune + exactly one fresh mint for the step", 2, resolver.resolves.size)
+        assertEquals(ProviderResolutionTrigger.RECOVERY, resolver.resolves[1].first)
+        assertEquals("the step runs on the same engine", 0, fallback.startCalls)
+        val reopened = preferred.lastStartInput!!
+        assertEquals("the .ts form of the FRESH link", "http://portal.invalid/s7/c/S2/live.ts", reopened.request.url)
+        assertEquals(DeliveryType.RAW_TRANSPORT_STREAM, reopened.evidence.delivery?.value)
+
+        preferred.emit(PlaybackEvent.FirstVideoFrame(1))
+        runCurrent()
+        assertEquals(PlaybackState.PLAYING, session.snapshot.value.state)
         close(session)
     }
 

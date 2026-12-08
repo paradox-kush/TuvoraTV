@@ -78,14 +78,34 @@ class CleanLivePlayerUiPolicyTest {
             ).retryEnabled,
         )
         assertFalse(
+            "a device that cannot play the stream has nothing to retry",
             CleanLivePlayerUiPolicy.present(
                 state(
                     error = LivePlaybackUiErrorCode.StreamUnavailable(
-                        StreamUnavailableReason.REMOVED_OR_EXPIRED,
+                        StreamUnavailableReason.NO_ELIGIBLE_GRAPH,
                     ),
                 ),
             ).retryEnabled,
         )
+    }
+
+    @Test
+    fun `a provider-side terminal stream failure still offers Retry`() {
+        // DR-46 / UX255 / P5-T4d: a terminal stream error showed no Retry, so the first focus fell on
+        // Pause (or the channel list) on a dead channel. An expired single-use link, a refused account
+        // or a provider-declared outage can all come back: Retry starts a fresh request (a new link).
+        listOf(
+            StreamUnavailableReason.REMOVED_OR_EXPIRED,
+            StreamUnavailableReason.AUTHORIZATION,
+            StreamUnavailableReason.PROVIDER_DECLARED,
+        ).forEach { reason ->
+            assertTrue(
+                "Retry for $reason",
+                CleanLivePlayerUiPolicy.present(
+                    state(error = LivePlaybackUiErrorCode.StreamUnavailable(reason)),
+                ).retryEnabled,
+            )
+        }
     }
 
     @Test

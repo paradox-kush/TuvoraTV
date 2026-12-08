@@ -88,7 +88,10 @@ object LivePlaybackUiPresenter {
             bottomStatusCode = status,
             bottomErrorCode = error,
             controlsEnabled = active,
-            openFullscreenEnabled = snapshot.canOpenFullscreen(terminalStream),
+            // B306: promoting a FAILED session restarts nothing; with a playback failure the guide's OK
+            // is Retry. A guide-only preview restriction still opens fullscreen, where it may play.
+            openFullscreenEnabled = snapshot.canOpenFullscreen(terminalStream) &&
+                error !is LivePlaybackUiErrorCode.PlaybackFailed,
             playWhenReady = snapshot.playWhenReady,
             isPlaying = snapshot.isPlaying,
             isPaused = active && !snapshot.playWhenReady,
@@ -127,7 +130,7 @@ object LivePlaybackUiPresenter {
 
         PlaybackState.DEGRADED,
         PlaybackState.PLAYING,
-        -> isBuffering
+        -> isBuffering || (livePictureStalled && playWhenReady)
 
         PlaybackState.IDLE,
         PlaybackState.RELEASING,
@@ -150,6 +153,8 @@ object LivePlaybackUiPresenter {
         -> when {
             isBuffering -> LivePlaybackUiStatusCode.BUFFERING
             !playWhenReady -> LivePlaybackUiStatusCode.PAUSED
+            // Lane A (B315 / P4-T3b / UX353): a frozen picture the engine still calls playing says so within 2 s.
+            livePictureStalled -> LivePlaybackUiStatusCode.BUFFERING
             else -> null
         }
         PlaybackState.RELEASING -> LivePlaybackUiStatusCode.RELEASING

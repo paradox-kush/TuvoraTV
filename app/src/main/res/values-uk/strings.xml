@@ -2722,4 +2722,15 @@
     <string name="detail_tmdb_fallback_title">TMDB %1$d</string>
     <string name="collections_editor_tmdb_collection_fallback">Колекція TMDB %1$d</string>
     <string name="auth_qr_phone_hint">Використайте телефон для входу з email/паролем. На ТВ залишено тільки вхід за QR для прискорення.</string>
+    <string name="layout_cw_sort_resume_first">Продовжити з місця, де зупинився</string>
+    <string name="layout_cw_sort_resume_first_desc">Спершу недоглянуте, потім наступні епізоди. Ми здогадуємось, вирішуєте ви.</string>
+    <string name="layout_section_tv_home">Головний екран телевізора</string>
+    <string name="layout_section_tv_home_desc">Що Tuvora розміщує на головному екрані вашого телевізора</string>
+    <string name="layout_tv_home_show">Показувати на головному екрані телевізора</string>
+    <string name="layout_tv_home_show_sub">Додає «Продовжити перегляд» у рядок «Далі» на вашому телевізорі, щоб ви продовжували, не відкриваючи Tuvora. Будь-хто з пультом у руках це побачить.</string>
+    <string name="layout_tv_home_next_episodes">Додавати наступні епізоди</string>
+    <string name="layout_tv_home_next_episodes_sub">Додає наступний епізод серіалів, один з яких ви додивилися. Лише ті, що вже вийшли.</string>
+    <string name="calendar_reminder_card_one">Вийшов новий епізод</string>
+    <string name="calendar_reminder_card_many">Вийшло нових епізодів: %1$d</string>
+    <string name="calendar_corner_many">Вийшло нових епізодів: %1$d</string>
 </resources>

@@ -3542,4 +3542,15 @@
     <string name="stream_resume_from_time">Retomar a partir de %1$s</string>
     <string name="stream_resume_from_percent">Retomar a partir de %1$d%%</string>
     <string name="auth_qr_phone_hint">Utiliza o teu telemóvel para iniciar sessão com e-mail/palavra-passe. A TV mantém-se apenas com QR para uma entrada mais rápida.</string>
+    <string name="layout_cw_sort_resume_first">Continuar onde fiquei</string>
+    <string name="layout_cw_sort_resume_first_desc">Primeiro o que ficou a meio, depois os próximos episódios. Nós adivinhamos; tu decides.</string>
+    <string name="layout_section_tv_home">Ecrã inicial da TV</string>
+    <string name="layout_section_tv_home_desc">O que o Tuvora põe no ecrã inicial da tua TV</string>
+    <string name="layout_tv_home_show">Mostrar no ecrã inicial da TV</string>
+    <string name="layout_tv_home_show_sub">Coloca o Continuar a ver na linha Reproduzir a seguir da tua TV para retomares sem abrir o Tuvora. Qualquer pessoa com o comando pode ver.</string>
+    <string name="layout_tv_home_next_episodes">Incluir próximos episódios</string>
+    <string name="layout_tv_home_next_episodes_sub">Adiciona o próximo episódio das séries de que terminaste um. Só os que já foram emitidos.</string>
+    <string name="calendar_reminder_card_one">Foi emitido um novo episódio</string>
+    <string name="calendar_reminder_card_many">Foram emitidos %1$d novos episódios</string>
+    <string name="calendar_corner_many">Foram emitidos %1$d novos episódios</string>
 </resources>

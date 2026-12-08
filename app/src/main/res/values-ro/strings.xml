@@ -3572,4 +3572,15 @@
         <item quantity="other">%d de clipuri</item>
     </plurals>
     <string name="auth_qr_phone_hint">Folosiți telefonul pentru a vă autentifica cu e‑mail/parolă. TV rămâne doar QR pentru o autentificare mai rapidă.</string>
+    <string name="layout_cw_sort_resume_first">Continuă de unde am rămas</string>
+    <string name="layout_cw_sort_resume_first_desc">Mai întâi ce ai văzut pe jumătate, apoi următoarele episoade. Noi ghicim; tu decizi.</string>
+    <string name="layout_section_tv_home">Ecranul de start al TV-ului</string>
+    <string name="layout_section_tv_home_desc">Ce pune Tuvora pe ecranul de start al TV-ului tău</string>
+    <string name="layout_tv_home_show">Afișează pe ecranul de start al TV-ului</string>
+    <string name="layout_tv_home_show_sub">Pune Continuă vizionarea în rândul Redă următorul de pe TV-ul tău, ca să reiei fără să deschizi Tuvora. Oricine ține telecomanda poate vedea.</string>
+    <string name="layout_tv_home_next_episodes">Include episoadele următoare</string>
+    <string name="layout_tv_home_next_episodes_sub">Adaugă următorul episod al serialelor din care ai terminat unul. Doar cele care au fost difuzate.</string>
+    <string name="calendar_reminder_card_one">A fost difuzat un episod nou</string>
+    <string name="calendar_reminder_card_many">Au fost difuzate %1$d episoade noi</string>
+    <string name="calendar_corner_many">Au fost difuzate %1$d episoade noi</string>
 </resources>

@@ -3665,4 +3665,15 @@
     <string name="sub_mode_standard">Standardowe wskazówki</string>
     <string name="sub_mode_standard_sub">Podstawowe renderowanie napisów bez obsługi animacji. Najbardziej kompatybilne.</string>
     <string name="sub_mode_overlay_canvas_sub">Obsługa HDR z renderowaniem Canvas. Może blokować wątek UI.</string>
+    <string name="layout_cw_sort_resume_first">Wznów, gdzie skończyłem</string>
+    <string name="layout_cw_sort_resume_first_desc">Najpierw to, co obejrzane do połowy, potem kolejne odcinki. My zgadujemy, ty rozstrzygasz.</string>
+    <string name="layout_section_tv_home">Ekran główny telewizora</string>
+    <string name="layout_section_tv_home_desc">Co Tuvora umieszcza na własnym ekranie głównym twojego telewizora</string>
+    <string name="layout_tv_home_show">Pokaż na ekranie głównym telewizora</string>
+    <string name="layout_tv_home_show_sub">Umieszcza Kontynuuj oglądanie w wierszu Odtwarzaj dalej na twoim telewizorze, żebyś mógł wznowić bez otwierania Tuvory. Każdy, kto trzyma pilota, to zobaczy.</string>
+    <string name="layout_tv_home_next_episodes">Uwzględnij kolejne odcinki</string>
+    <string name="layout_tv_home_next_episodes_sub">Dodaje następny odcinek seriali, z których obejrzałeś jeden. Tylko te, które już wyemitowano.</string>
+    <string name="calendar_reminder_card_one">Wyemitowano nowy odcinek</string>
+    <string name="calendar_reminder_card_many">Wyemitowano %1$d nowych odcinków</string>
+    <string name="calendar_corner_many">Wyemitowano %1$d nowych odcinków</string>
 </resources>

@@ -3590,4 +3590,15 @@
     <string name="sub_mode_standard">Estándar (Standard Cues)</string>
     <string name="sub_mode_standard_sub">Renderizado básico de subtítulos sin soporte de animación. El más compatible.</string>
     <string name="sub_mode_overlay_canvas_sub">Soporte HDR con renderizado en canvas. Puede bloquear el hilo de la interfaz.</string>
+    <string name="layout_cw_sort_resume_first">Retomar donde lo dejé</string>
+    <string name="layout_cw_sort_resume_first_desc">Primero lo que viste a medias, luego los siguientes episodios. Nosotros adivinamos; tú decides.</string>
+    <string name="layout_section_tv_home">Pantalla de inicio del TV</string>
+    <string name="layout_section_tv_home_desc">Lo que Tuvora pone en la pantalla de inicio de tu TV</string>
+    <string name="layout_tv_home_show">Mostrar en la pantalla de inicio del TV</string>
+    <string name="layout_tv_home_show_sub">Pone Continuar viendo en la fila Reproducir a continuación de tu TV para retomar sin abrir Tuvora. Cualquiera que tenga el control remoto puede verlo.</string>
+    <string name="layout_tv_home_next_episodes">Incluir próximos episodios</string>
+    <string name="layout_tv_home_next_episodes_sub">Agrega el siguiente episodio de las series de las que terminaste uno. Solo los que ya se emitieron.</string>
+    <string name="calendar_reminder_card_one">Se emitió un episodio nuevo</string>
+    <string name="calendar_reminder_card_many">Se emitieron %1$d episodios nuevos</string>
+    <string name="calendar_corner_many">Se emitieron %1$d episodios nuevos</string>
 </resources>

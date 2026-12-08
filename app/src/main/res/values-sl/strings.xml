@@ -2164,4 +2164,15 @@
     <string name="trakt_library_error_fetch_list_items">Pridobivanje elementov seznama ni uspelo</string>
 
     <string name="auth_qr_phone_hint">Uporabite telefon za prijavo z e-pošto/geslom. TV ostane na QR-prijavi za hitrejšo prijavo.</string>
+    <string name="layout_cw_sort_resume_first">Nadaljuj, kjer sem končal</string>
+    <string name="layout_cw_sort_resume_first_desc">Najprej napol gledano, nato naslednje epizode. Mi ugibamo, ti odločaš.</string>
+    <string name="layout_section_tv_home">Domači zaslon TV-ja</string>
+    <string name="layout_section_tv_home_desc">Kaj Tuvora postavi na domači zaslon tvojega TV-ja</string>
+    <string name="layout_tv_home_show">Pokaži na domačem zaslonu TV-ja</string>
+    <string name="layout_tv_home_show_sub">Postavi Nadaljuj z ogledom v vrstico Naslednje predvajanje na tvojem TV-ju, da lahko nadaljuješ brez odpiranja Tuvore. Vsak, ki drži daljinca, to vidi.</string>
+    <string name="layout_tv_home_next_episodes">Vključi naslednje epizode</string>
+    <string name="layout_tv_home_next_episodes_sub">Doda naslednjo epizodo oddaj, katerih eno epizodo si dokončal. Samo tiste, ki so že bile predvajane.</string>
+    <string name="calendar_reminder_card_one">Predvajana je nova epizoda</string>
+    <string name="calendar_reminder_card_many">Predvajanih je bilo %1$d novih epizod</string>
+    <string name="calendar_corner_many">Predvajanih je bilo %1$d novih epizod</string>
 </resources>

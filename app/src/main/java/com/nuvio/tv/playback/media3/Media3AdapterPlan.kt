@@ -263,6 +263,16 @@ internal object Media3FailureMapper {
                     phase,
                 )
             }
+        // Lab P4-S7e / P4-T6b: the provider's live playlist stopped updating or reset its sequence. The stream played;
+        // its server stopped feeding it. A fresh request (a new link where links are single-use), never a hand-off,
+        // whose dead end read "This device cannot play this stream".
+        if (error.causeChain().any {
+                it is androidx.media3.exoplayer.hls.playlist.HlsPlaylistTracker.PlaylistStuckException ||
+                    it is androidx.media3.exoplayer.hls.playlist.HlsPlaylistTracker.PlaylistResetException
+            }
+        ) {
+            return failure(FailureCode.NETWORK_TIMEOUT, FailureDomain.NETWORK, phase, Retryability.RETRYABLE_WITH_FRESH_REQUEST)
+        }
         if (error.causeChain().any { it is javax.net.ssl.SSLException }) {
             return failure(
                 FailureCode.TLS_HANDSHAKE_FAILED,
