@@ -86,6 +86,19 @@ enum class LoadSurface(val key: String, val stallMs: Long, val reportsEveryOutco
      * [BoundedLoad.reportLoaded]; every outcome, so the share of tiles that open at all is a number.
      */
     MULTIVIEW_TILE("multiview_tile", 20_000L, reportsEveryOutcome = true),
+    /**
+     * One Ask turn (core/assistant, PATTERN 2.2): the model's stream and its tool calls. A STALL deadline (25 s with no
+     * stream event or tool reply -> Failed(stalled)) restarted by every event; the 120 s whole-turn cap sits on top of it
+     * in the assistant's own policy. Not IPTV content; failures only.
+     */
+    ASSISTANT_TURN("assistant_turn", 25_000L, reportsEveryOutcome = false),
+    /** One Ask DEVICE tool call (titles, watch data, stored guide): 15 s, then the tool returns what it has. Failures only. */
+    ASSISTANT_DEVICE_TOOL("assistant_device_tool", 15_000L, reportsEveryOutcome = false),
+    /**
+     * One call to the Ask pairing relay (assistant_pairing_create / take, PAIRING_CONTRACT 2): a single short RPC, so a
+     * 20 s whole-call bound. The 5-minute pairing wait itself is PairingWaitPolicy's, against expires_at. Failures only.
+     */
+    ASSISTANT_PAIRING("assistant_pairing", 20_000L, reportsEveryOutcome = false),
 }
 
 sealed interface LoadStatus {
@@ -250,7 +263,9 @@ object BoundedLoad {
     private fun reportOutcome(surface: LoadSurface, outcome: LoadOutcome<*>, durationMs: Long, extra: Map<String, Any>) {
         // First-run funnel: BEFORE the per-surface report filter, so a quiet surface's success still counts. Settings
         // loads (a setup-code preview, phone pairing) are not IPTV content and must not use up the one-time step.
-        if (outcome is LoadOutcome.Loaded && surface != LoadSurface.SETTINGS) {
+        if (outcome is LoadOutcome.Loaded && surface != LoadSurface.SETTINGS &&
+            surface != LoadSurface.ASSISTANT_TURN && surface != LoadSurface.ASSISTANT_DEVICE_TOOL && surface != LoadSurface.ASSISTANT_PAIRING
+        ) {
             com.nuvio.tv.core.telemetry.FirstRun.contentLoaded(surface.key)
         }
         val failed = outcome is LoadOutcome.Failed

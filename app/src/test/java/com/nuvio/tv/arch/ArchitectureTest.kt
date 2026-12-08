@@ -48,6 +48,7 @@ class ArchitectureTest {
         "/core/analytics/", // cross-cutting fork telemetry — its files may reference fork features
         "/ui/screens/iptv/", "/ui/screens/radar/", "/ui/screens/livetv/", "/ui/screens/gamedetail/",
         "/ui/screens/multiview/", // multiview screen: upstream-absent; it reuses the guide's playlist, group and channel lists
+        "/core/assistant/", "/ui/screens/assistant/", // Ask (2026-12): upstream-absent; the shell reaches it via core/contracts/AssistantPanel
     )
     private fun isForkFile(path: String) = forkPaths.any { path.contains(it) }
 
@@ -58,8 +59,8 @@ class ArchitectureTest {
     // Fork-feature references. core.analytics is fork-only but DELIBERATELY EXEMPT (cross-cutting
     // telemetry), so it is not part of this pattern.
     private val forkRef = Regex(
-        """\bcom\.nuvio\.tv\.core\.(iptv|epg|radar|rec|recordings|memory|livepause|sports)\.""" +
-            """|\bcom\.nuvio\.tv\.ui\.screens\.(iptv|radar|livetv|gamedetail|multiview)\.""",
+        """\bcom\.nuvio\.tv\.core\.(iptv|epg|radar|rec|recordings|memory|livepause|sports|assistant)\.""" +
+            """|\bcom\.nuvio\.tv\.ui\.screens\.(iptv|radar|livetv|gamedetail|multiview|assistant)\.""",
     )
 
     // Strip block + WHOLE-LINE // comments only. A naive //.* eats the // in "https://…" literals and
@@ -457,6 +458,9 @@ class ArchitectureTest {
             relative.startsWith("com/nuvio/tv/ui/screens/iptv/") ||
             relative.startsWith("com/nuvio/tv/ui/screens/livetv/") ||
             relative.startsWith("com/nuvio/tv/playback/live/") ||
+            // DR-53: Ask adopts BoundedLoad, so R7 covers it as it does IPTV.
+            relative.startsWith("com/nuvio/tv/core/assistant/") ||
+            relative.startsWith("com/nuvio/tv/ui/screens/assistant/") ||
             (relative.startsWith("com/nuvio/tv/ui/screens/settings/") &&
                 (name.startsWith("Xtream") || name.startsWith("Iptv") || name.startsWith("Playlist")))
     }
