@@ -1387,6 +1387,38 @@ class PlaybackSessionTest {
     }
 
     @Test
+    fun `a refused connection retried by the reconnect loop ends with the give-up and Retry not a dead end`() = runTest {
+        // Lab P5-T4d re-run 2026-12-08: Media3 reports a refused connection as retry-in-place, so the live reconnect
+        // loop runs first; its exhaustion hands off, live has no other engine, and selection dead-ends. The chain
+        // held only LIVE_RECONNECT_EXHAUSTED, the dead-end policy did not recognise it, and the viewer got
+        // "Can't play" with no Retry.
+        val refused = PlaybackFailure(
+            FailureCode.NETWORK_UNREACHABLE,
+            FailureDomain.NETWORK,
+            FailurePhase.PLAYBACK,
+            Retryability.RETRYABLE_IN_PLACE,
+        )
+        val engine = FakeEngine { start, input, events ->
+            if (start > 1) events.emit(PlaybackEvent.Failed(input.generation, refused))
+        }
+        val session = session(engine = engine)
+        session.dispatch(PlaybackCommand.SurfaceAvailable)
+        session.dispatch(PlaybackCommand.Tune(liveRequest, SessionProfile.FULLSCREEN))
+        advanceUntilIdle()
+        engine.emit(PlaybackEvent.Failed(1, refused))
+        advanceUntilIdle()
+
+        val snapshot = session.snapshot.value
+        assertEquals(PlaybackState.FAILED, snapshot.state)
+        assertEquals("the give-up is reported", FailureCode.LIVE_RECONNECT_EXHAUSTED, snapshot.failure?.code)
+        assertFalse(
+            "a refused connection is not 'this channel cannot be played' (that hides Retry)",
+            snapshot.streamAvailability is StreamAvailability.TerminallyUnavailable,
+        )
+        close(session)
+    }
+
+    @Test
     fun `one live reconnect action retries indefinitely until progress`() = runTest {
         val engine = FakeEngine { start, input, events ->
             when (start) {

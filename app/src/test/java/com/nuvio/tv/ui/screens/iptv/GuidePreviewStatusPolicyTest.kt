@@ -81,8 +81,30 @@ class GuidePreviewStatusPolicyTest {
             GuidePreviewStatusPolicy.pillRes(LivePlaybackUiStatusCode.RECONNECTING, spinnerVisible = true),
         )
         assertEquals(R.string.iptv_guide_tuning, GuidePreviewStatusPolicy.pillRes(LivePlaybackUiStatusCode.STARTING, spinnerVisible = true))
-        assertEquals("a buffering spinner reads as tuning, as before", R.string.iptv_guide_tuning,
-            GuidePreviewStatusPolicy.pillRes(LivePlaybackUiStatusCode.BUFFERING, spinnerVisible = true))
         assertNull(GuidePreviewStatusPolicy.pillRes(null, spinnerVisible = false))
+    }
+
+    /**
+     * Lab P4-T3b / P4-T6b (2026-12-08): a playing channel whose picture froze showed "Tuning…" (the buffering
+     * spinner won), which reads as a channel change and named no stall. A stall says Buffering (component catalog:
+     * buffering and tuning are different player states).
+     */
+    @Test
+    fun `the docked pill says buffering while a playing channel is stalled`() {
+        assertEquals(
+            "a stall on a playing channel is not a tune",
+            R.string.iptv_guide_preview_buffering,
+            GuidePreviewStatusPolicy.pillRes(LivePlaybackUiStatusCode.BUFFERING, spinnerVisible = true),
+        )
+        assertEquals(
+            "a tune still says Tuning",
+            R.string.iptv_guide_tuning,
+            GuidePreviewStatusPolicy.pillRes(LivePlaybackUiStatusCode.STARTING, spinnerVisible = true),
+        )
+        assertEquals(
+            "a spinner with no status yet is a tune",
+            R.string.iptv_guide_tuning,
+            GuidePreviewStatusPolicy.pillRes(null, spinnerVisible = true),
+        )
     }
 }

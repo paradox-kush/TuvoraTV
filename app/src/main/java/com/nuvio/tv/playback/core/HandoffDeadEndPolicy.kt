@@ -40,5 +40,8 @@ object HandoffDeadEndPolicy {
         FailureCode.NETWORK_UNREACHABLE,
         FailureCode.NETWORK_TIMEOUT,
         FailureCode.TLS_HANDSHAKE_FAILED,
+        // The live reconnect loop hands off on exhaustion only after a connection failure
+        // (PlaybackPolicy.liveReconnectExhaustedFailure); lab P5-T4d re-run 2026-12-08.
+        FailureCode.LIVE_RECONNECT_EXHAUSTED,
     )
 }

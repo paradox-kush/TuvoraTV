@@ -45,6 +45,22 @@ class HandoffDeadEndPolicyTest {
         }
     }
 
+    /**
+     * Lab P5-T4d re-run 2026-12-08: the refused port was retried by the live reconnect loop first; its exhaustion
+     * (LIVE_RECONNECT_EXHAUSTED, which hands off only after a connection failure) started the hand-off, so the chain
+     * held no raw connection code and the viewer got "Can't play" with no Retry.
+     */
+    @Test
+    fun `an exhausted live reconnect loop is a connection cause`() {
+        val cause = HandoffDeadEndPolicy.connectionCause(
+            deadEnd,
+            listOf(failure(FailureCode.LIVE_RECONNECT_EXHAUSTED)),
+            lastAttemptReceivedBytes = false,
+        )
+        assertEquals("the reconnect give-up is what the viewer is told", FailureCode.LIVE_RECONNECT_EXHAUSTED, cause?.code)
+        assertEquals("reported terminal so no further hand-off starts", Retryability.FATAL, cause?.retryability)
+    }
+
     @Test
     fun `a chain with no connection failure keeps the dead end`() {
         assertNull(
