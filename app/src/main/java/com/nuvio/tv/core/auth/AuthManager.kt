@@ -623,36 +623,40 @@ class AuthManager @Inject constructor(
     }
 
     suspend fun exchangeTvLoginSession(code: String, deviceNonce: String): Result<Unit> {
-        return try {
-            val token = auth.currentAccessTokenOrNull()
-                ?: return Result.failure(Exception("Not authenticated"))
-            val payload = buildJsonObject {
-                put("code", code)
-                put("device_nonce", deviceNonce)
-            }.toString()
-            val backend = supabaseProvider.selectedBackend
-            val request = Request.Builder()
-                .url("${backend.normalizedSupabaseUrl}/functions/v1/tv-logins-exchange")
-                .header("apikey", backend.anonKey)
-                .header("Authorization", "Bearer $token")
-                .post(payload.toRequestBody("application/json".toMediaType()))
-                .build()
-            val body = withContext(Dispatchers.IO) {
-                httpClient.newCall(request).execute().use { response ->
-                    val responseBody = response.body?.string().orEmpty()
-                    if (!response.isSuccessful) {
-                        throw IllegalStateException("TV login exchange failed (${response.code}): $responseBody")
-                    }
-                    responseBody
+        // Bounded-load rule: "Signing in…" ends in success or a failure within the deadline. The OkHttp
+        // call carries its own whole-call limit (a blocking read ignores coroutine cancellation); the
+        // deadline covers the rest (token import, its user fetch). KMP twin: completeDeviceLinkWithin.
+        return completeTvLoginWithin(TvLoginCompletion.DEADLINE_MS, scope) { exchangeAndImport(code, deviceNonce) }
+            .onFailure { e -> Log.e(TAG, "Failed to exchange TV login session", e) }
+    }
+
+    private suspend fun exchangeAndImport(code: String, deviceNonce: String) {
+        val token = auth.currentAccessTokenOrNull()
+            ?: throw IllegalStateException("Not authenticated")
+        val payload = buildJsonObject {
+            put("code", code)
+            put("device_nonce", deviceNonce)
+        }.toString()
+        val backend = supabaseProvider.selectedBackend
+        val request = Request.Builder()
+            .url("${backend.normalizedSupabaseUrl}/functions/v1/tv-logins-exchange")
+            .header("apikey", backend.anonKey)
+            .header("Authorization", "Bearer $token")
+            .post(payload.toRequestBody("application/json".toMediaType()))
+            .build()
+        val body = withContext(Dispatchers.IO) {
+            val call = httpClient.newCall(request)
+            call.timeout().timeout(TvLoginCompletion.DEADLINE_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
+            call.execute().use { response ->
+                val responseBody = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    throw IllegalStateException("TV login exchange failed (${response.code}): $responseBody")
                 }
+                responseBody
             }
-            val result = json.decodeFromString<TvLoginExchangeResult>(body)
-            auth.importAuthToken(result.accessToken, result.refreshToken)
-            Result.success(Unit)
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to exchange TV login session", e)
-            Result.failure(e)
         }
+        val result = json.decodeFromString<TvLoginExchangeResult>(body)
+        auth.importAuthToken(result.accessToken, result.refreshToken)
     }
 
     /**
