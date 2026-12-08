@@ -3,6 +3,7 @@ package com.nuvio.tv.ui.screens.assistant
 import android.content.Context
 import android.os.SystemClock
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import com.nuvio.tv.BuildConfig
@@ -70,6 +71,9 @@ class AssistantEntryImpl @Inject constructor(
     private val handOff = MutableStateFlow<String?>(null)
     private val controller = MutableStateFlow<AssistantChatController?>(null)
 
+    /** Set by [Host] (the shell's navigation); the controller calls it after the panel closed. */
+    @Volatile private var signInNavigator: (() -> Unit)? = null
+
     private val activeProfile: StateFlow<AssistantProfile?> =
         combine(profileManager.profiles, profileManager.activeProfileId) { profiles, id ->
             profiles.firstOrNull { it.id == id }?.takeUnless { it.isKids }?.let { AssistantProfile(it.id.toString(), it.name) }
@@ -110,6 +114,8 @@ class AssistantEntryImpl @Inject constructor(
             handOff.value = url
         }
 
+        override fun isSignedInToTuvora(): Boolean = authManager.authState.value is AuthState.FullAccount
+
         override fun regionCode(): String? = Locale.getDefault().country.takeIf { it.length == 2 }
     }
 
@@ -136,6 +142,7 @@ class AssistantEntryImpl @Inject constructor(
         hourOfDay = { LocalTime.now().hour },
         newChatId = { UUID.randomUUID().toString() },
         prefs = PrefsAssistantPrefs(context),
+        onSignIn = { signInNavigator?.invoke() },
     ).also { controller.value = it }
 
     private fun newPairing(): TvPairingController = TvPairingController(
@@ -147,6 +154,7 @@ class AssistantEntryImpl @Inject constructor(
         nowMs = SystemClock::elapsedRealtime,
         scope = scope,
         onConnected = { email -> controller.value?.pairingDelivered(email) },
+        onNeedsTuvoraAccount = { controller.value?.tuvoraAccountRequired() },
     )
 
     override fun open() {
@@ -155,7 +163,8 @@ class AssistantEntryImpl @Inject constructor(
     }
 
     @Composable
-    override fun Host(onOpenTitle: (type: String, id: String, name: String) -> Unit) {
+    override fun Host(onOpenTitle: (type: String, id: String, name: String) -> Unit, onSignIn: () -> Unit) {
+        SideEffect { signInNavigator = onSignIn }
         val chat by controller.collectAsState()
         val current = chat ?: return
         val state by current.state.collectAsState()

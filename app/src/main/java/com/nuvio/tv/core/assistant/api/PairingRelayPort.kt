@@ -33,3 +33,16 @@ class PairingRelayException(val code: String) : Exception(code)
 fun interface PairingTelemetryPort {
     fun pairingEnded(outcome: String, seconds: Long)
 }
+
+/** Turns what the relay call threw into the code the pairing screen understands. */
+object PairingRelayErrors {
+    val KNOWN_CODES = listOf("too_many_pairings", "invalid_label", "invalid_public_key", "not_authenticated")
+
+    /**
+     * A code the server named in its message wins. Otherwise an HTTP 401 is "not_authenticated": PostgREST answers a
+     * missing or dead session with a 401 whose message names no code (F14), and reading that as a generic failure
+     * told a signed-out TV "couldn't get a code" with a Retry that can never work.
+     */
+    fun codeFor(statusCode: Int?, message: String?): String? =
+        KNOWN_CODES.firstOrNull { message?.contains(it) == true } ?: if (statusCode == 401) "not_authenticated" else null
+}

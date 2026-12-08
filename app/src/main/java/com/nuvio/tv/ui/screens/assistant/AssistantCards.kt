@@ -568,7 +568,7 @@ internal fun FailureCard(
             PanelButton(
                 AssistantCopy.action(action),
                 onClick = { controller.failureAction(turnId, action) },
-                primary = i == 0 && newest && failure.retry != RetryRule.Never,
+                primary = i == 0 && newest && (failure.retry != RetryRule.Never || action == FailureAction.SIGN_IN_TUVORA),
                 modifier = Modifier.fillMaxWidth().then(if (i == 0) main.orNone() else Modifier),
             )
         }

@@ -75,6 +75,8 @@ class TvPairingController(
     private val nowMs: () -> Long,
     private val scope: CoroutineScope,
     private val onConnected: (email: String?) -> Unit,
+    /** `create` answered "not signed in to Tuvora" (a 401): the panel shows its sign-in gate instead of a Retry that cannot work. */
+    private val onNeedsTuvoraAccount: () -> Unit = {},
 ) {
     private val _state = MutableStateFlow<PairingUi>(PairingUi.Creating)
     val state: StateFlow<PairingUi> = _state.asStateFlow()
@@ -120,13 +122,11 @@ class TvPairingController(
                     )
                 }
                 is LoadOutcome.Empty -> _state.value = PairingUi.CreateFailed(CreateFailure.FAILED)
-                is LoadOutcome.Failed -> _state.value = PairingUi.CreateFailed(
-                    when ((outcome.error as? PairingRelayException)?.code) {
-                        "too_many_pairings" -> CreateFailure.TOO_MANY
-                        "not_authenticated" -> CreateFailure.NOT_SIGNED_IN
-                        else -> CreateFailure.FAILED
-                    },
-                )
+                is LoadOutcome.Failed -> {
+                    val reason = createFailure((outcome.error as? PairingRelayException)?.code)
+                    _state.value = PairingUi.CreateFailed(reason)
+                    if (reason == CreateFailure.NOT_SIGNED_IN) onNeedsTuvoraAccount()
+                }
             }
         }
     }
@@ -263,6 +263,12 @@ class TvPairingController(
     }
 
     companion object {
+        fun createFailure(code: String?): CreateFailure = when (code) {
+            "too_many_pairings" -> CreateFailure.TOO_MANY
+            "not_authenticated" -> CreateFailure.NOT_SIGNED_IN
+            else -> CreateFailure.FAILED
+        }
+
         /** `tv_label` is 1–60 characters on the relay. */
         const val MAX_LABEL = 60
         const val FALLBACK_LABEL = "Android TV"

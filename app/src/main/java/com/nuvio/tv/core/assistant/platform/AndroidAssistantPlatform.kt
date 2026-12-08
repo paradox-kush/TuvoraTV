@@ -4,6 +4,7 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import com.nuvio.tv.core.assistant.api.PairingRelayErrors
 import com.nuvio.tv.core.assistant.api.PairingRelayException
 import com.nuvio.tv.core.assistant.api.PairingRelayPort
 import com.nuvio.tv.core.assistant.api.PairingTake
@@ -18,6 +19,7 @@ import com.nuvio.tv.core.assistant.connection.api.SiwcInstallRecord
 import com.nuvio.tv.core.assistant.connection.api.SiwcInstallStore
 import com.nuvio.tv.core.network.SyncBackendSupabaseProvider
 import com.posthog.PostHog
+import io.github.jan.supabase.exceptions.RestException
 import java.math.BigInteger
 import java.security.KeyFactory
 import java.security.KeyStore
@@ -192,7 +194,7 @@ class SupabasePairingRelay(private val supabase: SyncBackendSupabaseProvider) : 
     } catch (e: kotlinx.coroutines.CancellationException) {
         throw e
     } catch (e: Exception) {
-        val code = KNOWN_CODES.firstOrNull { e.message?.contains(it) == true }
+        val code = PairingRelayErrors.codeFor((e as? RestException)?.statusCode, e.message)
         Result.failure(if (code != null) PairingRelayException(code) else e)
     }
 
@@ -203,11 +205,6 @@ class SupabasePairingRelay(private val supabase: SyncBackendSupabaseProvider) : 
     }
 
     private fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
-
-    private companion object {
-        val KNOWN_CODES = listOf("too_many_pairings", "invalid_label", "invalid_public_key", "not_authenticated")
-
-    }
 }
 
 /** `assistant_tv_pairing` {outcome, surface, seconds}: no ids, no codes, no tokens (PAIRING_CONTRACT 5). */

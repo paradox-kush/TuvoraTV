@@ -113,6 +113,8 @@ object AssistantSmallTalkPolicy {
  * its one refresh-then-retry on a 401 (lane C1 note), so nothing here asks for another refresh.
  */
 object ConnectionFailurePolicy {
+    const val REASON_TUVORA_SIGNED_OUT = "tuvora_signed_out"
+
     fun decide(error: ConnectionError, webSearchRequested: Boolean): ErrorDecision = when (error) {
         ConnectionError.NotEligible -> AssistantErrorPolicy.onModelError(403, "subscription_sharing_user_not_eligible")
         ConnectionError.UsageLimitReached -> AssistantErrorPolicy.onModelError(429, "subscription_sharing_usage_limit_exceeded")
@@ -143,10 +145,10 @@ object ConnectionFailurePolicy {
     fun tools(error: ToolsError): AssistantFailure = when (error) {
         is ToolsError.RateLimited -> AssistantErrorPolicy.onToolError("rate_limited", error.retryAfterSeconds)
         ToolsError.Network -> AssistantErrorPolicy.offline()
-        // Signed out of Tuvora is not something ChatGPT can fix; T2's words ("That's on us") are the honest ones
-        // until the owner gives this its own copy (reported).
+        // Signed out of Tuvora: ChatGPT is fine and Retry cannot help. One button, Sign in to Tuvora (F17).
         ToolsError.NotSignedInToTuvora -> AssistantFailure(
-            FailureCopy.T2_TUVORA_DOWN, listOf(FailureAction.RETRY), RetryRule.Manual, reason = "tuvora_signed_out",
+            FailureCopy.A1_NEEDS_TUVORA_ACCOUNT, listOf(FailureAction.SIGN_IN_TUVORA), RetryRule.Never,
+            reason = REASON_TUVORA_SIGNED_OUT,
         )
         is ToolsError.Unavailable, is ToolsError.BadRequest, is ToolsError.ConfirmRefused ->
             AssistantErrorPolicy.onToolError("backend_unavailable")

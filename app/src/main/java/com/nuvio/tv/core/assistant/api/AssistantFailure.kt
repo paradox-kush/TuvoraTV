@@ -38,6 +38,9 @@ enum class FailureCopy {
     /** Undo found the thing changed since the apply (or already gone): putting it back would undo more than this. */
     U1_UNDO_CHANGED,
 
+    /** The Tuvora session is gone (a 401 from Tuvora's own server, not ChatGPT): Sign in, never Retry (F17). */
+    A1_NEEDS_TUVORA_ACCOUNT,
+
     /**
      * Not in PATTERN §6: OpenAI refused something about *our* request or our client (unsupported capability, wrong
      * route, `chatpass_v2_*`, `invalid_client`), or a region/policy block before the stream opened. It is a Tuvora
@@ -57,6 +60,9 @@ enum class FailureAction {
     OPEN_PLAYLIST_SETTINGS,
     PICK_ANOTHER_COUNTRY,
     OK,
+
+    /** Opens the TV's Tuvora sign-in (QR / code) screen. */
+    SIGN_IN_TUVORA,
 }
 
 sealed interface RetryRule {

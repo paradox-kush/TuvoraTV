@@ -1447,10 +1447,14 @@ open class MainActivity : ComponentActivity() {
 
                             // Ask's panel and connect screen: their own window over this screen, nothing while closed.
                             // A pick in an answer opens its details page on top of the screen Ask was opened over.
-                            assistantEntry.Host(onOpenTitle = { type, id, _ ->
-                                // Not single-top: picking from Ask while on another title's page keeps that page for Back.
-                                navController.navigate(Screen.Detail.createRoute(itemId = id, itemType = type))
-                            })
+                            assistantEntry.Host(
+                                onOpenTitle = { type, id, _ ->
+                                    // Not single-top: picking from Ask while on another title's page keeps that page for Back.
+                                    navController.navigate(Screen.Detail.createRoute(itemId = id, itemType = type))
+                                },
+                                // "Sign in to Tuvora" on Ask's gate: the same QR / code sign-in as Settings > Account.
+                                onSignIn = { navController.navigate(Screen.AuthQrSignIn.route) },
+                            )
 
                             val isTrailerPlaying by trailerPlayerPool.isTrailerPlaying.collectAsState()
                             LaunchedEffect(isTrailerPlaying) {

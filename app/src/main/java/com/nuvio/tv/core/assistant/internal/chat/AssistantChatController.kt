@@ -34,6 +34,8 @@ import com.nuvio.tv.core.assistant.connection.api.ConnectionStatus
 import com.nuvio.tv.core.assistant.connection.api.ResponsesInput
 import com.nuvio.tv.core.assistant.connection.api.ResponsesRequest
 import com.nuvio.tv.core.assistant.internal.AssistantErrorPolicy
+import com.nuvio.tv.core.assistant.internal.AskEntry
+import com.nuvio.tv.core.assistant.internal.AssistantEntryPolicy
 import com.nuvio.tv.core.assistant.internal.AssistantGreetingPolicy
 import com.nuvio.tv.core.assistant.internal.AssistantInstructions
 import com.nuvio.tv.core.assistant.internal.AssistantSmallTalkPolicy
@@ -109,6 +111,8 @@ class AssistantChatController(
     private val deviceTools: DeviceToolRunner? = null,
     /** "Use what I watched for suggestions" per profile (§4.6). */
     private val prefs: AssistantPrefsPort = MemoryAssistantPrefs(),
+    /** Takes the person to this TV's Tuvora sign-in (QR / code) screen. The panel closes first; Ask is re-checked on its next open. */
+    private val onSignIn: () -> Unit = {},
 ) {
     private val _state = MutableStateFlow(AssistantPanelState())
     val state: StateFlow<AssistantPanelState> = _state.asStateFlow()
@@ -159,16 +163,38 @@ class AssistantChatController(
     fun open() {
         val thread = _state.value.thread
         val keep = thread != null && ChatHistoryPolicy.onReopen(thread, nowMs()) == ReopenDecision.SAME_CHAT
+        // F14/F17: with no Tuvora account the gate shows first, so nothing is asked of the relay or of ChatGPT.
+        val gated = AssistantEntryPolicy.onOpen(host.isSignedInToTuvora()) == AskEntry.NeedsTuvoraAccount
         _state.update {
             it.copy(
                 open = true,
+                needsTuvoraAccount = gated,
+                connection = if (gated && it.connection is ConnectionUi.Pairing) ConnectionUi.SignedOut else it.connection,
                 screen = if (it.screen == PanelScreen.Chat) it.screen else PanelScreen.Chat,
                 thread = if (keep || thread?.workingTurn != null) thread else null,
                 greeting = AssistantGreetingPolicy.greeting(hourOfDay()),
             )
         }
         _isOpen.value = true
-        showDataNoticeIfNeeded()
+        if (!gated) showDataNoticeIfNeeded()
+    }
+
+    /** "Sign in to Tuvora": the panel closes and the TV's own sign-in screen opens. Back there returns to the app; Ask re-checks on its next open. */
+    fun signIn() {
+        close()
+        onSignIn()
+    }
+
+    /** Tuvora's relay answered 401 (pairing): the same gate as a signed-out open, with no ChatGPT step half done. */
+    fun tuvoraAccountRequired() {
+        connectJob?.cancel()
+        connectJob = null
+        _state.update {
+            it.copy(
+                needsTuvoraAccount = true,
+                connection = if (it.connection is ConnectionUi.Pairing) ConnectionUi.SignedOut else it.connection,
+            )
+        }
     }
 
     /** Closing keeps the chat and its draft; a working turn keeps running inside its deadlines (§2.3). */
@@ -283,6 +309,7 @@ class AssistantChatController(
             FailureAction.MANAGE_USAGE -> host.openInBrowser(MANAGE_USAGE_URL)
             FailureAction.DISCONNECT -> askDisconnect()
             FailureAction.CONTINUE_WITH_CHATGPT -> connect()
+            FailureAction.SIGN_IN_TUVORA -> signIn()
             FailureAction.OPEN_PLAYLIST_SETTINGS, FailureAction.PICK_ANOTHER_COUNTRY, FailureAction.OK -> editRequest(turnId)
         }
     }

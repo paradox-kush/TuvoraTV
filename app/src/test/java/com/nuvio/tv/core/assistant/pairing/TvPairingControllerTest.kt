@@ -87,6 +87,7 @@ class TvPairingControllerTest {
         val connection = FakeConnection()
         val telemetry = mutableListOf<Pair<String, Long>>()
         val connected = mutableListOf<String?>()
+        var needsAccount = 0
         val controller = TvPairingController(
             relay = relay,
             crypto = crypto,
@@ -96,6 +97,7 @@ class TvPairingControllerTest {
             nowMs = { scope.testScheduler.currentTime },
             scope = scope.backgroundScope,
             onConnected = { connected += it },
+            onNeedsTuvoraAccount = { needsAccount++ },
         )
 
         init {
@@ -112,6 +114,25 @@ class TvPairingControllerTest {
         backgroundScope.launch { rig.controller.pollWhileVisible() }
         runCurrent()
         return rig
+    }
+
+    @Test
+    fun `a signed-out create hands over to the sign-in gate and does not offer a Retry that cannot work`() = runTest {
+        val rig = Rig(this, id)
+        rig.relay.createError = PairingRelayException("not_authenticated")
+        rig.controller.start()
+        runCurrent()
+        assertEquals(PairingUi.CreateFailed(CreateFailure.NOT_SIGNED_IN), rig.controller.state.value)
+        assertEquals("the panel is told once", 1, rig.needsAccount)
+    }
+
+    @Test
+    fun `other create failures do not raise the sign-in gate`() = runTest {
+        val rig = Rig(this, id)
+        rig.relay.createError = PairingRelayException("too_many_pairings")
+        rig.controller.start()
+        runCurrent()
+        assertEquals(0, rig.needsAccount)
     }
 
     @Test

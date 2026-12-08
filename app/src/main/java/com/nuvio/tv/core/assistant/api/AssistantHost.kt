@@ -16,6 +16,12 @@ interface AssistantHostPort {
      */
     fun refreshSurface(surface: String)
 
+    /**
+     * Whether this device holds a full (non-anonymous) Tuvora session. Read when Ask opens, never polled: Ask needs
+     * the account's collections, rows and playlists, so without one it shows the sign-in gate instead of the chat.
+     */
+    fun isSignedInToTuvora(): Boolean = true
+
     /** The system browser (Manage usage, See ChatGPT plans). */
     fun openInBrowser(url: String)
 

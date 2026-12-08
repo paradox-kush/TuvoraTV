@@ -44,6 +44,12 @@ internal object AssistantCopy {
     const val CAPTION_MORE = "New chat, recent chats, settings"
 
     // First run, connect failures, plan notice (§4.1, §4.5)
+    const val NEEDS_ACCOUNT_TITLE = "Ask needs a Tuvora account"
+    const val NEEDS_ACCOUNT_BODY =
+        "Ask works on what's saved to your Tuvora account: your collections, Home rows and playlists. This TV isn't signed in to one."
+    const val NEEDS_ACCOUNT_NOTE = "Your chats stay on this TV."
+    const val SIGN_IN_TUVORA = "Sign in to Tuvora"
+    const val NOT_NOW = "Not now"
     const val CONNECT_PANEL_TITLE = "Ask about anything you watch"
     const val CONNECT_PANEL_BODY =
         "Tell Tuvora what you want — a collection, a tidier Home, a Live TV clean-up — and it sets it up. You check every change before it's saved."
@@ -103,7 +109,7 @@ internal object AssistantCopy {
     const val REFUSED = "What arrived couldn't be used, so nothing was connected. Make a new code and scan it again."
     fun createFailed(reason: CreateFailure): String = when (reason) {
         CreateFailure.TOO_MANY -> "This account has too many codes open. Wait a few minutes, then press Retry."
-        CreateFailure.NOT_SIGNED_IN -> "This TV isn't signed in to a Tuvora account. Sign in under Settings › Account, then press Retry."
+        CreateFailure.NOT_SIGNED_IN -> "This TV isn't signed in to a Tuvora account. Sign in to Tuvora first, then open Ask again."
         CreateFailure.FAILED -> "Couldn't get a code from Tuvora's server. Nothing was connected."
     }
     const val DEAD_END_TITLE = "This needs a phone or computer"
@@ -205,6 +211,7 @@ internal object AssistantCopy {
         FailureCopy.T8_TITLE_DATABASE -> "Couldn't reach the title database"
         FailureCopy.G1_SCRAMBLED -> "Couldn't show that answer"
         FailureCopy.U1_UNDO_CHANGED -> "Couldn't put it back"
+        FailureCopy.A1_NEEDS_TUVORA_ACCOUNT -> NEEDS_ACCOUNT_TITLE
     }
 
     fun failureBody(copy: FailureCopy, failure: AssistantFailure?): String = when (copy) {
@@ -233,6 +240,8 @@ internal object AssistantCopy {
         FailureCopy.G1_SCRAMBLED ->
             "ChatGPT replied, but not in a shape Tuvora can draw, and we don't show half an answer as if it were whole. Nothing was changed."
         FailureCopy.U1_UNDO_CHANGED -> "It changed after you applied it, or the time for Undo ran out. Nothing was changed."
+        FailureCopy.A1_NEEDS_TUVORA_ACCOUNT ->
+            "This TV is signed out of Tuvora, so Ask can't reach your collections, Home rows or playlists. Nothing was changed; your request is still here."
     }
 
     fun action(action: FailureAction): String = when (action) {
@@ -245,12 +254,14 @@ internal object AssistantCopy {
         FailureAction.OPEN_PLAYLIST_SETTINGS -> "Edit request"
         FailureAction.PICK_ANOTHER_COUNTRY -> "Pick another country"
         FailureAction.OK -> "OK"
+        FailureAction.SIGN_IN_TUVORA -> SIGN_IN_TUVORA
     }
 
     /** Every on-screen string, for the copy-rules test. */
     internal fun allFixed(): List<String> = listOf(
         PANEL_TITLE, ENTRY_LABEL, HEADER_PLAN, LIMIT_LINE, COMPOSER_PLACEHOLDER, MORE, NEW_CHAT, RECENT_CHATS, SETTINGS,
         MANAGE_USAGE, SEND, STOP, MIC, CLOSE, CAPTION_MIC, CAPTION_STOP, CAPTION_FIELD, CAPTION_SEND, CAPTION_MORE,
+        NEEDS_ACCOUNT_TITLE, NEEDS_ACCOUNT_BODY, NEEDS_ACCOUNT_NOTE, SIGN_IN_TUVORA, NOT_NOW,
         CONNECT_PANEL_TITLE, CONNECT_PANEL_BODY, CONNECT, RETRY, PLAN_NOTICE_TITLE, PLAN_NOTICE_BODY, GOT_IT, DATA_NOTICE,
         DATA_NOTICE_BANNER_TITLE, SETTINGS_WATCH_TITLE, SETTINGS_WATCH_BODY, DISCONNECT, EXPIRED_TITLE, EXPIRED_BODY,
         CONNECT_TITLE, CONNECT_STEP_1, CONNECT_STEP_2, CONNECT_STEP_3, CONNECT_COMPUTER, CONNECT_NO_DEVICE, NEW_CODE,

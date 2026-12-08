@@ -16,7 +16,9 @@ import org.junit.Assert.assertFalse
 import com.nuvio.tv.core.assistant.api.AssistantProfile
 import com.nuvio.tv.core.assistant.api.AssistantToolsPort
 import com.nuvio.tv.core.assistant.api.ChatHistoryStore
+import com.nuvio.tv.core.assistant.api.FailureAction
 import com.nuvio.tv.core.assistant.api.FailureCopy
+import com.nuvio.tv.core.assistant.api.RetryRule
 import com.nuvio.tv.core.assistant.api.PreviewStatus
 import com.nuvio.tv.core.assistant.api.Reply
 import com.nuvio.tv.core.assistant.api.StoredChat
@@ -133,6 +135,8 @@ class AssistantChatControllerTest {
         override fun refreshSurface(surface: String) { refreshed += surface }
         override fun openInBrowser(url: String) { opened += url }
         override fun regionCode(): String? = "gb"
+        var signedIn = true
+        override fun isSignedInToTuvora(): Boolean = signedIn
     }
 
     private class FakeDeviceData : AssistantDeviceDataPort {
@@ -152,6 +156,7 @@ class AssistantChatControllerTest {
         val history = FakeHistory()
         val host = FakeHost()
         private var ids = 0
+        var signIns = 0
         val controller = AssistantChatController(
             connection = connection,
             tools = tools,
@@ -165,6 +170,7 @@ class AssistantChatControllerTest {
                 data = device, nowMs = { BASE_MS }, zone = { ZoneOffset.UTC }, currentYear = { 2026 }, today = { "2026-12-05" }, region = { "GB" },
             ),
             prefs = prefs,
+            onSignIn = { signIns++ },
         )
         val thread get() = controller.state.value.thread
         val lastReply get() = thread?.turns?.last()?.reply
@@ -207,6 +213,84 @@ class AssistantChatControllerTest {
     }
 
     // ------------------------------------------------------------------ tests
+
+    // ------------------------------------------------------------------ F14 / F17: no Tuvora account
+
+    @Test
+    fun `opening Ask with no Tuvora account shows the gate and asks nothing`() = runTest {
+        val rig = Rig(this)
+        rig.host.signedIn = false
+        runCurrent()
+        rig.controller.open()
+        runCurrent()
+        assertTrue("the gate shows", rig.controller.state.value.needsTuvoraAccount)
+        assertTrue("the panel is open on it", rig.controller.state.value.open)
+        assertTrue("no model request", rig.connection.requests.isEmpty())
+        assertTrue("no tool call", rig.tools.calls.isEmpty())
+    }
+
+    @Test
+    fun `opening Ask with a Tuvora account shows no gate`() = runTest {
+        val rig = Rig(this)
+        runCurrent()
+        rig.controller.open()
+        assertFalse(rig.controller.state.value.needsTuvoraAccount)
+    }
+
+    @Test
+    fun `Sign in closes the panel and goes to the sign-in screen, then the next open re-checks`() = runTest {
+        val rig = Rig(this)
+        rig.host.signedIn = false
+        runCurrent()
+        rig.controller.open()
+        rig.controller.signIn()
+        assertEquals("one trip to sign-in", 1, rig.signIns)
+        assertFalse("the panel closed first", rig.controller.state.value.open)
+        rig.host.signedIn = true
+        rig.controller.open()
+        assertFalse("signed in on return: the gate is gone", rig.controller.state.value.needsTuvoraAccount)
+        assertTrue(rig.controller.state.value.open)
+    }
+
+    @Test
+    fun `Not now closes the panel without signing in`() = runTest {
+        val rig = Rig(this)
+        rig.host.signedIn = false
+        runCurrent()
+        rig.controller.open()
+        rig.controller.close()
+        assertFalse(rig.controller.state.value.open)
+        assertEquals(0, rig.signIns)
+    }
+
+    @Test
+    fun `a relay 401 during connect lands on the gate and leaves the pairing screen`() = runTest {
+        val rig = Rig(this)
+        runCurrent()
+        rig.controller.open()
+        rig.controller.connect()
+        assertIs<ConnectionUi.Pairing>(rig.controller.state.value.connection)
+        rig.controller.tuvoraAccountRequired()
+        assertTrue(rig.controller.state.value.needsTuvoraAccount)
+        assertEquals("back to the first-run text, nothing half connected", ConnectionUi.SignedOut, rig.controller.state.value.connection)
+    }
+
+    @Test
+    fun `a Tuvora 401 mid-chat is a sign-in card with no Retry, never the server-didn't-answer card`() = runTest {
+        val rig = Rig(this)
+        runCurrent()
+        rig.connection.scripts += callPreview()
+        rig.tools.answer(PREVIEW, ToolsResult.Err(ToolsError.NotSignedInToTuvora))
+        rig.controller.open()
+        rig.controller.send("Make a rainy Sunday collection")
+        runCurrent()
+        val failure = assertIs<Reply.Failed>(rig.lastReply).failure
+        assertEquals(FailureCopy.A1_NEEDS_TUVORA_ACCOUNT, failure.copy)
+        assertEquals(listOf(FailureAction.SIGN_IN_TUVORA), failure.actions)
+        assertEquals(RetryRule.Never, failure.retry)
+        rig.controller.failureAction(rig.thread!!.turns.last().id, FailureAction.SIGN_IN_TUVORA)
+        assertEquals(1, rig.signIns)
+    }
 
     @Test
     fun `a preview tool call settles a live preview card and never sends a confirm token`() = runTest {

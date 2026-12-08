@@ -13,6 +13,11 @@ data class AssistantPanelState(
     val widthDp: Int = AssistantPanelSizing.DEFAULT_WIDTH_DP,
     val fullWidth: Boolean = false,
     val connection: ConnectionUi = ConnectionUi.Checking,
+    /**
+     * No Tuvora account on this TV: the panel shows "Ask needs a Tuvora account" instead of anything else, before any
+     * relay or ChatGPT request (F14/F17). Evaluated when the panel opens and when a Tuvora call answers 401; never polled.
+     */
+    val needsTuvoraAccount: Boolean = false,
     val screen: PanelScreen = PanelScreen.Chat,
     val thread: AssistantThread? = null,
     /** The working turn's status line (fixed map, §4.1), null when nothing runs. */

@@ -168,6 +168,8 @@ private fun PanelSurface(
         Spacer(modifier = Modifier.height(NuvioTheme.spacing.sm))
         val connection = state.connection
         when {
+            // F14/F17: no Tuvora account. This comes first, so no relay or ChatGPT request is ever made for it.
+            state.needsTuvoraAccount -> NeedsAccountView(controller)
             // E2: the confirm is upstream's dialog over the screen it came from, never a screen of its own.
             state.screen == PanelScreen.ConfirmDisconnect -> {
                 SettingsView(state, controller)
@@ -540,6 +542,26 @@ private fun ColumnScope.SettingsView(state: AssistantPanelState, controller: Ass
 }
 
 // ------------------------------------------------------------------ before there is a chat (§4.1)
+
+/**
+ * "Ask needs a Tuvora account" (owner decision 2026-12-08, DR-56). Sign in to Tuvora has focus; Not now (and Back)
+ * closes. No Retry: nothing here can work until the TV has an account.
+ */
+@Composable
+private fun ColumnScope.NeedsAccountView(controller: AssistantChatController) {
+    val signIn = remember { FocusRequester() }
+    LaunchedEffect(Unit) { signIn.landFocus() }
+    Column(
+        modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(NuvioTheme.spacing.xxs),
+        verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md),
+    ) {
+        PanelCardTitle(AssistantCopy.NEEDS_ACCOUNT_TITLE)
+        ReplyText(AssistantCopy.NEEDS_ACCOUNT_BODY, color = NuvioTheme.colors.TextSecondary)
+        PanelNote(AssistantCopy.NEEDS_ACCOUNT_NOTE)
+        PanelButton(AssistantCopy.SIGN_IN_TUVORA, onClick = controller::signIn, primary = true, modifier = Modifier.fillMaxWidth().focusRequester(signIn))
+        PanelButton(AssistantCopy.NOT_NOW, onClick = controller::close, modifier = Modifier.fillMaxWidth())
+    }
+}
 
 /** What it is, what it costs, where the data goes, and one button: Connect ChatGPT opens the pairing screen. */
 @Composable
