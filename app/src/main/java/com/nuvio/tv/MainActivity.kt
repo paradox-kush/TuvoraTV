@@ -50,6 +50,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Home
@@ -252,6 +253,9 @@ private const val SIDEBAR_FOCUS_RECOVERY_ATTEMPTS = 15
 
 private const val MAX_SUPPORTED_FONT_SCALE = 1.15f
 
+/** The sidebar's "Ask" entry (fork): a pseudo-route that opens the assistant panel and is never navigated to. */
+private const val ASSISTANT_DRAWER_ROUTE = "assistant_panel"
+
 data class DrawerItem(
     val route: String,
     val label: String,
@@ -357,6 +361,10 @@ open class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var sportsAlertsUi: com.nuvio.tv.core.contracts.SportsAlertsUi
+
+    // Ask (fork): the sidebar entry opens the panel over the current screen instead of navigating (DR-47).
+    @Inject
+    lateinit var assistantEntry: com.nuvio.tv.core.contracts.AssistantEntry
     /*
      * Held in the activity, not in the player screen: the rewatch question has to survive navigation,
      * the way mobile holds it in `MainAppContent.kt`. `SimklRewatchConsentRepository` is a `@Singleton`
@@ -1217,6 +1225,7 @@ open class MainActivity : ComponentActivity() {
                         downloadsPort.snapshot.map { it.items.size }.distinctUntilChanged()
                     }.collectAsState(initial = downloadsPort.snapshot.value.items.size)
                     val showDownloads = com.nuvio.tv.core.downloads.api.DownloadActionsPolicy.showInSidebar(downloadsCount)
+                    val assistantAvailable by assistantEntry.available.collectAsState()
                     val drawerItems = remember(
                         strNavHome,
                         strNavDiscover,
@@ -1228,7 +1237,8 @@ open class MainActivity : ComponentActivity() {
                         strNavSports,
                         strNavDownloads,
                         showDownloads,
-                        discoverLocation
+                        discoverLocation,
+                        assistantAvailable
                     ) {
                         buildList {
                             add(
@@ -1254,6 +1264,15 @@ open class MainActivity : ComponentActivity() {
                                     iconRes = R.raw.sidebar_search
                                 )
                             )
+                            if (assistantAvailable) {
+                                add(
+                                    DrawerItem(
+                                        route = ASSISTANT_DRAWER_ROUTE,
+                                        label = "Ask",
+                                        icon = Icons.Default.AutoAwesome
+                                    )
+                                )
+                            }
                             add(
                                 DrawerItem(
                                     route = Screen.Library.route,
@@ -1365,7 +1384,9 @@ open class MainActivity : ComponentActivity() {
                                         activeProfileAvatarImageUrl = activeProfileAvatarImageUrl,
                                         showProfileSelector = profiles.size > 1,
                                         onSwitchProfile = handleSwitchProfile,
-                                        onNavigate = { optimisticRoute = it },
+                                        onNavigate = {
+                                            if (it == ASSISTANT_DRAWER_ROUTE) assistantEntry.open() else optimisticRoute = it
+                                        },
                                         onExitApp = handleExitApp
                                     )
                                 } else {
@@ -1384,7 +1405,9 @@ open class MainActivity : ComponentActivity() {
                                         activeProfileAvatarImageUrl = activeProfileAvatarImageUrl,
                                         showProfileSelector = profiles.size > 1,
                                         onSwitchProfile = handleSwitchProfile,
-                                        onNavigate = { optimisticRoute = it },
+                                        onNavigate = {
+                                            if (it == ASSISTANT_DRAWER_ROUTE) assistantEntry.open() else optimisticRoute = it
+                                        },
                                         onExitApp = handleExitApp
                                     )
                                 }
@@ -1421,6 +1444,17 @@ open class MainActivity : ComponentActivity() {
 
                             // Sports alerts: top-right, not focusable, never moves focus (hold OK acts, see dispatchKeyEvent).
                             sportsAlertsUi.BannerHost(this@Box)
+
+                            // Ask's panel and connect screen: their own window over this screen, nothing while closed.
+                            // A pick in an answer opens its details page on top of the screen Ask was opened over.
+                            assistantEntry.Host(
+                                onOpenTitle = { type, id, _ ->
+                                    // Not single-top: picking from Ask while on another title's page keeps that page for Back.
+                                    navController.navigate(Screen.Detail.createRoute(itemId = id, itemType = type))
+                                },
+                                // "Sign in to Tuvora" on Ask's gate: the same QR / code sign-in as Settings > Account.
+                                onSignIn = { navController.navigate(Screen.AuthQrSignIn.route) },
+                            )
 
                             val isTrailerPlaying by trailerPlayerPool.isTrailerPlaying.collectAsState()
                             LaunchedEffect(isTrailerPlaying) {
@@ -2610,6 +2644,8 @@ private fun navigateToDrawerRoute(
     currentRoute: String?,
     targetRoute: String
 ) {
+    // "Ask" is not a destination: onNavigate opened its panel over the current screen.
+    if (targetRoute == ASSISTANT_DRAWER_ROUTE) return
     if (currentRoute == targetRoute) {
         if (targetRoute == Screen.Home.route) {
             // Scroll Home to top by clearing saved focus/scroll state on the ViewModel.
