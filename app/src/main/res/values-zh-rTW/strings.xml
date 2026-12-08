@@ -3219,4 +3219,15 @@
     <string name="stream_test_error_connection">連線失敗。上次播放的串流連結可能已過期或無法存取。請重新播放影片並重試。</string>
 
     <string name="auth_qr_phone_hint">使用手機以電子郵件/密碼登入。電視保持 QR 碼方式以加快登入速度。</string>
+    <string name="layout_cw_sort_resume_first">從上次中斷處繼續</string>
+    <string name="layout_cw_sort_resume_first_desc">先顯示看到一半的內容，再顯示下一集。我們負責猜，你說了算。</string>
+    <string name="layout_section_tv_home">電視主畫面</string>
+    <string name="layout_section_tv_home_desc">Tuvora 會在電視內建的主畫面上放什麼</string>
+    <string name="layout_tv_home_show">在電視主畫面上顯示</string>
+    <string name="layout_tv_home_show_sub">將「繼續觀看」放入電視的「接著播放」列，無需開啟 Tuvora 即可繼續。拿著遙控器的人都看得到。</string>
+    <string name="layout_tv_home_next_episodes">包含下一集</string>
+    <string name="layout_tv_home_next_episodes_sub">為你已看完某一集的影集加入下一集。僅限已播出的。</string>
+    <string name="calendar_reminder_card_one">有新一集已播出</string>
+    <string name="calendar_reminder_card_many">有 %1$d 集新內容已播出</string>
+    <string name="calendar_corner_many">有 %1$d 集新內容已播出</string>
 </resources>

@@ -3439,4 +3439,15 @@
     <string name="sub_mode_standard">Padrão (Cues)</string>
     <string name="sub_mode_standard_sub">Renderização básica sem animações</string>
     <string name="sub_mode_overlay_canvas_sub">Suporte HDR com renderização em canvas. Pode bloquear a interface.</string>
+    <string name="layout_cw_sort_resume_first">Continuar de onde parei</string>
+    <string name="layout_cw_sort_resume_first_desc">Primeiro o que ficou pela metade, depois os próximos episódios. A gente chuta; você manda.</string>
+    <string name="layout_section_tv_home">Tela inicial da TV</string>
+    <string name="layout_section_tv_home_desc">O que o Tuvora coloca na tela inicial da sua TV</string>
+    <string name="layout_tv_home_show">Mostrar na tela inicial da TV</string>
+    <string name="layout_tv_home_show_sub">Coloca o Continuar Assistindo na linha Reproduzir a seguir da sua TV para você retomar sem abrir o Tuvora. Qualquer pessoa com o controle remoto pode ver.</string>
+    <string name="layout_tv_home_next_episodes">Incluir próximos episódios</string>
+    <string name="layout_tv_home_next_episodes_sub">Adiciona o próximo episódio das séries das quais você terminou um. Só os que já foram ao ar.</string>
+    <string name="calendar_reminder_card_one">Um novo episódio foi ao ar</string>
+    <string name="calendar_reminder_card_many">%1$d novos episódios foram ao ar</string>
+    <string name="calendar_corner_many">%1$d novos episódios foram ao ar</string>
 </resources>

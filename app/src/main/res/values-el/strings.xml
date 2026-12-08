@@ -3499,4 +3499,15 @@
     <string name="sub_startup_mode_preferred_desc">Προφόρτωση υπότιτλων πρόσθετου πριν την αναπαραγωγή και επισύναψη κομματιών προτιμώμενης/δευτερεύουσας γλώσσας.</string>
     <string name="sub_startup_mode_all_desc">Προφόρτωση και επισύναψη όλων των υπότιτλων πρόσθετου πριν την αναπαραγωγή. Πιο αργή εκκίνηση.</string>
     <string name="auth_qr_phone_hint">Χρησιμοποιήστε το κινητό σας για σύνδεση με email/κωδικό. Η TV παραμένει μόνο με QR για γρηγορότερη σύνδεση.</string>
+    <string name="layout_cw_sort_resume_first">Συνέχεια από εκεί που σταμάτησα</string>
+    <string name="layout_cw_sort_resume_first_desc">Πρώτα όσα είδες στη μέση, μετά τα επόμενα επεισόδια. Εμείς μαντεύουμε· εσύ αποφασίζεις.</string>
+    <string name="layout_section_tv_home">Αρχική οθόνη τηλεόρασης</string>
+    <string name="layout_section_tv_home_desc">Τι βάζει το Tuvora στην αρχική οθόνη της τηλεόρασής σου</string>
+    <string name="layout_tv_home_show">Εμφάνιση στην αρχική οθόνη της τηλεόρασης</string>
+    <string name="layout_tv_home_show_sub">Βάζει τη Συνέχεια παρακολούθησης στη γραμμή «Επόμενη αναπαραγωγή» της τηλεόρασής σου, ώστε να συνεχίζεις χωρίς να ανοίξεις το Tuvora. Όποιος κρατά το τηλεχειριστήριο μπορεί να το δει.</string>
+    <string name="layout_tv_home_next_episodes">Συμπερίληψη επόμενων επεισοδίων</string>
+    <string name="layout_tv_home_next_episodes_sub">Προσθέτει το επόμενο επεισόδιο σειρών από τις οποίες έχεις τελειώσει ένα. Μόνο όσα έχουν προβληθεί.</string>
+    <string name="calendar_reminder_card_one">Προβλήθηκε ένα νέο επεισόδιο</string>
+    <string name="calendar_reminder_card_many">Προβλήθηκαν %1$d νέα επεισόδια</string>
+    <string name="calendar_corner_many">Προβλήθηκαν %1$d νέα επεισόδια</string>
 </resources>

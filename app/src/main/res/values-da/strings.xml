@@ -2690,4 +2690,15 @@
     <string name="detail_tmdb_fallback_title">TMDB %1$d</string>
     <string name="collections_editor_tmdb_collection_fallback">TMDB Collection %1$d</string>
     <string name="auth_qr_phone_hint">Brug din telefon til at logge ind med e-mail/adgangskode. TV bruger kun QR for hurtigere login.</string>
+    <string name="layout_cw_sort_resume_first">Fortsæt hvor jeg slap</string>
+    <string name="layout_cw_sort_resume_first_desc">Halvsete ting først, så næste afsnit. Vi gætter; du bestemmer.</string>
+    <string name="layout_section_tv_home">TV\'ets startskærm</string>
+    <string name="layout_section_tv_home_desc">Hvad Tuvora lægger på dit TV\'s egen startskærm</string>
+    <string name="layout_tv_home_show">Vis på TV\'ets startskærm</string>
+    <string name="layout_tv_home_show_sub">Lægger Fortsæt med at se i dit TV\'s Afspil næste-række, så du kan fortsætte uden at åbne Tuvora. Alle med fjernbetjeningen kan se det.</string>
+    <string name="layout_tv_home_next_episodes">Medtag næste afsnit</string>
+    <string name="layout_tv_home_next_episodes_sub">Tilføjer næste afsnit af serier, du har set et afsnit af. Kun dem, der er sendt.</string>
+    <string name="calendar_reminder_card_one">Et nyt afsnit er sendt</string>
+    <string name="calendar_reminder_card_many">%1$d nye afsnit er sendt</string>
+    <string name="calendar_corner_many">%1$d nye afsnit er sendt</string>
 </resources>

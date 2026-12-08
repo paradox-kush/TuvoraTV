@@ -3620,4 +3620,15 @@
     <string name="sub_mode_standard">Štandardné titulky</string>
     <string name="sub_mode_standard_sub">Základné renderovanie titulkov bez podpory animácií. Najkompatibilnejšie.</string>
     <string name="sub_mode_overlay_canvas_sub">Podpora HDR s Canvas renderovaním. Môže blokovať UI vlákno.</string>
+    <string name="layout_cw_sort_resume_first">Pokračovať, kde som skončil</string>
+    <string name="layout_cw_sort_resume_first_desc">Najprv rozpozerané veci, potom ďalšie epizódy. My hádame, ty rozhoduješ.</string>
+    <string name="layout_section_tv_home">Domovská obrazovka TV</string>
+    <string name="layout_section_tv_home_desc">Čo Tuvora dáva na domovskú obrazovku tvojho televízora</string>
+    <string name="layout_tv_home_show">Zobraziť na domovskej obrazovke TV</string>
+    <string name="layout_tv_home_show_sub">Dá Pokračovať v sledovaní do riadka Prehrať ďalej na tvojom televízore, aby si mohol pokračovať bez otvorenia Tuvory. Vidí to každý, kto drží ovládač.</string>
+    <string name="layout_tv_home_next_episodes">Zahrnúť ďalšie epizódy</string>
+    <string name="layout_tv_home_next_episodes_sub">Pridá ďalšiu epizódu seriálov, z ktorých si dopozeral jednu. Len tie, ktoré už vyšli.</string>
+    <string name="calendar_reminder_card_one">Vyšla nová epizóda</string>
+    <string name="calendar_reminder_card_many">Vyšlo %1$d nových epizód</string>
+    <string name="calendar_corner_many">Vyšlo %1$d nových epizód</string>
 </resources>

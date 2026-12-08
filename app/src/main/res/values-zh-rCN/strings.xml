@@ -3219,4 +3219,15 @@
     <string name="stream_test_error_connection">连接失败。上次播放的流链接可能已过期或无法访问。请重新播放视频并重试。</string>
 
     <string name="auth_qr_phone_hint">使用手机以电子邮件/密码登录。电视保持 QR 码方式以加快登录速度。</string>
+    <string name="layout_cw_sort_resume_first">从上次中断处继续</string>
+    <string name="layout_cw_sort_resume_first_desc">先显示看了一半的内容，再显示下一集。我们负责猜，你说了算。</string>
+    <string name="layout_section_tv_home">电视主屏幕</string>
+    <string name="layout_section_tv_home_desc">Tuvora 会在电视自带的主屏幕上放什么</string>
+    <string name="layout_tv_home_show">在电视主屏幕上显示</string>
+    <string name="layout_tv_home_show_sub">将“继续观看”放入电视的“接着播放”行，无需打开 Tuvora 即可继续。拿着遥控器的人都能看到。</string>
+    <string name="layout_tv_home_next_episodes">包含下一集</string>
+    <string name="layout_tv_home_next_episodes_sub">为你已看完某一集的剧集添加下一集。仅限已播出的。</string>
+    <string name="calendar_reminder_card_one">有新一集已播出</string>
+    <string name="calendar_reminder_card_many">有 %1$d 集新内容已播出</string>
+    <string name="calendar_corner_many">有 %1$d 集新内容已播出</string>
 </resources>

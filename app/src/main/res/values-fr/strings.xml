@@ -3597,4 +3597,15 @@
     <string name="sub_mode_standard">Sous-titres standard</string>
     <string name="sub_mode_standard_sub">Rendu basique des sous-titres sans prise en charge des animations. Le plus compatible.</string>
     <string name="sub_mode_overlay_canvas_sub">Prise en charge du HDR avec rendu Canvas. Peut bloquer le thread de l’interface.</string>
+    <string name="layout_cw_sort_resume_first">Reprendre là où je me suis arrêté</string>
+    <string name="layout_cw_sort_resume_first_desc">D\'abord ce que vous avez commencé, puis les épisodes suivants. On devine ; vous tranchez.</string>
+    <string name="layout_section_tv_home">Écran d\'accueil de la TV</string>
+    <string name="layout_section_tv_home_desc">Ce que Tuvora place sur l\'écran d\'accueil de votre TV</string>
+    <string name="layout_tv_home_show">Afficher sur l\'écran d\'accueil de la TV</string>
+    <string name="layout_tv_home_show_sub">Place Continuer à regarder dans la rangée Lire ensuite de votre TV pour reprendre sans ouvrir Tuvora. Quiconque tient la télécommande peut le voir.</string>
+    <string name="layout_tv_home_next_episodes">Inclure les épisodes suivants</string>
+    <string name="layout_tv_home_next_episodes_sub">Ajoute l\'épisode suivant des séries dont vous avez terminé un épisode. Uniquement ceux déjà diffusés.</string>
+    <string name="calendar_reminder_card_one">Un nouvel épisode a été diffusé</string>
+    <string name="calendar_reminder_card_many">%1$d nouveaux épisodes ont été diffusés</string>
+    <string name="calendar_corner_many">%1$d nouveaux épisodes ont été diffusés</string>
 </resources>

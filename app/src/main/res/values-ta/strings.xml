@@ -2249,4 +2249,15 @@
     <string name="trakt_library_error_fetch_list_items">பட்டியல் உருப்படிகளைப் பெற முடியவில்லை</string>
 
     <string name="auth_qr_phone_hint">மின்னஞ்சல்/கடவுச்சொல் மூலம் உள்நுழைய உங்கள் கைபேசியைப் பயன்படுத்தவும். வேகமான உள்நுழைவுக்காக தொலைக்காட்சி க்யூஆர் மட்டும் பயன்படுத்தும்.</string>
+    <string name="layout_cw_sort_resume_first">விட்ட இடத்திலிருந்து தொடர்க</string>
+    <string name="layout_cw_sort_resume_first_desc">பாதி பார்த்தவை முதலில், பிறகு அடுத்த எபிசோட்கள். நாங்கள் ஊகிக்கிறோம்; முடிவு உங்களுடையது.</string>
+    <string name="layout_section_tv_home">டிவி முகப்புத் திரை</string>
+    <string name="layout_section_tv_home_desc">உங்கள் டிவியின் சொந்த முகப்புத் திரையில் Tuvora எதை வைக்கிறது</string>
+    <string name="layout_tv_home_show">டிவி முகப்புத் திரையில் காட்டு</string>
+    <string name="layout_tv_home_show_sub">தொடர்ந்து பார்ப்பதை உங்கள் டிவியின் Play Next வரிசையில் வைக்கிறது; Tuvora ஐத் திறக்காமலே தொடரலாம். ரிமோட்டை வைத்திருக்கும் யாரும் இதைப் பார்க்கலாம்.</string>
+    <string name="layout_tv_home_next_episodes">அடுத்த எபிசோட்களைச் சேர்</string>
+    <string name="layout_tv_home_next_episodes_sub">நீங்கள் ஒரு எபிசோடை முடித்த நிகழ்ச்சிகளின் அடுத்த எபிசோடைச் சேர்க்கிறது. ஒளிபரப்பானவை மட்டும்.</string>
+    <string name="calendar_reminder_card_one">புதிய எபிசோட் ஒளிபரப்பானது</string>
+    <string name="calendar_reminder_card_many">%1$d புதிய எபிசோட்கள் ஒளிபரப்பாயின</string>
+    <string name="calendar_corner_many">%1$d புதிய எபிசோட்கள் ஒளிபரப்பாயின</string>
 </resources>

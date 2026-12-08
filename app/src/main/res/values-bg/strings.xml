@@ -3410,4 +3410,15 @@
     <string name="sub_mode_standard">Standard Cues</string>
     <string name="sub_mode_standard_sub">Основно рендиране на субтитри без поддръжка на анимации. Най-съвместимо.</string>
     <string name="sub_mode_overlay_canvas_sub">HDR поддръжка с canvas рендиране. Може да блокира UI нишката.</string>
+    <string name="layout_cw_sort_resume_first">Продължи от където спрях</string>
+    <string name="layout_cw_sort_resume_first_desc">Първо наполовина гледаното, после следващите епизоди. Ние гадаем, ти решаваш.</string>
+    <string name="layout_section_tv_home">Начален екран на телевизора</string>
+    <string name="layout_section_tv_home_desc">Какво Tuvora слага на началния екран на телевизора ти</string>
+    <string name="layout_tv_home_show">Показване на началния екран на телевизора</string>
+    <string name="layout_tv_home_show_sub">Показва „Продължи да гледаш“ в реда „Пусни следващото“ на телевизора ти, за да продължиш без да отваряш Tuvora. Всеки с дистанционното може да го види.</string>
+    <string name="layout_tv_home_next_episodes">Включи следващите епизоди</string>
+    <string name="layout_tv_home_next_episodes_sub">Добавя следващия епизод на сериали, от които си гледал един. Само излъчените.</string>
+    <string name="calendar_reminder_card_one">Излъчен е нов епизод</string>
+    <string name="calendar_reminder_card_many">Излъчени са %1$d нови епизода</string>
+    <string name="calendar_corner_many">Излъчени са %1$d нови епизода</string>
 </resources>

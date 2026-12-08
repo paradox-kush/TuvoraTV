@@ -3588,4 +3588,15 @@
     <string name="sub_startup_mode_preferred_desc">משוך כתוביות תוסף מראש, לפני ההפעלה, וצרף רצועות בשפה המועדפת והמשנית שלך.</string>
     <string name="sub_startup_mode_all_desc">משוך את כל כתוביות התוסף לפני ההפעלה. האיטי מבין שלושת המצבים.</string>
     <string name="auth_qr_phone_hint">השתמש בטלפון שלך והתחבר עם אימייל וסיסמה.</string>
+    <string name="layout_cw_sort_resume_first">להמשיך מהמקום שעצרתי</string>
+    <string name="layout_cw_sort_resume_first_desc">קודם מה שנצפה למחצה, אחר כך הפרקים הבאים. אנחנו מנחשים; אתם מחליטים.</string>
+    <string name="layout_section_tv_home">מסך הבית של הטלוויזיה</string>
+    <string name="layout_section_tv_home_desc">מה Tuvora מציבה במסך הבית של הטלוויזיה שלכם</string>
+    <string name="layout_tv_home_show">הצגה במסך הבית של הטלוויזיה</string>
+    <string name="layout_tv_home_show_sub">מציב את "המשך בצפייה" בשורת "ההפעלה הבאה" של הטלוויזיה כדי שתוכלו להמשיך בלי לפתוח את Tuvora. כל מי שמחזיק את השלט יכול לראות את זה.</string>
+    <string name="layout_tv_home_next_episodes">לכלול פרקים הבאים</string>
+    <string name="layout_tv_home_next_episodes_sub">מוסיף את הפרק הבא של סדרות שסיימתם בהן פרק. רק פרקים ששודרו.</string>
+    <string name="calendar_reminder_card_one">שודר פרק חדש</string>
+    <string name="calendar_reminder_card_many">שודרו %1$d פרקים חדשים</string>
+    <string name="calendar_corner_many">שודרו %1$d פרקים חדשים</string>
 </resources>

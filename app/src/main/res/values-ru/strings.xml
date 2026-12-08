@@ -3105,4 +3105,15 @@
     <string name="stream_test_error_connection">Ошибка соединения. Возможно, ссылка на последний воспроизведённый поток устарела или недоступна. Воспроизведите видео заново и повторите попытку.</string>
 
     <string name="auth_qr_phone_hint">Используйте телефон для входа с email/паролем. На ТВ оставлен только вход по QR для ускорения.</string>
+    <string name="layout_cw_sort_resume_first">Продолжить с того места, где остановился</string>
+    <string name="layout_cw_sort_resume_first_desc">Сначала недосмотренное, затем следующие эпизоды. Мы угадываем, решаете вы.</string>
+    <string name="layout_section_tv_home">Главный экран телевизора</string>
+    <string name="layout_section_tv_home_desc">Что Tuvora размещает на главном экране вашего телевизора</string>
+    <string name="layout_tv_home_show">Показывать на главном экране телевизора</string>
+    <string name="layout_tv_home_show_sub">Добавляет «Продолжить просмотр» в ряд «Далее» на вашем телевизоре, чтобы вы продолжали, не открывая Tuvora. Любой, у кого в руках пульт, это увидит.</string>
+    <string name="layout_tv_home_next_episodes">Включать следующие эпизоды</string>
+    <string name="layout_tv_home_next_episodes_sub">Добавляет следующий эпизод сериалов, один из которых вы досмотрели. Только уже вышедшие.</string>
+    <string name="calendar_reminder_card_one">Вышел новый эпизод</string>
+    <string name="calendar_reminder_card_many">Вышло новых эпизодов: %1$d</string>
+    <string name="calendar_corner_many">Вышло новых эпизодов: %1$d</string>
 </resources>

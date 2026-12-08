@@ -3597,4 +3597,15 @@
     <string name="sub_mode_standard">Phụ đề tiêu chuẩn</string>
     <string name="sub_mode_standard_sub">Kết xuất phụ đề cơ bản, không hỗ trợ hoạt ảnh. Tương thích cao nhất.</string>
     <string name="sub_mode_overlay_canvas_sub">Hỗ trợ HDR khi kết xuất bằng vùng vẽ. Có thể làm nghẽn luồng giao diện người dùng.</string>
+    <string name="layout_cw_sort_resume_first">Xem tiếp từ chỗ tôi dừng</string>
+    <string name="layout_cw_sort_resume_first_desc">Phim xem dở lên trước, rồi đến các tập tiếp theo. Chúng tôi đoán; bạn quyết định.</string>
+    <string name="layout_section_tv_home">Màn hình chính của TV</string>
+    <string name="layout_section_tv_home_desc">Những gì Tuvora đặt lên màn hình chính của TV bạn</string>
+    <string name="layout_tv_home_show">Hiện trên màn hình chính của TV</string>
+    <string name="layout_tv_home_show_sub">Đặt Tiếp tục xem vào hàng Phát tiếp theo trên TV của bạn để xem tiếp mà không cần mở Tuvora. Ai cầm điều khiển cũng nhìn thấy.</string>
+    <string name="layout_tv_home_next_episodes">Gồm các tập tiếp theo</string>
+    <string name="layout_tv_home_next_episodes_sub">Thêm tập tiếp theo của các chương trình bạn đã xem xong một tập. Chỉ những tập đã phát sóng.</string>
+    <string name="calendar_reminder_card_one">Đã phát sóng một tập mới</string>
+    <string name="calendar_reminder_card_many">Đã phát sóng %1$d tập mới</string>
+    <string name="calendar_corner_many">Đã phát sóng %1$d tập mới</string>
 </resources>

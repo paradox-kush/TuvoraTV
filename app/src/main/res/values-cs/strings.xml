@@ -2825,4 +2825,15 @@
     <string name="stream_test_error_connection">Připojení selhalo. Platnost posledního přehraného odkazu na stream mohla vypršet, nebo je nedostupný. Přehrajte prosím video znovu a zkuste to opět.</string>
 
     <string name="auth_qr_phone_hint">Pro přihlášení e-mailem/heslem použijte telefon. TV zůstává pouze QR pro rychlejší přihlášení.</string>
+    <string name="layout_cw_sort_resume_first">Pokračovat tam, kde jsem skončil</string>
+    <string name="layout_cw_sort_resume_first_desc">Nejdřív rozkoukané věci, pak další epizody. My hádáme, ty rozhoduješ.</string>
+    <string name="layout_section_tv_home">Domovská obrazovka TV</string>
+    <string name="layout_section_tv_home_desc">Co Tuvora dává na domovskou obrazovku tvé televize</string>
+    <string name="layout_tv_home_show">Zobrazit na domovské obrazovce TV</string>
+    <string name="layout_tv_home_show_sub">Dá Pokračovat ve sledování do řádku Přehrát další na tvé televizi, takže pokračuješ bez otevření Tuvory. Vidí to každý, kdo drží ovladač.</string>
+    <string name="layout_tv_home_next_episodes">Zahrnout další epizody</string>
+    <string name="layout_tv_home_next_episodes_sub">Přidá další epizodu seriálů, z nichž jsi dokoukal jednu. Jen ty, které už vyšly.</string>
+    <string name="calendar_reminder_card_one">Vyšla nová epizoda</string>
+    <string name="calendar_reminder_card_many">Vyšlo %1$d nových epizod</string>
+    <string name="calendar_corner_many">Vyšlo %1$d nových epizod</string>
 </resources>

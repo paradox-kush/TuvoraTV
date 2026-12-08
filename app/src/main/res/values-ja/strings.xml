@@ -3422,4 +3422,15 @@
     <string name="stream_resume_from_time">%1$s から再開</string>
     <string name="stream_resume_from_percent">%1$d%% から再開</string>
     <string name="auth_qr_phone_hint">スマートフォンを使ってメール/パスワードでサインイン。TVはQRからのログインのみ対応</string>
+    <string name="layout_cw_sort_resume_first">続きから再生</string>
+    <string name="layout_cw_sort_resume_first_desc">途中まで見た作品を先に、そのあとに次のエピソードを表示します。予想は私たち、決めるのはあなた。</string>
+    <string name="layout_section_tv_home">テレビのホーム画面</string>
+    <string name="layout_section_tv_home_desc">Tuvora がテレビ本体のホーム画面に表示する内容</string>
+    <string name="layout_tv_home_show">テレビのホーム画面に表示</string>
+    <string name="layout_tv_home_show_sub">「視聴を続ける」をテレビの「次に再生」の行に表示するので、Tuvora を開かずに続きを再生できます。リモコンを持っている人なら誰でも見られます。</string>
+    <string name="layout_tv_home_next_episodes">次のエピソードを含める</string>
+    <string name="layout_tv_home_next_episodes_sub">1話でも見終えた番組の次のエピソードを追加します。放送済みのものだけです。</string>
+    <string name="calendar_reminder_card_one">新しいエピソードが放送されました</string>
+    <string name="calendar_reminder_card_many">新しいエピソードが%1$d件放送されました</string>
+    <string name="calendar_corner_many">新しいエピソードが%1$d件放送されました</string>
 </resources>

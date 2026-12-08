@@ -1113,4 +1113,15 @@
     <string name="playback_player_auto">Automatisk (Best for innhold)</string>
     <string name="playback_player_auto_desc">ExoPlayer for filmer og serier · MPV for anime</string>
     <string name="auth_qr_phone_hint">Bruk telefonen din for å logge inn med e-post/passord. TV forblir QR-only for raskere pålogging.</string>
+    <string name="layout_cw_sort_resume_first">Fortsett der jeg slapp</string>
+    <string name="layout_cw_sort_resume_first_desc">Halvsett først, så neste episoder. Vi gjetter; du bestemmer.</string>
+    <string name="layout_section_tv_home">TV-ens startskjerm</string>
+    <string name="layout_section_tv_home_desc">Hva Tuvora legger på TV-ens egen startskjerm</string>
+    <string name="layout_tv_home_show">Vis på TV-ens startskjerm</string>
+    <string name="layout_tv_home_show_sub">Legger Fortsett å se i TV-ens Spill neste-rad, så du kan fortsette uten å åpne Tuvora. Alle som holder fjernkontrollen, kan se det.</string>
+    <string name="layout_tv_home_next_episodes">Ta med neste episoder</string>
+    <string name="layout_tv_home_next_episodes_sub">Legger til neste episode av serier du har sett en episode av. Bare de som er sendt.</string>
+    <string name="calendar_reminder_card_one">En ny episode er sendt</string>
+    <string name="calendar_reminder_card_many">%1$d nye episoder er sendt</string>
+    <string name="calendar_corner_many">%1$d nye episoder er sendt</string>
 </resources>

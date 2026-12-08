@@ -2881,4 +2881,15 @@
     <string name="stream_test_video_bitrate">Bitrate mesatar i videos: %1$s</string>
     <string name="stream_test_error_connection">Lidhja dështoi. Lidhja e transmetimit të luajtur së fundi mund të ketë skaduar ose të jetë e paarritshme. Ju lutemi luajeni videon përsëri dhe provoni sërish.</string>
     <string name="auth_qr_phone_hint">Përdor telefonin për të hyrë me email/fjalëkalim. TV-ja mbetet vetëm me QR për hyrje më të shpejtë.</string>
+    <string name="layout_cw_sort_resume_first">Vazhdo aty ku e lashë</string>
+    <string name="layout_cw_sort_resume_first_desc">Së pari ato që i ke parë përgjysmë, pastaj episodet e radhës. Ne hamendësojmë; ti vendos.</string>
+    <string name="layout_section_tv_home">Ekrani kryesor i TV-së</string>
+    <string name="layout_section_tv_home_desc">Çfarë vendos Tuvora në ekranin kryesor të TV-së tënde</string>
+    <string name="layout_tv_home_show">Shfaq në ekranin kryesor të TV-së</string>
+    <string name="layout_tv_home_show_sub">E vendos Vazhdo shikimin në rreshtin Luaj më pas të TV-së tënde, që të vazhdosh pa hapur Tuvorën. Kushdo që mban telekomandën mund ta shohë.</string>
+    <string name="layout_tv_home_next_episodes">Përfshi episodet e radhës</string>
+    <string name="layout_tv_home_next_episodes_sub">Shton episodin e radhës të serialeve nga të cilat ke përfunduar një. Vetëm ato që janë transmetuar.</string>
+    <string name="calendar_reminder_card_one">U transmetua një episod i ri</string>
+    <string name="calendar_reminder_card_many">U transmetuan %1$d episode të reja</string>
+    <string name="calendar_corner_many">U transmetuan %1$d episode të reja</string>
 </resources>
