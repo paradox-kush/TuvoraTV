@@ -1490,7 +1490,7 @@
     <string name="layout_tv_home_show_sub">Stavlja Nastavak gledanja u red Sljedeće za reprodukciju na tvom TV-u da možeš nastaviti bez otvaranja Tuvore. Svako ko drži daljinski može ga vidjeti.</string>
     <string name="layout_tv_home_next_episodes">Uključi sljedeće epizode</string>
     <string name="layout_tv_home_next_episodes_sub">Dodaje sljedeću epizodu serija od kojih si završio jednu. Samo one koje su već emitovane.</string>
-    <string name="calendar_reminder_card_one">Emitovana je nova epizoda</string>
-    <string name="calendar_reminder_card_many">Emitovano je %1$d novih epizoda</string>
-    <string name="calendar_corner_many">Emitovano je %1$d novih epizoda</string>
+    <string name="calendar_reminder_card_one">Dostupna je nova epizoda</string>
+    <string name="calendar_reminder_card_many">Dostupno je %1$d novih epizoda</string>
+    <string name="calendar_corner_many">Dostupno je %1$d novih epizoda</string>
 </resources>

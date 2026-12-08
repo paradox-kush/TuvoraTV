@@ -3507,7 +3507,7 @@
     <string name="layout_tv_home_show_sub">Βάζει τη Συνέχεια παρακολούθησης στη γραμμή «Επόμενη αναπαραγωγή» της τηλεόρασής σου, ώστε να συνεχίζεις χωρίς να ανοίξεις το Tuvora. Όποιος κρατά το τηλεχειριστήριο μπορεί να το δει.</string>
     <string name="layout_tv_home_next_episodes">Συμπερίληψη επόμενων επεισοδίων</string>
     <string name="layout_tv_home_next_episodes_sub">Προσθέτει το επόμενο επεισόδιο σειρών από τις οποίες έχεις τελειώσει ένα. Μόνο όσα έχουν προβληθεί.</string>
-    <string name="calendar_reminder_card_one">Προβλήθηκε ένα νέο επεισόδιο</string>
-    <string name="calendar_reminder_card_many">Προβλήθηκαν %1$d νέα επεισόδια</string>
-    <string name="calendar_corner_many">Προβλήθηκαν %1$d νέα επεισόδια</string>
+    <string name="calendar_reminder_card_one">Ένα νέο επεισόδιο είναι διαθέσιμο</string>
+    <string name="calendar_reminder_card_many">%1$d νέα επεισόδια διαθέσιμα</string>
+    <string name="calendar_corner_many">%1$d νέα επεισόδια διαθέσιμα</string>
 </resources>

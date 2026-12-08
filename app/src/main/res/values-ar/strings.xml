@@ -3596,7 +3596,7 @@
     <string name="layout_tv_home_show_sub">يضع «متابعة المشاهدة» في صف «التشغيل التالي» بتلفزيونك لتكمل دون فتح Tuvora. أي شخص يمسك بجهاز التحكم يمكنه رؤيته.</string>
     <string name="layout_tv_home_next_episodes">تضمين الحلقات التالية</string>
     <string name="layout_tv_home_next_episodes_sub">يضيف الحلقة التالية من المسلسلات التي أنهيت إحدى حلقاتها. فقط الحلقات التي عُرضت.</string>
-    <string name="calendar_reminder_card_one">عُرضت حلقة جديدة</string>
-    <string name="calendar_reminder_card_many">عُرضت %1$d حلقات جديدة</string>
-    <string name="calendar_corner_many">عُرضت %1$d حلقات جديدة</string>
+    <string name="calendar_reminder_card_one">حلقة جديدة متاحة الآن</string>
+    <string name="calendar_reminder_card_many">حلقات جديدة متاحة الآن: %1$d</string>
+    <string name="calendar_corner_many">حلقات جديدة متاحة الآن: %1$d</string>
 </resources>

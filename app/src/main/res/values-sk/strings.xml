@@ -3628,7 +3628,7 @@
     <string name="layout_tv_home_show_sub">Dá Pokračovať v sledovaní do riadka Prehrať ďalej na tvojom televízore, aby si mohol pokračovať bez otvorenia Tuvory. Vidí to každý, kto drží ovládač.</string>
     <string name="layout_tv_home_next_episodes">Zahrnúť ďalšie epizódy</string>
     <string name="layout_tv_home_next_episodes_sub">Pridá ďalšiu epizódu seriálov, z ktorých si dopozeral jednu. Len tie, ktoré už vyšli.</string>
-    <string name="calendar_reminder_card_one">Vyšla nová epizóda</string>
-    <string name="calendar_reminder_card_many">Vyšlo %1$d nových epizód</string>
-    <string name="calendar_corner_many">Vyšlo %1$d nových epizód</string>
+    <string name="calendar_reminder_card_one">Nová epizóda je dostupná</string>
+    <string name="calendar_reminder_card_many">Nové epizódy dostupné: %1$d</string>
+    <string name="calendar_corner_many">Nové epizódy dostupné: %1$d</string>
 </resources>

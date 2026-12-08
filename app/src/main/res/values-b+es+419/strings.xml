@@ -3598,7 +3598,7 @@
     <string name="layout_tv_home_show_sub">Pone Continuar viendo en la fila Reproducir a continuación de tu TV para retomar sin abrir Tuvora. Cualquiera que tenga el control remoto puede verlo.</string>
     <string name="layout_tv_home_next_episodes">Incluir próximos episodios</string>
     <string name="layout_tv_home_next_episodes_sub">Agrega el siguiente episodio de las series de las que terminaste uno. Solo los que ya se emitieron.</string>
-    <string name="calendar_reminder_card_one">Se emitió un episodio nuevo</string>
-    <string name="calendar_reminder_card_many">Se emitieron %1$d episodios nuevos</string>
-    <string name="calendar_corner_many">Se emitieron %1$d episodios nuevos</string>
+    <string name="calendar_reminder_card_one">Ya hay un episodio nuevo disponible</string>
+    <string name="calendar_reminder_card_many">%1$d episodios nuevos disponibles</string>
+    <string name="calendar_corner_many">%1$d episodios nuevos disponibles</string>
 </resources>

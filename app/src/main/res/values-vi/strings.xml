@@ -3605,7 +3605,7 @@
     <string name="layout_tv_home_show_sub">Đặt Tiếp tục xem vào hàng Phát tiếp theo trên TV của bạn để xem tiếp mà không cần mở Tuvora. Ai cầm điều khiển cũng nhìn thấy.</string>
     <string name="layout_tv_home_next_episodes">Gồm các tập tiếp theo</string>
     <string name="layout_tv_home_next_episodes_sub">Thêm tập tiếp theo của các chương trình bạn đã xem xong một tập. Chỉ những tập đã phát sóng.</string>
-    <string name="calendar_reminder_card_one">Đã phát sóng một tập mới</string>
-    <string name="calendar_reminder_card_many">Đã phát sóng %1$d tập mới</string>
-    <string name="calendar_corner_many">Đã phát sóng %1$d tập mới</string>
+    <string name="calendar_reminder_card_one">Một tập mới đã phát hành</string>
+    <string name="calendar_reminder_card_many">%1$d tập mới đã phát hành</string>
+    <string name="calendar_corner_many">%1$d tập mới đã phát hành</string>
 </resources>

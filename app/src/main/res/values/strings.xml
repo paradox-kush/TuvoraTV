@@ -4309,13 +4309,13 @@
     <string name="calendar_settings_unhide">Show hidden titles again</string>
     <string name="calendar_settings_unhide_hint">%1$d hidden</string>
     <string name="calendar_coming_up_row">Coming up</string>
-    <string name="calendar_reminder_card_one">A new episode aired</string>
-    <string name="calendar_reminder_card_many">%1$d new episodes aired</string>
+    <string name="calendar_reminder_card_one">A new episode is out</string>
+    <string name="calendar_reminder_card_many">%1$d new episodes are out</string>
     <string name="calendar_reminder_more">+%1$d more</string>
     <string name="calendar_reminder_open">Open Calendar</string>
     <string name="calendar_reminder_later">Later</string>
     <string name="calendar_corner_one">%1$s has a new episode</string>
-    <string name="calendar_corner_many">%1$d new episodes aired</string>
+    <string name="calendar_corner_many">%1$d new episodes are out</string>
     <string name="calendar_corner_hint">They\'re waiting in your Calendar.</string>
     <string name="calendar_month_previous">Previous month</string>
     <string name="calendar_month_next">Next month</string>

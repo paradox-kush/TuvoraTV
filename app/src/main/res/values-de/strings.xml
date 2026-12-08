@@ -2270,7 +2270,7 @@
     <string name="layout_tv_home_show_sub">Legt „Weiterschauen“ in die Zeile „Als Nächstes“ deines Fernsehers, damit du ohne Tuvora zu öffnen weitermachen kannst. Jeder mit der Fernbedienung kann es sehen.</string>
     <string name="layout_tv_home_next_episodes">Nächste Folgen einbeziehen</string>
     <string name="layout_tv_home_next_episodes_sub">Fügt die nächste Folge von Serien hinzu, von denen du eine beendet hast. Nur bereits ausgestrahlte.</string>
-    <string name="calendar_reminder_card_one">Eine neue Folge wurde ausgestrahlt</string>
-    <string name="calendar_reminder_card_many">%1$d neue Folgen wurden ausgestrahlt</string>
-    <string name="calendar_corner_many">%1$d neue Folgen wurden ausgestrahlt</string>
+    <string name="calendar_reminder_card_one">Eine neue Episode ist verfügbar</string>
+    <string name="calendar_reminder_card_many">%1$d neue Episoden verfügbar</string>
+    <string name="calendar_corner_many">%1$d neue Episoden verfügbar</string>
 </resources>

@@ -996,7 +996,7 @@
     <string name="layout_tv_home_show_sub">Continue Watching को आपके टीवी की Play Next पंक्ति में रखता है, ताकि आप Tuvora खोले बिना आगे देख सकें। रिमोट पकड़ने वाला कोई भी इसे देख सकता है।</string>
     <string name="layout_tv_home_next_episodes">अगले एपिसोड शामिल करें</string>
     <string name="layout_tv_home_next_episodes_sub">जिन शोज़ का एक एपिसोड आप देख चुके हैं, उनका अगला एपिसोड जोड़ता है। सिर्फ़ वही जो प्रसारित हो चुके हैं।</string>
-    <string name="calendar_reminder_card_one">एक नया एपिसोड प्रसारित हुआ</string>
-    <string name="calendar_reminder_card_many">%1$d नए एपिसोड प्रसारित हुए</string>
-    <string name="calendar_corner_many">%1$d नए एपिसोड प्रसारित हुए</string>
+    <string name="calendar_reminder_card_one">एक नया एपिसोड उपलब्ध है</string>
+    <string name="calendar_reminder_card_many">%1$d नए एपिसोड उपलब्ध हैं</string>
+    <string name="calendar_corner_many">%1$d नए एपिसोड उपलब्ध हैं</string>
 </resources>

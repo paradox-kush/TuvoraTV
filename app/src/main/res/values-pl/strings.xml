@@ -3673,7 +3673,7 @@
     <string name="layout_tv_home_show_sub">Umieszcza Kontynuuj oglądanie w wierszu Odtwarzaj dalej na twoim telewizorze, żebyś mógł wznowić bez otwierania Tuvory. Każdy, kto trzyma pilota, to zobaczy.</string>
     <string name="layout_tv_home_next_episodes">Uwzględnij kolejne odcinki</string>
     <string name="layout_tv_home_next_episodes_sub">Dodaje następny odcinek seriali, z których obejrzałeś jeden. Tylko te, które już wyemitowano.</string>
-    <string name="calendar_reminder_card_one">Wyemitowano nowy odcinek</string>
-    <string name="calendar_reminder_card_many">Wyemitowano %1$d nowych odcinków</string>
-    <string name="calendar_corner_many">Wyemitowano %1$d nowych odcinków</string>
+    <string name="calendar_reminder_card_one">Nowy odcinek jest już dostępny</string>
+    <string name="calendar_reminder_card_many">Nowe odcinki dostępne: %1$d</string>
+    <string name="calendar_corner_many">Nowe odcinki dostępne: %1$d</string>
 </resources>

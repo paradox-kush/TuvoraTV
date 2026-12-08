@@ -3346,7 +3346,7 @@
     <string name="layout_tv_home_show_sub">Deda „Tęsti žiūrėjimą“ į televizoriaus eilutę „Groti toliau“, kad galėtum tęsti neatidaręs Tuvora. Bet kas, laikantis nuotolinio valdymo pultą, gali tai matyti.</string>
     <string name="layout_tv_home_next_episodes">Įtraukti kitas serijas</string>
     <string name="layout_tv_home_next_episodes_sub">Prideda kitą serialų, kurių vieną seriją jau baigei, seriją. Tik jau parodytas.</string>
-    <string name="calendar_reminder_card_one">Parodyta nauja serija</string>
-    <string name="calendar_reminder_card_many">Parodyta %1$d naujų serijų</string>
-    <string name="calendar_corner_many">Parodyta %1$d naujų serijų</string>
+    <string name="calendar_reminder_card_one">Pasirodė nauja serija</string>
+    <string name="calendar_reminder_card_many">Naujų serijų pasirodė: %1$d</string>
+    <string name="calendar_corner_many">Naujų serijų pasirodė: %1$d</string>
 </resources>

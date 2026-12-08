@@ -3221,7 +3221,7 @@
     <string name="layout_tv_home_show_sub">Continue Watching আপনার টিভির Play Next সারিতে রাখে, যাতে Tuvora না খুলেই আবার দেখা শুরু করতে পারেন। রিমোট যার হাতে, সে-ই এটি দেখতে পাবে।</string>
     <string name="layout_tv_home_next_episodes">পরের পর্বগুলো যুক্ত করুন</string>
     <string name="layout_tv_home_next_episodes_sub">যেসব শোয়ের একটি পর্ব শেষ করেছেন, তাদের পরের পর্ব যোগ করে। শুধু যেগুলো প্রচারিত হয়েছে।</string>
-    <string name="calendar_reminder_card_one">একটি নতুন পর্ব প্রচারিত হয়েছে</string>
-    <string name="calendar_reminder_card_many">%1$dটি নতুন পর্ব প্রচারিত হয়েছে</string>
-    <string name="calendar_corner_many">%1$dটি নতুন পর্ব প্রচারিত হয়েছে</string>
+    <string name="calendar_reminder_card_one">একটি নতুন পর্ব রিলিজ হয়েছে</string>
+    <string name="calendar_reminder_card_many">%1$dটি নতুন পর্ব রিলিজ হয়েছে</string>
+    <string name="calendar_corner_many">%1$dটি নতুন পর্ব রিলিজ হয়েছে</string>
 </resources>

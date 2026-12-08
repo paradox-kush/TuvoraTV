@@ -3580,7 +3580,7 @@
     <string name="layout_tv_home_show_sub">Pune Continuă vizionarea în rândul Redă următorul de pe TV-ul tău, ca să reiei fără să deschizi Tuvora. Oricine ține telecomanda poate vedea.</string>
     <string name="layout_tv_home_next_episodes">Include episoadele următoare</string>
     <string name="layout_tv_home_next_episodes_sub">Adaugă următorul episod al serialelor din care ai terminat unul. Doar cele care au fost difuzate.</string>
-    <string name="calendar_reminder_card_one">A fost difuzat un episod nou</string>
-    <string name="calendar_reminder_card_many">Au fost difuzate %1$d episoade noi</string>
-    <string name="calendar_corner_many">Au fost difuzate %1$d episoade noi</string>
+    <string name="calendar_reminder_card_one">Un episod nou este disponibil</string>
+    <string name="calendar_reminder_card_many">Episoade noi disponibile: %1$d</string>
+    <string name="calendar_corner_many">Episoade noi disponibile: %1$d</string>
 </resources>

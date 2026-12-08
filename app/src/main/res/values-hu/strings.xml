@@ -3559,7 +3559,7 @@
     <string name="layout_tv_home_show_sub">A Nézés folytatása elemeket a TV Következő lejátszás sorába teszi, így a Tuvora megnyitása nélkül folytathatod. A távirányítót tartó bárki látja.</string>
     <string name="layout_tv_home_next_episodes">Következő epizódok felvétele</string>
     <string name="layout_tv_home_next_episodes_sub">Hozzáadja azon sorozatok következő epizódját, amelyekből egyet már befejeztél. Csak a már adásba kerülteket.</string>
-    <string name="calendar_reminder_card_one">Új epizód került adásba</string>
-    <string name="calendar_reminder_card_many">%1$d új epizód került adásba</string>
-    <string name="calendar_corner_many">%1$d új epizód került adásba</string>
+    <string name="calendar_reminder_card_one">Új epizód már megtekinthető</string>
+    <string name="calendar_reminder_card_many">%1$d új epizód már megtekinthető</string>
+    <string name="calendar_corner_many">%1$d új epizód már megtekinthető</string>
 </resources>

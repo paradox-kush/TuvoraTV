@@ -2698,7 +2698,7 @@
     <string name="layout_tv_home_show_sub">Lægger Fortsæt med at se i dit TV\'s Afspil næste-række, så du kan fortsætte uden at åbne Tuvora. Alle med fjernbetjeningen kan se det.</string>
     <string name="layout_tv_home_next_episodes">Medtag næste afsnit</string>
     <string name="layout_tv_home_next_episodes_sub">Tilføjer næste afsnit af serier, du har set et afsnit af. Kun dem, der er sendt.</string>
-    <string name="calendar_reminder_card_one">Et nyt afsnit er sendt</string>
-    <string name="calendar_reminder_card_many">%1$d nye afsnit er sendt</string>
-    <string name="calendar_corner_many">%1$d nye afsnit er sendt</string>
+    <string name="calendar_reminder_card_one">Et nyt afsnit er ude</string>
+    <string name="calendar_reminder_card_many">%1$d nye afsnit er ude</string>
+    <string name="calendar_corner_many">%1$d nye afsnit er ude</string>
 </resources>

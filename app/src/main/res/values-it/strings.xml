@@ -3593,7 +3593,7 @@
     <string name="layout_tv_home_show_sub">Mette Continua a guardare nella riga Riproduci successivo della tua TV, così riprendi senza aprire Tuvora. Chiunque abbia il telecomando può vederlo.</string>
     <string name="layout_tv_home_next_episodes">Includi i prossimi episodi</string>
     <string name="layout_tv_home_next_episodes_sub">Aggiunge il prossimo episodio delle serie di cui ne hai finito uno. Solo quelli già andati in onda.</string>
-    <string name="calendar_reminder_card_one">È andato in onda un nuovo episodio</string>
-    <string name="calendar_reminder_card_many">Sono andati in onda %1$d nuovi episodi</string>
-    <string name="calendar_corner_many">Sono andati in onda %1$d nuovi episodi</string>
+    <string name="calendar_reminder_card_one">È disponibile un nuovo episodio</string>
+    <string name="calendar_reminder_card_many">%1$d nuovi episodi disponibili</string>
+    <string name="calendar_corner_many">%1$d nuovi episodi disponibili</string>
 </resources>

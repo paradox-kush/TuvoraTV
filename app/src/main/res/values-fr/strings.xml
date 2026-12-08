@@ -3605,7 +3605,7 @@
     <string name="layout_tv_home_show_sub">Place Continuer à regarder dans la rangée Lire ensuite de votre TV pour reprendre sans ouvrir Tuvora. Quiconque tient la télécommande peut le voir.</string>
     <string name="layout_tv_home_next_episodes">Inclure les épisodes suivants</string>
     <string name="layout_tv_home_next_episodes_sub">Ajoute l\'épisode suivant des séries dont vous avez terminé un épisode. Uniquement ceux déjà diffusés.</string>
-    <string name="calendar_reminder_card_one">Un nouvel épisode a été diffusé</string>
-    <string name="calendar_reminder_card_many">%1$d nouveaux épisodes ont été diffusés</string>
-    <string name="calendar_corner_many">%1$d nouveaux épisodes ont été diffusés</string>
+    <string name="calendar_reminder_card_one">Un nouvel épisode est disponible</string>
+    <string name="calendar_reminder_card_many">%1$d nouveaux épisodes disponibles</string>
+    <string name="calendar_corner_many">%1$d nouveaux épisodes disponibles</string>
 </resources>

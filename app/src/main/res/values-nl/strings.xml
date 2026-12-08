@@ -3570,7 +3570,7 @@
     <string name="layout_tv_home_show_sub">Zet Verder kijken in de rij Volgende afspelen van je tv, zodat je verder kunt zonder Tuvora te openen. Iedereen met de afstandsbediening kan het zien.</string>
     <string name="layout_tv_home_next_episodes">Volgende afleveringen opnemen</string>
     <string name="layout_tv_home_next_episodes_sub">Voegt de volgende aflevering toe van series waarvan je er een hebt uitgekeken. Alleen afleveringen die al zijn uitgezonden.</string>
-    <string name="calendar_reminder_card_one">Er is een nieuwe aflevering uitgezonden</string>
-    <string name="calendar_reminder_card_many">Er zijn %1$d nieuwe afleveringen uitgezonden</string>
-    <string name="calendar_corner_many">Er zijn %1$d nieuwe afleveringen uitgezonden</string>
+    <string name="calendar_reminder_card_one">Er is een nieuwe aflevering beschikbaar</string>
+    <string name="calendar_reminder_card_many">%1$d nieuwe afleveringen beschikbaar</string>
+    <string name="calendar_corner_many">%1$d nieuwe afleveringen beschikbaar</string>
 </resources>

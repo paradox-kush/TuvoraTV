@@ -2889,7 +2889,7 @@
     <string name="layout_tv_home_show_sub">E vendos Vazhdo shikimin në rreshtin Luaj më pas të TV-së tënde, që të vazhdosh pa hapur Tuvorën. Kushdo që mban telekomandën mund ta shohë.</string>
     <string name="layout_tv_home_next_episodes">Përfshi episodet e radhës</string>
     <string name="layout_tv_home_next_episodes_sub">Shton episodin e radhës të serialeve nga të cilat ke përfunduar një. Vetëm ato që janë transmetuar.</string>
-    <string name="calendar_reminder_card_one">U transmetua një episod i ri</string>
-    <string name="calendar_reminder_card_many">U transmetuan %1$d episode të reja</string>
-    <string name="calendar_corner_many">U transmetuan %1$d episode të reja</string>
+    <string name="calendar_reminder_card_one">Një episod i ri është i disponueshëm</string>
+    <string name="calendar_reminder_card_many">%1$d episode të reja të disponueshme</string>
+    <string name="calendar_corner_many">%1$d episode të reja të disponueshme</string>
 </resources>

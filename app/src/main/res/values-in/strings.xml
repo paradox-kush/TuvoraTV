@@ -3477,7 +3477,7 @@
     <string name="layout_tv_home_show_sub">Menaruh Lanjutkan Menonton di baris Putar Berikutnya di TV-mu agar bisa lanjut tanpa membuka Tuvora. Siapa pun yang memegang remote bisa melihatnya.</string>
     <string name="layout_tv_home_next_episodes">Sertakan episode berikutnya</string>
     <string name="layout_tv_home_next_episodes_sub">Menambahkan episode berikutnya dari serial yang sudah kamu tonton satu episodenya. Hanya yang sudah tayang.</string>
-    <string name="calendar_reminder_card_one">Episode baru telah tayang</string>
-    <string name="calendar_reminder_card_many">%1$d episode baru telah tayang</string>
-    <string name="calendar_corner_many">%1$d episode baru telah tayang</string>
+    <string name="calendar_reminder_card_one">Episode baru sudah tersedia</string>
+    <string name="calendar_reminder_card_many">%1$d episode baru sudah tersedia</string>
+    <string name="calendar_corner_many">%1$d episode baru sudah tersedia</string>
 </resources>

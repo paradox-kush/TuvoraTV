@@ -3604,7 +3604,7 @@
     <string name="layout_tv_home_show_sub">İzlemeye Devam Et\'i TV\'nin Sıradaki Oynatma satırına koyar; Tuvora\'yı açmadan devam edebilirsin. Kumandayı tutan herkes görebilir.</string>
     <string name="layout_tv_home_next_episodes">Sonraki bölümleri dahil et</string>
     <string name="layout_tv_home_next_episodes_sub">Bir bölümünü bitirdiğin dizilerin sonraki bölümünü ekler. Yalnızca yayınlanmış olanlar.</string>
-    <string name="calendar_reminder_card_one">Yeni bir bölüm yayınlandı</string>
-    <string name="calendar_reminder_card_many">%1$d yeni bölüm yayınlandı</string>
-    <string name="calendar_corner_many">%1$d yeni bölüm yayınlandı</string>
+    <string name="calendar_reminder_card_one">Yeni bir bölüm yayında</string>
+    <string name="calendar_reminder_card_many">%1$d yeni bölüm yayında</string>
+    <string name="calendar_corner_many">%1$d yeni bölüm yayında</string>
 </resources>

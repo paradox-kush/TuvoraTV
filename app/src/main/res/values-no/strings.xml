@@ -1121,7 +1121,7 @@
     <string name="layout_tv_home_show_sub">Legger Fortsett å se i TV-ens Spill neste-rad, så du kan fortsette uten å åpne Tuvora. Alle som holder fjernkontrollen, kan se det.</string>
     <string name="layout_tv_home_next_episodes">Ta med neste episoder</string>
     <string name="layout_tv_home_next_episodes_sub">Legger til neste episode av serier du har sett en episode av. Bare de som er sendt.</string>
-    <string name="calendar_reminder_card_one">En ny episode er sendt</string>
-    <string name="calendar_reminder_card_many">%1$d nye episoder er sendt</string>
-    <string name="calendar_corner_many">%1$d nye episoder er sendt</string>
+    <string name="calendar_reminder_card_one">En ny episode er ute</string>
+    <string name="calendar_reminder_card_many">%1$d nye episoder er ute</string>
+    <string name="calendar_corner_many">%1$d nye episoder er ute</string>
 </resources>

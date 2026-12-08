@@ -3596,7 +3596,7 @@
     <string name="layout_tv_home_show_sub">מציב את "המשך בצפייה" בשורת "ההפעלה הבאה" של הטלוויזיה כדי שתוכלו להמשיך בלי לפתוח את Tuvora. כל מי שמחזיק את השלט יכול לראות את זה.</string>
     <string name="layout_tv_home_next_episodes">לכלול פרקים הבאים</string>
     <string name="layout_tv_home_next_episodes_sub">מוסיף את הפרק הבא של סדרות שסיימתם בהן פרק. רק פרקים ששודרו.</string>
-    <string name="calendar_reminder_card_one">שודר פרק חדש</string>
-    <string name="calendar_reminder_card_many">שודרו %1$d פרקים חדשים</string>
-    <string name="calendar_corner_many">שודרו %1$d פרקים חדשים</string>
+    <string name="calendar_reminder_card_one">פרק חדש זמין עכשיו</string>
+    <string name="calendar_reminder_card_many">פרקים חדשים זמינים: %1$d</string>
+    <string name="calendar_corner_many">פרקים חדשים זמינים: %1$d</string>
 </resources>

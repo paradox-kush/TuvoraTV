@@ -1763,7 +1763,7 @@
     <string name="layout_tv_home_show_sub">Lägger Fortsätt titta i TV:ns Spela upp nästa-rad så att du kan fortsätta utan att öppna Tuvora. Alla som håller i fjärrkontrollen kan se det.</string>
     <string name="layout_tv_home_next_episodes">Ta med nästa avsnitt</string>
     <string name="layout_tv_home_next_episodes_sub">Lägger till nästa avsnitt av serier där du har sett ett avsnitt. Bara de som har sänts.</string>
-    <string name="calendar_reminder_card_one">Ett nytt avsnitt har sänts</string>
-    <string name="calendar_reminder_card_many">%1$d nya avsnitt har sänts</string>
-    <string name="calendar_corner_many">%1$d nya avsnitt har sänts</string>
+    <string name="calendar_reminder_card_one">Ett nytt avsnitt är ute</string>
+    <string name="calendar_reminder_card_many">%1$d nya avsnitt är ute</string>
+    <string name="calendar_corner_many">%1$d nya avsnitt är ute</string>
 </resources>
