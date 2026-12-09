@@ -23,6 +23,7 @@ class StalkerFailureFactsPolicyTest {
     fun `the portal identity profile reads as mag_fallback and the player profile as neutral`() {
         assertEquals("mag", "mag_fallback", p.identity(StalkerStreamHeaderPolicy.Profile.PORTAL_IDENTITY))
         assertEquals("neutral", "neutral", p.identity(StalkerStreamHeaderPolicy.Profile.NEUTRAL_PLAYER))
+        assertEquals("B275: the MAG User-Agent pair on another host", "mag_fallback", p.identity(StalkerStreamHeaderPolicy.Profile.MAG_USER_AGENT))
     }
 
     @Test

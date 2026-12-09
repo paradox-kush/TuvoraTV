@@ -22,7 +22,7 @@ object StalkerFailureFactsPolicy {
     val HOST = setOf("portal", "other", "unknown")
 
     fun identity(profile: StalkerStreamHeaderPolicy.Profile): String =
-        if (profile == StalkerStreamHeaderPolicy.Profile.PORTAL_IDENTITY) "mag_fallback" else "neutral"
+        if (profile == StalkerStreamHeaderPolicy.Profile.NEUTRAL_PLAYER) "neutral" else "mag_fallback"
 
     fun link(staticUrl: Boolean, remint: Boolean): String = when {
         remint -> "remint"

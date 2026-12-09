@@ -47,8 +47,18 @@ class StalkerStreamHeaderPolicyTest {
     }
 
     @Test
-    fun `foreign host gets the pre-1_21_3 request even when the playlist uses the identity`() {
+    fun `B275 foreign host with the identity gets the MAG user agent pair and no credentials`() {
         val d = decide("http://cdn.other-host.net/live/1.ts?token=abc")
+        assertEquals("profile", StalkerStreamHeaderPolicy.Profile.MAG_USER_AGENT, d.profile)
+        assertEquals("the MAG User-Agent", "MAG-UA", d.userAgent)
+        assertEquals("X-User-Agent too", "Model: MAG250; Link: WiFi", d.headers["X-User-Agent"])
+        assertNull("no origin-bound credentials", d.originBound)
+        assertFalse("never a cookie", d.headers.keys.any { it.equals("Cookie", true) || it.equals("Authorization", true) })
+    }
+
+    @Test
+    fun `foreign host on the default neutral identity gets the pre-1_21_3 request`() {
+        val d = StalkerStreamHeaderPolicy.decide("http://cdn.other-host.net/live/1.ts?token=abc", identity, userAgentOverride = null)
         assertEquals("profile", StalkerStreamHeaderPolicy.Profile.NEUTRAL_PLAYER, d.profile)
         assertNull("no UA of our own: the engine default, as before 1.21.3", d.userAgent)
         assertNull("no origin-bound credentials", d.originBound)
@@ -85,7 +95,7 @@ class StalkerStreamHeaderPolicyTest {
     fun `https portal streamed over http is not the portal`() {
         val secure = identity.copyPortal("https://portal.example.com")
         val d = StalkerStreamHeaderPolicy.decide("http://portal.example.com/ch/1", secure, null, streamIdentity = IDENTITY)
-        assertEquals("downgrade is foreign", StalkerStreamHeaderPolicy.Profile.NEUTRAL_PLAYER, d.profile)
+        assertEquals("downgrade is foreign", StalkerStreamHeaderPolicy.Profile.MAG_USER_AGENT, d.profile)
         assertNull("no MAC in clear", d.originBound)
         val upgraded = StalkerStreamHeaderPolicy.decide("https://portal.example.com/ch/1", identity, null, streamIdentity = IDENTITY)
         assertEquals("http portal to https stream is fine", StalkerStreamHeaderPolicy.Profile.PORTAL_IDENTITY, upgraded.profile)

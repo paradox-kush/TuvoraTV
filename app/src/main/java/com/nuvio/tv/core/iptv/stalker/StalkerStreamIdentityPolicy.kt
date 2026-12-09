@@ -71,9 +71,9 @@ class StalkerStreamIdentityPolicy {
         sessionKey: Long = 0L,
     ): Boolean {
         if (trigger == ProviderResolutionTrigger.INITIAL || hasUserAgentOverride) return false
-        if (previousFailure != FailureCode.AUTHORIZATION_REJECTED) return false
+        if (previousFailure !in SWITCHING_FAILURES) return false
         val tune = tunes[TuneKey(playlistId, contentKey, sessionKey)] ?: return false
-        return tune.onPortalHost && !tune.played && tune.current == tune.start && other(tune.current) !in tune.tried
+        return !tune.played && tune.current == tune.start && other(tune.current) !in tune.tried
     }
 
     /**
@@ -117,7 +117,6 @@ class StalkerStreamIdentityPolicy {
     fun onPlaybackStarted(playlistId: String, contentKey: String, sessionKey: Long = 0L) {
         val tune = tunes[TuneKey(playlistId, contentKey, sessionKey)] ?: return
         tune.played = true
-        if (!tune.onPortalHost) return
         if (tune.current == DEFAULT) learned.remove(playlistId) else learned[playlistId] = tune.current
     }
 
@@ -128,6 +127,20 @@ class StalkerStreamIdentityPolicy {
 
     companion object {
         private const val MAX_TUNES = 32
+
+        /**
+         * B275: a failure before media that the request identity can explain. AUTHORIZATION_REJECTED (B259), and a
+         * refusal: SOURCE_NOT_FOUND (MAC portals that play in MAG-emulating apps answer the plain request with 404),
+         * DEMUX_FAILED / MANIFEST_INVALID (an error page where the stream should be). The network, limits, decoders
+         * and surfaces never switch. Any host may switch: a foreign one only ever gets the User-Agent pair
+         * ([StalkerStreamHeaderPolicy]).
+         */
+        private val SWITCHING_FAILURES = setOf(
+            FailureCode.AUTHORIZATION_REJECTED,
+            FailureCode.SOURCE_NOT_FOUND,
+            FailureCode.DEMUX_FAILED,
+            FailureCode.MANIFEST_INVALID,
+        )
 
         /** The pre-1.21.3 request: what every playlist starts with. */
         val DEFAULT = StreamIdentity.NEUTRAL

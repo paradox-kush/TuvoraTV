@@ -172,8 +172,24 @@ class StalkerStreamIdentityPolicyTest {
     }
 
     @Test
-    fun `non-auth failures do not switch`() {
-        for (code in FailureCode.entries - FailureCode.AUTHORIZATION_REJECTED) {
+    fun `B275 a refusal shaped failure before media switches too`() {
+        // MAC portals that play in MAG-emulating apps answer the plain request with 404, or with a non-media body
+        // the demuxer cannot read (field: Onn 4K Pro, DEMUX_FAILED at open, then SOURCE_NOT_FOUND on older builds).
+        for (code in listOf(FailureCode.SOURCE_NOT_FOUND, FailureCode.DEMUX_FAILED, FailureCode.MANIFEST_INVALID)) {
+            val policy = StalkerStreamIdentityPolicy()
+            policy.tune()
+            val (switches, next) = policy.remint(code)
+            assertTrue("$code switches once", switches)
+            assertEquals("$code tries the MAG identity", StreamIdentity.IDENTITY, next)
+        }
+    }
+
+    @Test
+    fun `other failures do not switch`() {
+        val switching = setOf(
+            FailureCode.AUTHORIZATION_REJECTED, FailureCode.SOURCE_NOT_FOUND, FailureCode.DEMUX_FAILED, FailureCode.MANIFEST_INVALID,
+        )
+        for (code in FailureCode.entries - switching) {
             val policy = StalkerStreamIdentityPolicy()
             policy.tune()
             val (switches, next) = policy.remint(code)
@@ -196,13 +212,21 @@ class StalkerStreamIdentityPolicyTest {
     }
 
     @Test
-    fun `a stream on a foreign host never gets the identity, so nothing switches`() {
+    fun `B275 a stream on a foreign host may try the identity and learns it when it plays`() {
+        // The iPhone field report: the minted link points at another host and answers 404 without the MAG
+        // User-Agent. The header policy sends only the User-Agent pair there, never the cookie or token.
         val policy = StalkerStreamIdentityPolicy()
         policy.identityFor(playlist, channel, ProviderResolutionTrigger.INITIAL, null, hasUserAgentOverride = false, onPortalHost = false)
-        assertFalse(
-            "foreign host",
-            policy.switchesOnRemint(playlist, channel, ProviderResolutionTrigger.RECOVERY, FailureCode.AUTHORIZATION_REJECTED, false),
+        assertTrue(
+            "foreign host switches",
+            policy.switchesOnRemint(playlist, channel, ProviderResolutionTrigger.RECOVERY, FailureCode.SOURCE_NOT_FOUND, false),
         )
+        val next = policy.identityFor(
+            playlist, channel, ProviderResolutionTrigger.RECOVERY, FailureCode.SOURCE_NOT_FOUND, hasUserAgentOverride = false, onPortalHost = false,
+        )
+        assertEquals("trial", StreamIdentity.IDENTITY, next)
+        policy.onPlaybackStarted(playlist, channel)
+        assertEquals("learned", StreamIdentity.IDENTITY, policy.remembered(playlist))
     }
 
     @Test

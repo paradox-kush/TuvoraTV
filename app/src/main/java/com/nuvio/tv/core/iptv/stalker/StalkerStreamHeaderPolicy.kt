@@ -46,7 +46,7 @@ class StalkerStreamIdentity(
  */
 object StalkerStreamHeaderPolicy {
 
-    enum class Profile { PORTAL_IDENTITY, NEUTRAL_PLAYER }
+    enum class Profile { PORTAL_IDENTITY, MAG_USER_AGENT, NEUTRAL_PLAYER }
 
     class Decision(
         val profile: Profile,
@@ -81,12 +81,26 @@ object StalkerStreamHeaderPolicy {
         if (
             identity == null || portal == null ||
             streamIdentity == StalkerStreamIdentityPolicy.StreamIdentity.NEUTRAL ||
-            !isPortalHost(streamUrl, identity.portalBase)
+            !isHttpUrl(streamUrl)
         ) {
             return Decision(
                 profile = Profile.NEUTRAL_PLAYER,
                 userAgent = override,
                 headers = emptyMap(),
+                originBound = null,
+            )
+        }
+        if (!isPortalHost(streamUrl, identity.portalBase)) {
+            // B275: another host may gate its streams on the set-top-box User-Agent too. The pair is not a
+            // credential, so it goes there; the cookie, token and portal Referer/Origin never do. The viewer's
+            // own User-Agent on another host keeps the pre-1.21.3 request (as the phone apps do).
+            if (override != null) {
+                return Decision(profile = Profile.NEUTRAL_PLAYER, userAgent = override, headers = emptyMap(), originBound = null)
+            }
+            return Decision(
+                profile = Profile.MAG_USER_AGENT,
+                userAgent = identity.magUserAgent,
+                headers = linkedMapOf("X-User-Agent" to identity.magXUserAgent, "Accept" to ACCEPT),
                 originBound = null,
             )
         }
@@ -110,6 +124,8 @@ object StalkerStreamHeaderPolicy {
      * Same host as the portal (case-insensitive; any port), over http(s), and not an http stream of an
      * https portal. Unparseable URLs are never the portal.
      */
+    private fun isHttpUrl(url: String): Boolean = url.trim().toHttpUrlOrNull() != null
+
     fun isPortalHost(streamUrl: String, portalBase: String): Boolean {
         val stream = streamUrl.trim().toHttpUrlOrNull() ?: return false
         val portal = portalBase.trim().toHttpUrlOrNull() ?: return false
