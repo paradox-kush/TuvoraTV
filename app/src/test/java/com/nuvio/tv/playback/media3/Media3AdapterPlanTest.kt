@@ -491,4 +491,31 @@ class Media3AdapterPlanTest {
         )
         assertFalse("not live", plan.live)
     }
+
+    /**
+     * F-3 (sim pass 2026-12-09, T-3): a refused stream port (OkHttp ConnectException, ECONNREFUSED) is marked as a
+     * refusal so the live ladder spends one quick reconnect on it, not three plus a libmpv hand-off (~80 s).
+     */
+    @Test
+    fun `a refused connect is marked as a refusal and a timeout is not`() {
+        val refused = PlaybackException(
+            "connect",
+            // OkHttp's shape: ConnectException("Failed to connect to /host:port") caused by the socket's ECONNREFUSED.
+            java.net.ConnectException("Failed to connect to /10.0.2.2:9").also {
+                it.initCause(java.net.ConnectException("failed to connect to /10.0.2.2 (port 9): connect failed: ECONNREFUSED (Connection refused)"))
+            },
+            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+        )
+        val failure = Media3FailureMapper.map(refused)
+        assertEquals(FailureCode.NETWORK_UNREACHABLE, failure.code)
+        assertEquals(true, failure.connectionRefused)
+
+        val noRoute = PlaybackException(
+            "connect",
+            java.net.NoRouteToHostException("No route to host"),
+            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+        )
+        assertEquals(false, Media3FailureMapper.map(noRoute).connectionRefused)
+        assertEquals(false, Media3FailureMapper.map(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT).connectionRefused)
+    }
 }

@@ -918,4 +918,32 @@ class PlaybackPolicyTest {
             surfaceMode = SurfaceMode.GPU_RENDER,
         )
     }
+
+    /**
+     * F-3 (sim pass 2026-12-09, T-3): a refused port answered all three reconnects the same way, then libmpv was
+     * handed the same dead port: the terminal message came at ~80 s. A refusal gets one quick reconnect and ends there.
+     */
+    @Test
+    fun `a refused connection gets one reconnect and no libmpv hand-off`() {
+        val policy = PlaybackPolicy()
+        val refused = PlaybackFailure(
+            FailureCode.NETWORK_UNREACHABLE, FailureDomain.NETWORK, FailurePhase.PLAYBACK,
+            Retryability.RETRYABLE_IN_PLACE, connectionRefused = true,
+        )
+        val unreachable = refused.copy(connectionRefused = false)
+        assertEquals(REFUSED_RECONNECT_ATTEMPTS, policy.liveReconnectBudget(refused))
+        assertEquals(policy.liveReconnectMaxAttemptsPerIncident, policy.liveReconnectBudget(unreachable))
+        assertTrue(policy.liveReconnectAllowed(0, emptyList(), 0, refused))
+        assertFalse(policy.liveReconnectAllowed(1, emptyList(), 0, refused))
+        assertTrue("an unrefused failure keeps the budget", policy.liveReconnectAllowed(1, emptyList(), 0, unreachable))
+        assertEquals(
+            "the same port refuses every engine",
+            Retryability.FATAL,
+            policy.liveReconnectExhaustedFailure(refused, failedEngine = EngineType.MEDIA3).retryability,
+        )
+        assertEquals(
+            Retryability.HANDOFF_ELIGIBLE,
+            policy.liveReconnectExhaustedFailure(unreachable, failedEngine = EngineType.MEDIA3).retryability,
+        )
+    }
 }

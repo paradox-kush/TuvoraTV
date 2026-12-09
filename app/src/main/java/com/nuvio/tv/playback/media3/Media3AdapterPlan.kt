@@ -311,8 +311,19 @@ internal object Media3FailureMapper {
                 else -> failure(FailureCode.UNKNOWN, FailureDomain.UNKNOWN, phase, Retryability.HANDOFF_ELIGIBLE)
             }
         }
-        return map(error.errorCode, phase)
+        val mapped = map(error.errorCode, phase)
+        // F-3 (sim pass 2026-12-09): ECONNREFUSED — nothing listens on that port, and every attempt (and every engine)
+        // gets the same answer. Only the fact leaves this package, never the message (it names the host).
+        return if (mapped.code == FailureCode.NETWORK_UNREACHABLE && error.causeChain().any(::isConnectionRefused)) {
+            mapped.copy(connectionRefused = true)
+        } else {
+            mapped
+        }
     }
+
+    private fun isConnectionRefused(cause: Throwable): Boolean =
+        cause is java.net.ConnectException &&
+            cause.message.orEmpty().let { it.contains("ECONNREFUSED") || it.contains("Connection refused", ignoreCase = true) }
 
     fun map(errorCode: Int, phase: FailurePhase = FailurePhase.PLAYBACK): PlaybackFailure = when (errorCode) {
         PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,

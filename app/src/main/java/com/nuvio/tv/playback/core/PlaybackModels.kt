@@ -761,6 +761,12 @@ data class PlaybackFailure(
     val statusProvenance: HttpStatusProvenance? = null,
     /** Set only on [FailureCode.NO_ELIGIBLE_GRAPH] from graph selection: why nothing was eligible. */
     val graphRejection: GraphRejection? = null,
+    /**
+     * F-3 (sim pass 2026-12-09): the host refused the TCP connection (ECONNREFUSED; libmpv "Connection refused" /
+     * curl "Could not connect to server"). Nothing listens on that port, and every attempt and every engine gets
+     * the same answer: the live ladder spends one quick reconnect on it ([PlaybackPolicy.liveReconnectBudget]).
+     */
+    val connectionRefused: Boolean = false,
 )
 
 /** B50: the surface host, not the engine, failed; see [FailureCode.SURFACE_HOST_UNAVAILABLE]. */

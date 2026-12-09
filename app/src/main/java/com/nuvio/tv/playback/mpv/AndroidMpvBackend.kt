@@ -1305,6 +1305,10 @@ internal fun normalizeMpvError(raw: String?, evidence: MpvLoadEvidence = MpvLoad
             FailureCode.NETWORK_UNREACHABLE, FailureDomain.NETWORK, FailurePhase.PLAYBACK,
             Retryability.RETRYABLE_WITH_FRESH_REQUEST,
         )
+        MpvTransportFault.REFUSED -> return PlaybackFailure(
+            FailureCode.NETWORK_UNREACHABLE, FailureDomain.NETWORK, FailurePhase.PLAYBACK,
+            Retryability.RETRYABLE_WITH_FRESH_REQUEST, connectionRefused = true,
+        )
         null -> Unit
     }
     val value = raw.orEmpty().lowercase()

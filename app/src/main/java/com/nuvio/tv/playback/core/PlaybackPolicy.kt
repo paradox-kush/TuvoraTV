@@ -22,6 +22,9 @@ object SurfaceAttachmentBudget {
 fun handoffExcludedEngines(failedGraph: PlaybackGraph, failure: PlaybackFailure): Set<EngineType> =
     if (failure.isSurfaceHostFailure()) emptySet() else setOf(failedGraph.engine)
 
+/** F-3: live reconnects for a refused connection (see [PlaybackPolicy.liveReconnectBudget]). */
+internal const val REFUSED_RECONNECT_ATTEMPTS = 1
+
 /** The single deterministic policy consumes already-resolved requirements, never raw platform state. */
 class PlaybackPolicy(
     private val watchdogConfiguration: WatchdogConfiguration = WatchdogConfiguration(),
@@ -310,8 +313,9 @@ class PlaybackPolicy(
         attemptInIncident: Int,
         recentAttemptsEpochMs: Collection<Long>,
         nowEpochMs: Long,
+        lastAttemptFailure: PlaybackFailure? = null,
     ): Boolean {
-        if (attemptInIncident >= liveReconnectConfiguration.maxAttemptsPerIncident) return false
+        if (attemptInIncident >= liveReconnectBudget(lastAttemptFailure)) return false
         val windowStart = nowEpochMs - liveReconnectConfiguration.rollingWindowMs
         return recentAttemptsEpochMs.count { it >= windowStart } <
             liveReconnectConfiguration.maxAttemptsPerRollingWindow
@@ -320,6 +324,18 @@ class PlaybackPolicy(
     /** The per-incident attempt budget, shown to the viewer as "attempt N of M". */
     val liveReconnectMaxAttemptsPerIncident: Int
         get() = liveReconnectConfiguration.maxAttemptsPerIncident
+
+    /**
+     * The incident's budget given the failure that is being recovered: [REFUSED_RECONNECT_ATTEMPTS] for a refused
+     * connection (F-3: deterministic — a server restarting gets its one quick retry, then the error + Retry),
+     * otherwise [liveReconnectMaxAttemptsPerIncident]. A timeout or an unresolved host keeps the full budget.
+     */
+    fun liveReconnectBudget(lastAttemptFailure: PlaybackFailure?): Int =
+        if (lastAttemptFailure?.connectionRefused == true) {
+            minOf(REFUSED_RECONNECT_ATTEMPTS, liveReconnectConfiguration.maxAttemptsPerIncident)
+        } else {
+            liveReconnectConfiguration.maxAttemptsPerIncident
+        }
 
     fun liveReconnectWindowStart(nowEpochMs: Long): Long =
         nowEpochMs - liveReconnectConfiguration.rollingWindowMs
@@ -369,6 +385,8 @@ class PlaybackPolicy(
     private fun exhaustionHandsOff(lastAttemptFailure: PlaybackFailure?, failedEngine: EngineType?): Boolean =
         failedEngine == EngineType.MEDIA3 &&
             lastAttemptFailure != null &&
+            // F-3: a refused port refuses libmpv too; handing it over only added another ~40 s before the error.
+            !lastAttemptFailure.connectionRefused &&
             lastAttemptFailure.domain == FailureDomain.NETWORK &&
             lastAttemptFailure.code in setOf(FailureCode.NETWORK_UNREACHABLE, FailureCode.NETWORK_TIMEOUT)
 

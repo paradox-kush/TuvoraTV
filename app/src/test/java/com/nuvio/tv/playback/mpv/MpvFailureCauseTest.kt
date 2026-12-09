@@ -116,6 +116,27 @@ class MpvFailureCauseTest {
     private companion object {
         // mpv client.h: MPV_LOG_LEVEL_WARN = 30, MPV_LOG_LEVEL_INFO = 40.
         const val MPV_LOG_WARN = 30
+        const val MPV_LOG_ERROR = 20
         const val MPV_LOG_INFO = 40
+    }
+
+    @Test
+    fun `a refused connect on libmpv is a refusal, an unresolved host is not`() {
+        // F-3: FFmpeg tcp ("Connection refused") and libcurl ("Could not connect to server") name the refusal.
+        // libmpv here (mpv-android-lib 0.2.2) is built with libcurl: a plain http open logs in module "curl", at error.
+        val cases = listOf(
+            "ffmpeg" to "tcp: Connection to tcp://10.0.2.2:9 failed: Connection refused",
+            "curl" to "error: Could not connect to server",
+        )
+        assertEquals("curl errors reach the observer", "error", MpvLogLevelPolicy.levelFor("curl", MpvFailureCause.MSG_LEVEL))
+        for ((prefix, line) in cases) {
+            val seen = MpvFailureCause.observe(MpvLoadEvidence.NONE, prefix, MPV_LOG_ERROR, line)
+            val failure = normalizeMpvError("loading failed", seen)
+            assertEquals(line, FailureCode.NETWORK_UNREACHABLE, failure.code)
+            assertEquals(line, true, failure.connectionRefused)
+        }
+        val dns = normalizeMpvError("loading failed", evidence("tcp: Failed to resolve hostname bad.example: x"))
+        assertEquals(FailureCode.NETWORK_UNREACHABLE, dns.code)
+        assertEquals(false, dns.connectionRefused)
     }
 }
