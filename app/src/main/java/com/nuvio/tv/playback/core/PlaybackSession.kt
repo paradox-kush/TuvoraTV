@@ -1850,7 +1850,7 @@ class PlaybackSession(
                 while (liveReconnectAttempts.firstOrNull()?.let { it < windowStart } == true) {
                     liveReconnectAttempts.removeFirst()
                 }
-                if (!policy.liveReconnectAllowed(attempt, liveReconnectAttempts, now)) {
+                if (!policy.liveReconnectAllowed(attempt, liveReconnectAttempts, now, lastAttemptFailure)) {
                     liveReconnectEscalated(
                         action.generation,
                         policy.liveReconnectExhaustedFailure(lastAttemptFailure, failedEngine = graph.engine),
@@ -1863,7 +1863,7 @@ class PlaybackSession(
                         PlaybackReducerInput.LiveReconnectAttemptStarted(
                             generation = action.generation,
                             attempt = attempt + 1,
-                            maxAttempts = policy.liveReconnectMaxAttemptsPerIncident,
+                            maxAttempts = policy.liveReconnectBudget(lastAttemptFailure),
                             cause = lastAttemptFailure,
                         ),
                     ),
