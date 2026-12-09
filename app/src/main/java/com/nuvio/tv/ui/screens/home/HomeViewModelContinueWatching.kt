@@ -3528,6 +3528,23 @@ private fun HomeViewModel.removeNextUpCardLocally(dismissKey: String) {
     }
 }
 
+/**
+ * B325: the Next Up dismissal that removing an in-progress card must also write, or null.
+ *
+ * Removing an in-progress series deleted only its progress; Next Up is rebuilt from the watched
+ * marks, so the series came straight back as "Up Next" on the next rebuild (e.g. after reopening
+ * the app). An episode card (season and episode known) is a series, so its Next Up is dismissed
+ * too; playing or marking the series again clears the dismissal, as before. Movies write nothing.
+ */
+internal fun inProgressRemovalNextUpDismissKey(
+    contentId: String,
+    season: Int?,
+    episode: Int?
+): String? {
+    if (season == null || episode == null) return null
+    return nextUpDismissKey(contentId, season, episode).takeIf { it.isNotBlank() }
+}
+
 internal fun HomeViewModel.removeContinueWatchingPipeline(
     contentId: String,
     season: Int? = null,
@@ -3596,6 +3613,9 @@ internal fun HomeViewModel.removeContinueWatchingPipeline(
                     }
                 }
             )
+        }
+        inProgressRemovalNextUpDismissKey(contentId, season, episode)?.let { key ->
+            traktSettingsDataStore.addDismissedNextUpKey(key)
         }
         val targetSeason = if (isNextUp) season else null
         val targetEpisode = if (isNextUp) episode else null
