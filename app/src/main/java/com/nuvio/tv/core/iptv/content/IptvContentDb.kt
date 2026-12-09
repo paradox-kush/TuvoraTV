@@ -76,7 +76,12 @@ data class EpgCensusRow(
  * short, and the ingest_meta row written LAST so a crashed/partial ingest reads as "not built".
  */
 @Singleton
-class IptvContentDb internal constructor(context: Context, dbName: String) {
+class IptvContentDb internal constructor(
+    context: Context,
+    dbName: String,
+    /** Tests only: told, per open-time schema statement, whether it ran inside a transaction. */
+    private val openStatementProbe: ((inTransaction: Boolean) -> Unit)? = null,
+) {
     @Inject constructor(@ApplicationContext context: Context) : this(context, "iptv_content.db")
 
     private val _epgGeneration = MutableStateFlow(0L)
@@ -148,53 +153,72 @@ class IptvContentDb internal constructor(context: Context, dbName: String) {
     // bump would drop every cached catalog).
     private val db: SQLiteDatabase by lazy {
         helper.writableDatabase.also { d ->
-            d.execSQL(EPG_META_DDL)
-            // B10/F14 map tables: IF NOT EXISTS on open, like epg_meta, so no version bump (which would
-            // drop every cached catalog). An empty map = fall back to the provider id (pre-B10).
-            EPG_MAP_DDL.forEach { d.execSQL(it) }
-            // B64: created lazily like epg_meta — a version bump would drop every cached catalog, and
-            // the old catalog is exactly what the legacy-id capture must read.
-            d.execSQL(ID_SCHEME_DDL)
-            // pruneEpg deletes by (playlist_id, end_ms); epg_lookup is (playlist_id, channel_id, start_ms) so
-            // that scan walked the whole playlist's partition. IF NOT EXISTS on open (no version bump), and
-            // only once the table exists: a database written before the EPG tables opens without them.
-            val hasEpgTable = d.rawQuery(
-                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'epg_programmes'", null,
-            ).use { it.moveToFirst() }
-            if (hasEpgTable) d.execSQL(EPG_PRUNE_INDEX_DDL)
-            d.execSQL(LEGACY_IDS_DDL)
-            // B64 follow-up: ids are hashes now, so the source order needs its own column (rows read
-            // back in key order). Added in place, like the tables above; NULL on older rows = sid order.
-            for (table in ORDERED_TABLES) {
-                val has = d.rawQuery("PRAGMA table_info($table)", null).use { c ->
-                    var found = false
-                    while (c.moveToNext()) if (c.getString(1) == "ord") found = true
-                    found
-                }
-                if (!has) d.execSQL("ALTER TABLE $table ADD COLUMN ord INTEGER")
+            // One write transaction pins the primary (writable) connection. Android 7's SQLite reports an
+            // IF NOT EXISTS statement on an existing table as read-only, so with WAL on the framework routed it
+            // to a read-only pooled connection, which refused it (SQLiteConnection.throwIfStatementForbidden,
+            // TV 1.28.0 crash on Android 7 boxes).
+            d.beginTransaction()
+            try {
+                applyOpenTimeSchema(d)
+                d.setTransactionSuccessful()
+            } finally {
+                d.endTransaction()
             }
-            // M3U catch-up (catchup-type / catchup-source / catchup-days) per live channel. Added in
-            // place like `ord`: a version bump drops every cached catalog. NULL on older rows reads
-            // as "no M3U catch-up" until the next refresh writes it.
-            val channelColumns = d.rawQuery("PRAGMA table_info(channels)", null).use { c ->
+        }
+    }
+
+    /**
+     * The in-place schema additions run on every open (IF NOT EXISTS tables, added columns): no version bump,
+     * because a bump drops every cached catalog.
+     */
+    private fun applyOpenTimeSchema(d: SQLiteDatabase) {
+        val exec = { sql: String -> openStatementProbe?.invoke(d.inTransaction()); d.execSQL(sql) }
+        exec(EPG_META_DDL)
+        // B10/F14 map tables: IF NOT EXISTS on open, like epg_meta, so no version bump (which would
+        // drop every cached catalog). An empty map = fall back to the provider id (pre-B10).
+        EPG_MAP_DDL.forEach { exec(it) }
+        // B64: created lazily like epg_meta — a version bump would drop every cached catalog, and
+        // the old catalog is exactly what the legacy-id capture must read.
+        exec(ID_SCHEME_DDL)
+        // pruneEpg deletes by (playlist_id, end_ms); epg_lookup is (playlist_id, channel_id, start_ms) so
+        // that scan walked the whole playlist's partition. IF NOT EXISTS on open (no version bump), and
+        // only once the table exists: a database written before the EPG tables opens without them.
+        val hasEpgTable = d.rawQuery(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'epg_programmes'", null,
+        ).use { it.moveToFirst() }
+        if (hasEpgTable) exec(EPG_PRUNE_INDEX_DDL)
+        exec(LEGACY_IDS_DDL)
+        // B64 follow-up: ids are hashes now, so the source order needs its own column (rows read
+        // back in key order). Added in place, like the tables above; NULL on older rows = sid order.
+        for (table in ORDERED_TABLES) {
+            val has = d.rawQuery("PRAGMA table_info($table)", null).use { c ->
+                var found = false
+                while (c.moveToNext()) if (c.getString(1) == "ord") found = true
+                found
+            }
+            if (!has) exec("ALTER TABLE $table ADD COLUMN ord INTEGER")
+        }
+        // M3U catch-up (catchup-type / catchup-source / catchup-days) per live channel. Added in
+        // place like `ord`: a version bump drops every cached catalog. NULL on older rows reads
+        // as "no M3U catch-up" until the next refresh writes it.
+        val channelColumns = d.rawQuery("PRAGMA table_info(channels)", null).use { c ->
+            buildSet { while (c.moveToNext()) add(c.getString(1)) }
+        }
+        // Per-channel M3U request headers: added in place the same way; NULL = none until the next refresh.
+        for ((column, type) in CATCHUP_COLUMNS + HEADER_COLUMNS) {
+            if (column !in channelColumns) exec("ALTER TABLE channels ADD COLUMN $column $type")
+        }
+        // Stalker catch-up: the portal's EPG row id per programme. Added in place, nullable and
+        // additive (a version bump drops every cached catalog): old rows read null = no archive
+        // address, and the next EPG refresh writes it. The shadow table is created first so a
+        // leftover one from an older build gets the column too.
+        exec(EPG_SHADOW_DDL)
+        for (table in listOf("epg_programmes", EPG_SHADOW)) {
+            val columns = d.rawQuery("PRAGMA table_info($table)", null).use { c ->
                 buildSet { while (c.moveToNext()) add(c.getString(1)) }
             }
-            // Per-channel M3U request headers: added in place the same way; NULL = none until the next refresh.
-            for ((column, type) in CATCHUP_COLUMNS + HEADER_COLUMNS) {
-                if (column !in channelColumns) d.execSQL("ALTER TABLE channels ADD COLUMN $column $type")
-            }
-            // Stalker catch-up: the portal's EPG row id per programme. Added in place, nullable and
-            // additive (a version bump drops every cached catalog): old rows read null = no archive
-            // address, and the next EPG refresh writes it. The shadow table is created first so a
-            // leftover one from an older build gets the column too.
-            d.execSQL(EPG_SHADOW_DDL)
-            for (table in listOf("epg_programmes", EPG_SHADOW)) {
-                val columns = d.rawQuery("PRAGMA table_info($table)", null).use { c ->
-                    buildSet { while (c.moveToNext()) add(c.getString(1)) }
-                }
-                // An empty set is a table that does not exist (a stripped-down fixture): nothing to alter.
-                if (columns.isNotEmpty() && "programme_id" !in columns) d.execSQL("ALTER TABLE $table ADD COLUMN programme_id TEXT")
-            }
+            // An empty set is a table that does not exist (a stripped-down fixture): nothing to alter.
+            if (columns.isNotEmpty() && "programme_id" !in columns) exec("ALTER TABLE $table ADD COLUMN programme_id TEXT")
         }
     }
 

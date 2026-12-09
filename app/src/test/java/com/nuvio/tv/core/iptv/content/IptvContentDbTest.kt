@@ -570,4 +570,24 @@ class IptvContentDbTest {
         old.replaceEpg(pid, builtAtMs = 1L) { w -> w.add(EpgProgramme("12", 1_000L, 2_000L, "New", null, programmeId = "9001")) }
         assertEquals(listOf("9001"), old.epgWindow(pid, "12", 0L, 10_000L).map { it.programmeId })
     }
+
+    /**
+     * Crash on TV 1.28.0, Android 7 boxes only (SQLiteConnection.throwIfStatementForbidden at the first open-time
+     * CREATE TABLE IF NOT EXISTS). The SQLite shipped with Android 7 reports an IF NOT EXISTS statement on an existing
+     * table as read-only, so with write-ahead logging on, the framework routes it to a read-only pooled connection,
+     * where it is refused as a write. Robolectric's newer SQLite can't reproduce that routing, so this pins the guard
+     * instead: every open-time schema statement runs inside a write transaction, which holds the primary connection.
+     */
+    @Test
+    fun `open-time schema statements run inside a write transaction on an existing database`() = runTest {
+        val name = "iptv_content_reopen_tx.db"
+        IptvContentDb(RuntimeEnvironment.getApplication(), name).builtAt(pid) // first open creates every table
+        val inTransaction = mutableListOf<Boolean>()
+        val reopened = IptvContentDb(RuntimeEnvironment.getApplication(), name) { inTransaction += it }
+
+        assertNull(reopened.builtAt(pid)) // reopening (tables already there) still opens and reads
+
+        assertTrue("open-time schema statements ran", inTransaction.isNotEmpty())
+        assertTrue("every open-time schema statement in a transaction: $inTransaction", inTransaction.all { it })
+    }
 }
