@@ -207,6 +207,13 @@ class SupabasePairingRelay(private val supabase: SyncBackendSupabaseProvider) : 
     private fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
 }
 
+/** `assistant_connected` {platform, method} (`AssistantConnectedTelemetry`): the connection's PostHog sink. */
+object PostHogConnectedTelemetry {
+    fun emit(event: String, properties: Map<String, Any>) {
+        runCatching { PostHog.capture(event = event, properties = properties) }
+    }
+}
+
 /** `assistant_tv_pairing` {outcome, surface, seconds}: no ids, no codes, no tokens (PAIRING_CONTRACT 5). */
 object PostHogPairingTelemetry : PairingTelemetryPort {
     override fun pairingEnded(outcome: String, seconds: Long) {

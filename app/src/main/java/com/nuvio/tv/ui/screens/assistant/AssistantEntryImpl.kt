@@ -20,6 +20,8 @@ import com.nuvio.tv.core.assistant.platform.JcaAuthCrypto
 import com.nuvio.tv.core.assistant.platform.JcaJwsVerifier
 import com.nuvio.tv.core.assistant.platform.JcaPairingCrypto
 import com.nuvio.tv.core.assistant.platform.KeystoreChatGptCredentialStore
+import com.nuvio.tv.core.assistant.connection.api.AssistantConnectedTelemetry
+import com.nuvio.tv.core.assistant.platform.PostHogConnectedTelemetry
 import com.nuvio.tv.core.assistant.platform.PostHogPairingTelemetry
 import com.nuvio.tv.core.assistant.platform.PrefsAssistantPrefs
 import com.nuvio.tv.core.assistant.platform.PrefsChatHistoryStore
@@ -101,6 +103,7 @@ class AssistantEntryImpl @Inject constructor(
                 jws = JcaJwsVerifier,
                 nowEpochSeconds = { System.currentTimeMillis() / 1000L },
             ),
+            onConnected = AssistantConnectedTelemetry.reporter(AssistantConnectedTelemetry.PLATFORM, PostHogConnectedTelemetry::emit),
         )
     }
 
