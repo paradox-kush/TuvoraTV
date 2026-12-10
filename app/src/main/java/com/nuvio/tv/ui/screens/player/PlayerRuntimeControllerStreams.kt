@@ -2141,10 +2141,11 @@ internal fun PlayerRuntimeController.preloadNextEpisodeSources() {
     val type = contentType ?: return
     val nextInfo = _uiState.value.nextEpisode ?: return
     if (!nextInfo.hasAired) return
-    // Fork: an IPTV episode's search mints its single-use link; preloading would spend it and mint again.
+    // Fork: an own-source (IPTV) episode's search mints its single-use link; preloading would spend it and mint again.
     if (!NextEpisodePreloadPolicy.mayPreload(
-            nextIptvId = iptvClassifier?.refreshableIptvId(listOf(nextVideo.id)),
-            currentIptvId = iptvClassifier?.refreshableIptvId(listOf(currentVideoId, contentId)),
+            nextVideoId = nextVideo.id,
+            currentVideoId = currentVideoId,
+            parentMetaId = contentId,
             isCatchUp = navigationArgs.isCatchUp,
             singleUseLink = isSingleUseCatchUp(),
         )

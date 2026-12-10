@@ -766,9 +766,7 @@ fun EpisodesRow(
             hasPreviousEpisodes = hasPreviousEpisodes,
             hasProgress = selectedEpisode.season?.let { season ->
                 selectedEpisode.episode?.let { episode ->
-                    episodeProgressMap[season to episode]?.let { progress ->
-                        !progress.isCompleted() && progress.position > 0
-                    }
+                    EpisodeStartFromBeginningPolicy.offers(episodeProgressMap[season to episode])
                 }
             } ?: false,
             onDismiss = { optionsEpisode = null },

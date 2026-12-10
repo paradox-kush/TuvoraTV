@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
@@ -286,14 +287,36 @@ internal fun HomeViewModel.libraryPremiereCardsFlow(): Flow<List<ContinueWatchin
         .onStart { emit(emptyList()) }
         .distinctUntilChanged()
 
+/**
+ * Fork: the library-premiere schedule lookups (one episode-schedule fetch per library show) exist only to
+ * feed the premiere cards in Continue Watching. With "Show premieres" off nothing shows them, so nothing
+ * is fetched. Pure so it tests without the view model.
+ */
+internal object LibraryPremiereRefreshPolicy {
+    fun idsToFetch(showPremieresInCw: Boolean, dueIds: Set<String>): Set<String> =
+        if (showPremieresInCw) dueIds else emptySet()
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
 internal fun HomeViewModel.observeLibraryPremiereRefresh() {
     viewModelScope.launch {
         initialCwResolved.first { it }
         delay(PREMIERE_REFRESH_DELAY_MS)
-        calendarRepository.premiereRefreshIds.collect { ids ->
-            lastLibraryPremiereRefreshAtMs = SystemClock.elapsedRealtime()
-            calendarRepository.refresh(ids)
-        }
+        layoutPreferenceDataStore.showPremieresInCw
+            .distinctUntilChanged()
+            .flatMapLatest { enabled ->
+                // Off: never subscribe to the due-id flow (it watches the whole library).
+                if (enabled) {
+                    calendarRepository.premiereRefreshIds.map { LibraryPremiereRefreshPolicy.idsToFetch(true, it) }
+                } else {
+                    flowOf(null)
+                }
+            }
+            .collect { ids ->
+                if (ids == null) return@collect
+                lastLibraryPremiereRefreshAtMs = SystemClock.elapsedRealtime()
+                calendarRepository.refresh(ids)
+            }
     }
 }
 
@@ -302,5 +325,11 @@ internal fun HomeViewModel.refreshLibraryPremieresIfStale() {
     val nowMs = SystemClock.elapsedRealtime()
     if (lastLibraryPremiereRefreshAtMs == 0L || nowMs - lastLibraryPremiereRefreshAtMs < PREMIERE_REFRESH_TTL_MS) return
     lastLibraryPremiereRefreshAtMs = nowMs
-    viewModelScope.launch { calendarRepository.refresh(calendarRepository.premiereRefreshIds.first()) }
+    viewModelScope.launch {
+        val enabled = layoutPreferenceDataStore.showPremieresInCw.first()
+        if (!enabled) return@launch
+        calendarRepository.refresh(
+            LibraryPremiereRefreshPolicy.idsToFetch(enabled, calendarRepository.premiereRefreshIds.first())
+        )
+    }
 }
