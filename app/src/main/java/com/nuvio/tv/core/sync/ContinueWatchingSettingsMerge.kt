@@ -65,7 +65,7 @@ object ContinueWatchingSettingsMerge {
         val encoded: JsonElement = JsonObject(
             mapOf(
                 "type" to JsonPrimitive("string_set"),
-                "value" to JsonArray(keys.sorted().map(::JsonPrimitive)),
+                "value" to JsonArray(keys.sorted().map { JsonPrimitive(it) }),
             ),
         )
         return JsonObject(features + (FEATURE to JsonObject(feature + (KEY to encoded))))
