@@ -58,6 +58,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
 import com.nuvio.tv.core.qr.QrCodeGenerator
+import com.nuvio.tv.core.trackersync.TrackerSignInCopy
 import com.nuvio.tv.data.trakt.TraktCachedStats
 import com.nuvio.tv.data.simkl.SIMKL_AUTOMATIC_REFRESH_INTERVAL_MINUTES
 import com.nuvio.tv.data.simkl.SimklConnectionMode
@@ -77,7 +78,8 @@ internal fun TraktAccountDialog(
     onRetryPolling: () -> Unit,
     onSync: () -> Unit,
     onDisconnect: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onSignInFromPhone: (() -> Unit)? = null
 ) {
     val logo = painterResource(R.drawable.trakt_logo_wordmark)
     if (state.mode == TraktConnectionMode.CONNECTED) {
@@ -139,7 +141,8 @@ internal fun TraktAccountDialog(
                 missingCredentialsMessage = stringResource(R.string.trakt_missing_credentials),
                 onStartConnection = onStartConnection,
                 onRetryPolling = onRetryPolling,
-                onDismiss = onDismiss
+                onDismiss = onDismiss,
+                onSignInFromPhone = onSignInFromPhone
             )
         }
     }
@@ -152,7 +155,8 @@ internal fun SimklAccountDialog(
     onRetryPolling: () -> Unit,
     onSync: () -> Unit,
     onDisconnect: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onSignInFromPhone: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val logo = rememberRawSvgPainter(R.raw.simkl_tv_wordmark, 220.dp)
@@ -263,7 +267,8 @@ internal fun SimklAccountDialog(
                 missingCredentialsMessage = stringResource(R.string.simkl_missing_credentials),
                 onStartConnection = onStartConnection,
                 onRetryPolling = onRetryPolling,
-                onDismiss = onDismiss
+                onDismiss = onDismiss,
+                onSignInFromPhone = onSignInFromPhone
             )
         }
     }
@@ -289,7 +294,9 @@ internal fun TrackingDeviceAuthContent(
     onStartConnection: () -> Unit,
     onRetryPolling: () -> Unit,
     onDismiss: () -> Unit,
-    logoLabel: String? = null
+    logoLabel: String? = null,
+    /** Tuvora "Sign in from your phone" (tuvora.co relay); null hides the option. */
+    onSignInFromPhone: (() -> Unit)? = null
 ) {
     TrackingProviderWordmark(logo, logoContentDescription, logoLabel)
     when {
@@ -440,6 +447,12 @@ internal fun TrackingDeviceAuthContent(
                 text = stringResource(R.string.action_retry),
                 onClick = onRetryPolling,
                 primary = true
+            )
+        }
+        if (onSignInFromPhone != null) {
+            SettingsDialogActionButton(
+                text = TrackerSignInCopy.PHONE_OPTION,
+                onClick = onSignInFromPhone
             )
         }
     }

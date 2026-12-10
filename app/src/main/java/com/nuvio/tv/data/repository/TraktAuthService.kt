@@ -14,6 +14,9 @@ import com.nuvio.tv.data.remote.dto.trakt.TraktDeviceTokenRequestDto
 import com.nuvio.tv.data.remote.dto.trakt.TraktRefreshTokenRequestDto
 import com.nuvio.tv.data.remote.dto.trakt.TraktRevokeRequestDto
 import com.nuvio.tv.core.sync.TraktCredentialCleanupService
+import com.nuvio.tv.core.trackersync.TrackerKind
+import com.nuvio.tv.core.trackersync.TrackerSignInEventsAccess
+import com.nuvio.tv.core.trackersync.toTrackerSignIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -229,6 +232,10 @@ class TraktAuthService @Inject constructor(
             resetCircuit()
             traktAuthDataStore.clearDeviceFlow()
             val user = fetchUserSettings()
+            // Tuvora: kept in the account when this profile keeps tracker sign-ins (no-op otherwise).
+            getCurrentAuthState().toTrackerSignIn()?.let {
+                TrackerSignInEventsAccess.current().signedIn(TrackerKind.TRAKT, traktAuthDataStore.activeProfileId, it)
+            }
             return TraktTokenPollResult.Approved(user)
         }
 
@@ -302,6 +309,11 @@ class TraktAuthService @Inject constructor(
             traktAuthDataStore.saveToken(tokenBody)
             authSessionNoticeDataStore.markTraktAuthenticated()
             resetCircuit()
+            getCurrentAuthState().toTrackerSignIn()?.let {
+                TrackerSignInEventsAccess.current().refreshed(
+                    TrackerKind.TRAKT, traktAuthDataStore.activeProfileId, it, previousRefreshToken = refreshToken
+                )
+            }
             trace("refreshTokenIfNeeded: success")
             true
         }
@@ -325,6 +337,7 @@ class TraktAuthService @Inject constructor(
         authSessionNoticeDataStore.markTraktExplicitLogout()
         traktCredentialCleanupService.deleteRemote()
         traktAuthDataStore.clearAuth()
+        TrackerSignInEventsAccess.current().signedOut(TrackerKind.TRAKT, traktAuthDataStore.activeProfileId)
     }
 
     suspend fun fetchUserSettings(): String? {
@@ -539,8 +552,13 @@ class TraktAuthService @Inject constructor(
     }
 
     private suspend fun invalidateCredentials(statusCode: Int) {
+        val rejectedToken = getCurrentAuthState().accessToken
         authSessionNoticeDataStore.markTraktReconnectRequired()
         traktAuthDataStore.clearAuth()
+        // Another device may have refreshed this sign-in first: the account may hold a newer one to use instead.
+        rejectedToken?.let {
+            TrackerSignInEventsAccess.current().rejected(TrackerKind.TRAKT, traktAuthDataStore.activeProfileId, it)
+        }
         tripCircuit("Token refresh returned $statusCode")
         traktCredentialCleanupService.deleteRemote()
             .onFailure { error -> Log.w("TraktAuthService", "Failed to delete invalid remote credentials", error) }

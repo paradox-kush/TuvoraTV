@@ -56,6 +56,8 @@ enum class StartupTask(
     REALTIME_SYNC(StartupPhase.FIRST_UI),
     /** B205 claim of a redeemed setup code. */
     DEVICE_CLAIM(StartupPhase.FIRST_UI),
+    /** Keep tracker sign-ins: one account read per profile switch, restores a missing Trakt/Simkl sign-in. */
+    TRACKER_SIGN_INS(StartupPhase.FIRST_UI),
     /** Recommendation telemetry restore + flush timer (pending events are on disk, never lost). */
     REC_EVENT_LOGGER(StartupPhase.FIRST_UI),
     /** Launcher channel reconciliation (its JobService injects what it needs on its own). */

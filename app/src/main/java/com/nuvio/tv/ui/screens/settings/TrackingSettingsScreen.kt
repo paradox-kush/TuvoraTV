@@ -23,6 +23,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -31,6 +32,9 @@ import androidx.tv.material3.ExperimentalTvMaterial3Api
 import com.nuvio.tv.R
 import com.nuvio.tv.core.tracking.visibleTrackingProviders
 import com.nuvio.tv.core.tracking.TrackingProviderId
+import com.nuvio.tv.core.trackersync.TrackerKeepView
+import com.nuvio.tv.core.trackersync.TrackerKind
+import com.nuvio.tv.core.trackersync.TrackerSignInCopy
 import com.nuvio.tv.data.local.MoreLikeThisSourcePreference
 import com.nuvio.tv.data.local.TraktSettingsDataStore
 import com.nuvio.tv.data.local.WatchProgressSource
@@ -41,6 +45,7 @@ import com.nuvio.tv.data.simkl.SimklRewatchMode
 import com.nuvio.tv.data.simkl.SimklConnectionMode
 import com.nuvio.tv.domain.model.LibrarySourceMode
 import com.nuvio.tv.ui.components.NuvioDialog
+import com.nuvio.tv.ui.util.rememberRawSvgPainter
 import com.nuvio.tv.ui.theme.NuvioTheme
 import kotlinx.coroutines.delay
 
@@ -72,6 +77,7 @@ fun TrackingSettingsContent(
     simklViewModel: SimklSettingsViewModel = hiltViewModel(),
     mdbListViewModel: MdbListTrackerViewModel = hiltViewModel(),
     trackingViewModel: TrackingSettingsViewModel = hiltViewModel(),
+    trackerSignInViewModel: TrackerSignInViewModel = hiltViewModel(),
     initialFocusRequester: FocusRequester? = null
 ) {
     val traktState by traktViewModel.uiState.collectAsStateWithLifecycle()
@@ -80,6 +86,10 @@ fun TrackingSettingsContent(
     val mdbListLibraryLists by mdbListViewModel.libraryLists.collectAsStateWithLifecycle()
     val trackingState by trackingViewModel.uiState.collectAsStateWithLifecycle()
     val rewatchUpgradeRequested by trackingViewModel.rewatchUpgradeRequested.collectAsStateWithLifecycle()
+    val keepSignIns by trackerSignInViewModel.keep.collectAsStateWithLifecycle()
+    val phoneSignInState by trackerSignInViewModel.phoneState.collectAsStateWithLifecycle()
+    // Read once per screen open (and on Retry): an event, never a loop.
+    LaunchedEffect(Unit) { trackerSignInViewModel.refreshKeep() }
     val ownTraktFocusRequester = remember { FocusRequester() }
     val traktFocusRequester = initialFocusRequester ?: ownTraktFocusRequester
     val simklFocusRequester = remember { FocusRequester() }
@@ -93,6 +103,7 @@ fun TrackingSettingsContent(
     var activeProvider by remember { mutableStateOf<TrackingProviderId?>(null) }
     var dismissOnConnected by remember { mutableStateOf<TrackingProviderId?>(null) }
     var disconnectProvider by remember { mutableStateOf<TrackingProviderId?>(null) }
+    var phoneSignIn by remember { mutableStateOf<TrackerKind?>(null) }
     var restoreFocusTarget by remember { mutableStateOf<TrackingFocusTarget?>(null) }
     var showLibrarySourceDialog by remember { mutableStateOf(false) }
     var showWatchProgressDialog by remember { mutableStateOf(false) }
@@ -105,6 +116,7 @@ fun TrackingSettingsContent(
 
     val hasOverlay = activeProvider != null ||
         disconnectProvider != null ||
+        phoneSignIn != null ||
         showLibrarySourceDialog ||
         showWatchProgressDialog ||
         showDaysCapDialog ||
@@ -242,8 +254,22 @@ fun TrackingSettingsContent(
         onRatingsClick = {
             restoreFocusTarget = TrackingFocusTarget.RATINGS
             showRatingSourceDialog = true
-        }
+        },
+        keepSignIns = keepSignIns,
+        onKeepSignInsToggle = trackerSignInViewModel::toggleKeep,
+        onKeepSignInsRetry = trackerSignInViewModel::refreshKeep
     )
+
+    // "Sign in from your phone" replaces the tracker's own device-code dialog (whose wait is cancelled first).
+    val openPhoneSignIn: (TrackerKind) -> Unit = { kind ->
+        when (kind) {
+            TrackerKind.TRAKT -> traktViewModel.onCancelDeviceFlow()
+            TrackerKind.SIMKL -> simklViewModel.onCancel()
+        }
+        activeProvider = null
+        dismissOnConnected = null
+        phoneSignIn = kind
+    }
 
     when (activeProvider) {
         TrackingProviderId.TRAKT -> {
@@ -263,7 +289,8 @@ fun TrackingSettingsContent(
                     }
                     activeProvider = null
                     dismissOnConnected = null
-                }
+                },
+                onSignInFromPhone = { openPhoneSignIn(TrackerKind.TRAKT) }
             )
         }
         TrackingProviderId.SIMKL -> {
@@ -283,7 +310,8 @@ fun TrackingSettingsContent(
                     }
                     activeProvider = null
                     dismissOnConnected = null
-                }
+                },
+                onSignInFromPhone = { openPhoneSignIn(TrackerKind.SIMKL) }
             )
         }
         TrackingProviderId.MDBLIST -> {
@@ -305,6 +333,30 @@ fun TrackingSettingsContent(
             )
         }
         null -> Unit
+    }
+
+    phoneSignIn?.let { kind ->
+        TrackerPhoneSignInDialog(
+            kind = kind,
+            logo = when (kind) {
+                TrackerKind.TRAKT -> painterResource(R.drawable.trakt_logo_wordmark)
+                TrackerKind.SIMKL -> rememberRawSvgPainter(R.raw.simkl_tv_wordmark, 220.dp)
+            },
+            logoContentDescription = stringResource(
+                when (kind) {
+                    TrackerKind.TRAKT -> R.string.cd_trakt_logo
+                    TrackerKind.SIMKL -> R.string.cd_simkl_logo
+                }
+            ),
+            state = phoneSignInState,
+            onVisible = { trackerSignInViewModel.onPhoneSheetVisible(kind) },
+            onHidden = trackerSignInViewModel::onPhoneSheetHidden,
+            onRetry = { trackerSignInViewModel.retryPhone(kind) },
+            onClose = {
+                trackerSignInViewModel.closePhoneSheet()
+                phoneSignIn = null
+            }
+        )
     }
 
     disconnectProvider?.let { provider ->
@@ -565,7 +617,10 @@ internal fun TrackingSettingsOverview(
     mdbListLibraryLists: MdbListLibraryListsUiState = MdbListLibraryListsUiState(),
     onMdbListLibraryListsClick: () -> Unit = {},
     ratingsFocusRequester: FocusRequester? = null,
-    onRatingsClick: () -> Unit = {}
+    onRatingsClick: () -> Unit = {},
+    keepSignIns: TrackerKeepView? = null,
+    onKeepSignInsToggle: () -> Unit = {},
+    onKeepSignInsRetry: () -> Unit = {}
 ) {
     val listState = rememberLazyListState()
     val traktPresentation = traktConnectionPresentation(traktState)
@@ -653,6 +708,30 @@ internal fun TrackingSettingsOverview(
                                         modifier = Modifier
                                             .focusRequester(mdbListFocusRequester)
                                             .testTag(TrackingSettingsTestTags.MDBLIST_PROVIDER)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    // Tuvora: "Keep tracker sign-ins in my Tuvora account" (Trakt and Simkl only; per profile, default off).
+                    if (keepSignIns != null &&
+                        (TrackingProviderId.TRAKT in visibleProviders || TrackingProviderId.SIMKL in visibleProviders)
+                    ) {
+                        item(key = "tracking_keep_sign_ins") {
+                            SettingsGroupCard(title = TrackerSignInCopy.SECTION) {
+                                SettingsToggleRow(
+                                    title = TrackerSignInCopy.TITLE,
+                                    subtitle = TrackerSignInCopy.description(keepSignIns),
+                                    checked = TrackerKeepRowPolicy.checked(keepSignIns),
+                                    enabled = TrackerKeepRowPolicy.switchEnabled(keepSignIns),
+                                    onToggle = onKeepSignInsToggle,
+                                    modifier = Modifier.testTag(TrackingSettingsTestTags.KEEP_SIGN_INS)
+                                )
+                                if (TrackerKeepRowPolicy.showRetry(keepSignIns)) {
+                                    SettingsActionRow(
+                                        title = TrackerSignInCopy.RETRY,
+                                        subtitle = null,
+                                        onClick = onKeepSignInsRetry
                                     )
                                 }
                             }
@@ -989,6 +1068,7 @@ private enum class TrackingFocusTarget {
 
 internal object TrackingSettingsTestTags {
     const val OVERVIEW_LIST = "tracking_overview_list"
+    const val KEEP_SIGN_INS = "tracking_keep_sign_ins"
     const val TRAKT_PROVIDER = "tracking_provider_trakt"
     const val SIMKL_PROVIDER = "tracking_provider_simkl"
     const val MDBLIST_PROVIDER = "tracking_provider_mdblist"

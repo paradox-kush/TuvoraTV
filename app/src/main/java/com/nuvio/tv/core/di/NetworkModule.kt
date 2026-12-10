@@ -327,11 +327,19 @@ object NetworkModule {
         configuration = configuration,
         authorization = storage::authorization,
         onUnauthorized = { authorization ->
-            storage.clearAuth(
+            val cleared = storage.clearAuth(
                 error = SimklAuthError.AUTHORIZATION_REVOKED,
                 scope = authorization.scope,
                 expectedAccessToken = authorization.accessToken
             )
+            // Tuvora: the account may hold a different, working Simkl sign-in (signed in again on another device).
+            if (cleared) {
+                com.nuvio.tv.core.trackersync.TrackerSignInEventsAccess.current().rejected(
+                    com.nuvio.tv.core.trackersync.TrackerKind.SIMKL,
+                    authorization.scope.profileId,
+                    authorization.accessToken
+                )
+            }
         }
     )
 
