@@ -29,6 +29,22 @@ class CalendarTargetsTest {
         assertEquals(listOf("tt-watched", "tt-progress-only", "tt-new", "tt-old"), targets.map { it.contentId })
     }
 
+    /** Upstream's calendar page is now reachable on TV: an IPTV id must never become a schedule fetch. */
+    @Test
+    fun `IPTV and media-server ids are never tracked`() {
+        val targets = calendarTargets(
+            library = listOf(
+                libraryEntry("tt-show", listedAt = 10),
+                libraryEntry("xtream:acct:series:42", listedAt = 20),
+                libraryEntry("srv1:conn:item", listedAt = 30)
+            ),
+            progress = listOf(progress("xtream:acct:series:7", lastWatched = now - day)),
+            nowMs = now
+        )
+
+        assertEquals(listOf("tt-show"), targets.map { it.contentId })
+    }
+
     @Test
     fun `dropped series are left out from both progress and library`() {
         val targets = calendarTargets(

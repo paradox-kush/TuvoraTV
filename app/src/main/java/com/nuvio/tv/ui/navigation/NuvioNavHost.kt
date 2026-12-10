@@ -1659,6 +1659,26 @@ private fun PlaybackNavHost(
                 },
                 onWatchGame = {
                     navController.navigate(Screen.SportsHub.route) { launchSingleTop = true }
+                },
+                onOpenEpisodeSchedule = {
+                    navController.navigate(Screen.EpisodeCalendar.route) { launchSingleTop = true }
+                }
+            )
+        }
+
+        // Upstream's episode calendar (month / agenda), pushed over the fork Calendar page; Back returns to it.
+        composable(Screen.EpisodeCalendar.route) {
+            com.nuvio.tv.ui.screens.calendar.EpisodeCalendarScreen(
+                onEpisodeClick = { info ->
+                    navController.navigate(
+                        Screen.Detail.createRoute(
+                            itemId = info.contentId,
+                            itemType = info.contentType,
+                            returnFocusSeason = info.season,
+                            returnFocusEpisode = info.episode,
+                            returnFocusAllowSeasonAdvance = false
+                        )
+                    )
                 }
             )
         }

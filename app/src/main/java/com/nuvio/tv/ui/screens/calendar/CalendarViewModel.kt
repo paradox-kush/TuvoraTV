@@ -91,7 +91,7 @@ class DefaultCalendarScreenData @Inject constructor(
 }
 
 @Immutable
-data class CalendarUiState(
+data class CalendarScreenUiState(
     val status: CalendarScreenStatus = CalendarScreenStatus.Loading(0),
     val zone: ZoneId = ZoneId.of("UTC"),
     val zoneOverride: String? = null,
@@ -134,10 +134,10 @@ class CalendarViewModel internal constructor(
     /** Games as last read from what Sports holds; re-read on open and when Sports' data changed (no poll). */
     private val games = MutableStateFlow<List<CalendarGameItem>>(emptyList())
 
-    val uiState: StateFlow<CalendarUiState> =
+    val uiState: StateFlow<CalendarScreenUiState> =
         combine(data.state, data.settings, load, deadlineTick, games) { state, settings, loadStatus, _, held ->
             build(state, settings, loadStatus, held)
-        }.stateIn(viewModelScope, SharingStarted.Eagerly, CalendarUiState())
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, CalendarScreenUiState())
 
     init {
         viewModelScope.launch { data.state.collect(::trackLoad) }
@@ -243,7 +243,7 @@ class CalendarViewModel internal constructor(
         settings: CalendarSettings?,
         loadStatus: CalendarLoadStatus,
         heldGames: List<CalendarGameItem>
-    ): CalendarUiState {
+    ): CalendarScreenUiState {
         val filters = settings?.filters ?: CALENDAR_ALL_FILTERS
         val titles = state.titles.filter { CalendarSportsPolicy.keepsTitle(filters, it.type) }
         val shownGames = CalendarSportsPolicy.games(filters, heldGames)
@@ -256,7 +256,7 @@ class CalendarViewModel internal constructor(
             buildCalendarList(buildCalendarSections(titles, now, zone, windowDays, shownGames), now, bells, state.watched)
         } else CalendarListModel()
         val days = if (ready) buildCalendarDays(titles, now, zone, bells, state.watched, shownGames) else emptyMap()
-        return CalendarUiState(
+        return CalendarScreenUiState(
             status = calendarScreenStatus(state, settings != null, loadStatus, !list.isEmpty, now.toEpochMilli()),
             zone = zone,
             zoneOverride = settings?.zoneOverride,

@@ -7,6 +7,7 @@ import com.nuvio.tv.core.profile.ProfileManager
 import com.nuvio.tv.data.local.CalendarSnapshot
 import com.nuvio.tv.data.local.CalendarStore
 import com.nuvio.tv.data.local.ContinueWatchingEnrichmentCache
+import com.nuvio.tv.data.local.LayoutPreferenceDataStore
 import com.nuvio.tv.core.util.parseEpisodeReleaseInstant
 import com.nuvio.tv.domain.model.LibraryEntry
 import com.nuvio.tv.domain.model.WatchProgress
@@ -71,7 +72,8 @@ class CalendarRepository @Inject constructor(
     profileManager: ProfileManager,
     libraryRepository: LibraryRepository,
     watchProgressRepository: WatchProgressRepository,
-    private val cwEnrichmentCache: ContinueWatchingEnrichmentCache
+    private val cwEnrichmentCache: ContinueWatchingEnrichmentCache,
+    layoutPreferenceDataStore: LayoutPreferenceDataStore
 ) {
     private data class Loaded(val key: String, val snapshot: CalendarSnapshot)
     private data class FollowSources(
@@ -163,7 +165,10 @@ class CalendarRepository @Inject constructor(
             watchProgressRepository.watchedItems,
             watchProgressRepository.observeNextUpSeeds()
         ) { library, progress, watched, seeds -> FollowSources(library, progress, watched, seeds) },
-        premiereTargets,
+        // Fork (egress): premieres are tracked only while "Show premieres" is on (CalendarPremiereTrackingPolicy).
+        combine(premiereTargets, layoutPreferenceDataStore.showPremieresInCw.distinctUntilChanged()) { candidates, on ->
+            CalendarPremiereTrackingPolicy.premieresToTrack(on, candidates)
+        },
         upcomingIds
     ) { sources, premieres, upcoming ->
         val siblings = watchProgressRepository.getShowIdSiblings()

@@ -4277,6 +4277,7 @@
     <string name="nav_calendar">Calendar</string>
     <string name="calendar_title">Calendar</string>
     <string name="calendar_view_list">List</string>
+    <string name="calendar_open_episode_schedule">Episode schedule</string>
     <string name="calendar_view_month">Month</string>
     <string name="calendar_settings">Calendar settings</string>
     <string name="calendar_settings_close">Done</string>
