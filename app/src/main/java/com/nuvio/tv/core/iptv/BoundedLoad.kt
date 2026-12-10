@@ -99,6 +99,8 @@ enum class LoadSurface(val key: String, val stallMs: Long, val reportsEveryOutco
      * 20 s whole-call bound. The 5-minute pairing wait itself is PairingWaitPolicy's, against expires_at. Failures only.
      */
     ASSISTANT_PAIRING("assistant_pairing", 20_000L, reportsEveryOutcome = false),
+    /** Settings › Account › Signed-in devices (core/devices): one list_my_sessions call. Not IPTV content; failures only. */
+    SIGNED_IN_DEVICES("signed_in_devices", 20_000L, reportsEveryOutcome = false),
 }
 
 sealed interface LoadStatus {
@@ -264,7 +266,8 @@ object BoundedLoad {
         // First-run funnel: BEFORE the per-surface report filter, so a quiet surface's success still counts. Settings
         // loads (a setup-code preview, phone pairing) are not IPTV content and must not use up the one-time step.
         if (outcome is LoadOutcome.Loaded && surface != LoadSurface.SETTINGS &&
-            surface != LoadSurface.ASSISTANT_TURN && surface != LoadSurface.ASSISTANT_DEVICE_TOOL && surface != LoadSurface.ASSISTANT_PAIRING
+            surface != LoadSurface.ASSISTANT_TURN && surface != LoadSurface.ASSISTANT_DEVICE_TOOL && surface != LoadSurface.ASSISTANT_PAIRING &&
+            surface != LoadSurface.SIGNED_IN_DEVICES
         ) {
             com.nuvio.tv.core.telemetry.FirstRun.contentLoaded(surface.key)
         }

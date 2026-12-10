@@ -166,6 +166,9 @@ private fun SignedInAccountSettingsContent(
             } else if (uiState.isSyncOverviewLoading) {
                 item(key = "account_sync_overview_loading") { SyncOverviewLoadingCard() }
             }
+
+            // Fork slot: this account's signed-in devices, each with Sign out (SignedInDevicesSection.kt).
+            signedInDevicesSection(onSignOutThisDevice = { showSignOutConfirmation = true })
         }
 
         SignOutSettingsButton(
