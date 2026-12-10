@@ -772,7 +772,11 @@ class XtreamClient @Inject constructor(
             if (cause != null) calls.forEach { it.cancel() }
         }
         try {
-          return withContext(com.nuvio.tv.core.network.StreamedCallCapture.element(calls)) {
+          // Off the caller's thread: after a suspend Retrofit call resumes, the body is read by blocking okio on whatever
+          // thread the caller runs on. The live guide's past-window fetch is launched from the ViewModel (Main), and its
+          // get_simple_data_table body is read there = NetworkOnMainThreadException (guide_history, ~850 events in 4 days
+          // across 1.25-1.29). Every streamed panel read - sink callbacks included - now runs on IO.
+          return withContext(Dispatchers.IO + com.nuvio.tv.core.network.StreamedCallCapture.element(calls)) {
             val outcome = failover.run(acc, canRetry = { !delivered }, evidence = { it.second }, probe = ::failoverProbe) { a ->
                 val response = fetch(apiForRequest(a), a)
                 val servedFrom = response.servedFrom()
