@@ -7,6 +7,7 @@ import io.sentry.Sentry
 import io.sentry.SentryEvent
 import io.sentry.SentryOptions
 import io.sentry.android.core.SentryAndroid
+import io.sentry.android.core.SentryAndroidOptions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -51,21 +52,7 @@ object SentryInitializer {
             options.dsn = dsn
             options.release = "${BuildConfig.APPLICATION_ID}@${BuildConfig.VERSION_NAME}+${BuildConfig.VERSION_CODE}"
             options.environment = BuildConfig.SENTRY_ENVIRONMENT
-            options.isSendDefaultPii = false
-            options.isAttachScreenshot = false
-            options.isAttachViewHierarchy = false
-            options.tracesSampleRate = 0.0
-            options.setMaxBreadcrumbs(50)
-            options.setIgnoredErrors(droppedIssueText)
-            options.setIgnoredTransactions(droppedIssueText)
-            options.setTraceOptionsRequests(false)
-            options.setEnableAutoActivityLifecycleTracing(false)
-            options.setEnableTimeToFullDisplayTracing(false)
-            options.setEnableFramesTracking(false)
-            options.setEnablePerformanceV2(false)
-            options.setEnableNetworkEventBreadcrumbs(false)
-            options.setReportHistoricalAnrs(false)
-            options.setAttachAnrThreadDump(false)
+            configureCollection(options)
             options.beforeSend = SentryOptions.BeforeSendCallback { event, _ ->
                 event.request = null
                 event.user = null
@@ -81,6 +68,34 @@ object SentryInitializer {
             scope.setTag("app.version_code", BuildConfig.VERSION_CODE.toString())
         }
         active = true
+    }
+
+    /**
+     * What Sentry collects and which crash signals it reports. Kept in one place and pinned by
+     * SentryInitializerCollectionTest so an upstream merge cannot quietly widen it.
+     */
+    internal fun configureCollection(options: SentryAndroidOptions) {
+        // Privacy: no user data and no IP inferred from the connection.
+        options.isSendDefaultPii = false
+        options.dataCollection.userInfo = false
+        options.isAttachScreenshot = false
+        options.isAttachViewHierarchy = false
+        // No performance tracing: errors only, to stay inside the free event quota.
+        options.tracesSampleRate = 0.0
+        options.setMaxBreadcrumbs(50)
+        options.setIgnoredErrors(droppedIssueText)
+        options.setIgnoredTransactions(droppedIssueText)
+        options.setTraceOptionsRequests(false)
+        options.setEnableAutoActivityLifecycleTracing(false)
+        options.setEnableTimeToFullDisplayTracing(false)
+        options.setEnableFramesTracking(false)
+        options.setEnablePerformanceV2(false)
+        options.setEnableNetworkEventBreadcrumbs(false)
+        // Crash signals: ANRs carry the full thread dump (what blocked the main thread), and native
+        // crashes are read from the system tombstone on Android 12+.
+        options.setReportHistoricalAnrs(false)
+        options.isAttachAnrThreadDump = true
+        options.isTombstoneEnabled = true
     }
 
     private fun shouldDrop(event: SentryEvent): Boolean {

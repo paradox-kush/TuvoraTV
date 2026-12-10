@@ -55,6 +55,12 @@ jobs:
       POSTHOG_CLI_HOST: https://us.posthog.com
       POSTHOG_CLI_PROJECT_ID: '494529'
       POSTHOG_CLI_API_KEY: ${{ secrets.POSTHOG_CLI_API_KEY }}
+      # Sentry (crash reports). All optional: with no DSN the app's Sentry stays inert, and the
+      # R8 mapping upload runs only when the token, org and project are all set.
+      SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+      SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+      SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
+      SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
     steps:
       - uses: actions/checkout@v4
 
