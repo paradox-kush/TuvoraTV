@@ -98,7 +98,9 @@ class StreamRepositoryImpl @Inject constructor(
     // does not also fire a redundant addon scrape. Fork-appropriate one-shot gate (checked at
     // search time) vs upstream's reactive flow — same intent, this codebase's semantics.
     private val streamSearchSessions = StreamSearchSessionCache(
-        interruptedResult = { NetworkResult.Error(context.getString(R.string.stream_source_search_interrupted)) }
+        interruptedResult = { NetworkResult.Error(context.getString(R.string.stream_source_search_interrupted)) },
+        // Item 12: upstream's 15-minute reuse, never for an IPTV / single-use / media-server result.
+        mayRetain = { groups -> StreamSearchCachePolicy.mayCacheResult(groups) }
     )
     private val localPluginSearchPaused = MutableStateFlow(false)
 
@@ -333,8 +335,9 @@ class StreamRepositoryImpl @Inject constructor(
                 contentId = contentId
             ).withSourceQueryDeadline { NetworkResult.Error(context.getString(R.string.stream_source_query_timed_out)) }
         }
-        // Own-source matching can mint single-use links and has its own refresh policy.
-        // Keep those searches scoped to their collector; reuse upstream searches only.
+        // Own-source matching can mint single-use links and has its own refresh policy (item 12):
+        // such a search never joins another observer's running search, and its result is reused only
+        // when StreamSearchCachePolicy finds no IPTV, single-use or media-server stream in it.
         // Cached results predate releases tried since: label and arrange them on every delivery.
         val arranged = { flow: Flow<NetworkResult<List<AddonStreams>>> ->
             flow.map { result ->
@@ -343,8 +346,10 @@ class StreamRepositoryImpl @Inject constructor(
                     sourceConfiguration.usenetSources.availableFirst, unplayable::sibling))
             }
         }
-        if (hasForkMatchSources(type)) emitAll(arranged(producer()))
-        else emitAll(arranged(streamSearchSessions.observe(requestKey, forceRefresh, producer)))
+        if (!StreamSearchCachePolicy.mayCacheRequest(videoId)) emitAll(arranged(producer()))
+        else emitAll(arranged(streamSearchSessions.observe(
+            requestKey, forceRefresh, shareInFlight = !hasForkMatchSources(type), producer = producer
+        )))
     }.withSourceQueryDeadline { NetworkResult.Error(context.getString(R.string.stream_source_query_timed_out)) }
 
     private suspend fun hasForkMatchSources(type: String): Boolean =
@@ -354,7 +359,9 @@ class StreamRepositoryImpl @Inject constructor(
     override suspend fun getCachedStreamsFromAllAddons(
         type: String, videoId: String, season: Int?, episode: Int?
     ): List<AddonStreams>? {
-        if (sourceStreams.isHandledId(videoId) || xtreamRegistry.isXtreamId(videoId) || hasForkMatchSources(type)) return null
+        if (sourceStreams.isHandledId(videoId) || xtreamRegistry.isXtreamId(videoId) ||
+            !StreamSearchCachePolicy.mayCacheRequest(videoId)
+        ) return null
         return streamSearchSessions.peek(buildStreamSearchRequestKey(captureSourceConfiguration(), type, videoId, season, episode))
             ?.let(NoLinkSourcePolicy::visibleGroups)
     }

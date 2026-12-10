@@ -40,7 +40,13 @@ internal class StreamSearchSessionCache(
     private val nowMs: () -> Long = android.os.SystemClock::elapsedRealtime,
     private val completedTtlMs: Long = DEFAULT_COMPLETED_TTL_MS,
     private val maxEntries: Int = DEFAULT_MAX_ENTRIES,
-    private val interruptedResult: () -> NetworkResult.Error = { NetworkResult.Error("Source search interrupted. Try again.") }
+    private val interruptedResult: () -> NetworkResult.Error = { NetworkResult.Error("Source search interrupted. Try again.") },
+    /**
+     * Fork (item 12): may this finished result be kept and handed to a later observer? Wired to
+     * [StreamSearchCachePolicy.mayCacheResult]: a result holding an IPTV, single-use or media-server stream
+     * is never retained, never shared and never peeked.
+     */
+    private val mayRetain: (List<AddonStreams>) -> Boolean = { true }
 ) {
     private data class Snapshot(
         val result: NetworkResult<List<AddonStreams>>,
@@ -64,8 +70,20 @@ internal class StreamSearchSessionCache(
         key: StreamSearchRequestKey,
         forceRefresh: Boolean,
         producer: () -> Flow<NetworkResult<List<AddonStreams>>>
+    ): Flow<NetworkResult<List<AddonStreams>>> = observe(key, forceRefresh, shareInFlight = true, producer = producer)
+
+    /**
+     * [shareInFlight] false (fork, item 12): the search can reach an own source (IPTV / media-server match
+     * lanes), so it never joins a search still running for another observer; only a finished, policy-clean
+     * result is reused.
+     */
+    fun observe(
+        key: StreamSearchRequestKey,
+        forceRefresh: Boolean,
+        shareInFlight: Boolean,
+        producer: () -> Flow<NetworkResult<List<AddonStreams>>>
     ): Flow<NetworkResult<List<AddonStreams>>> = flow {
-        val session = acquireSession(key, forceRefresh, producer)
+        val session = acquireSession(key, forceRefresh, producer, shareInFlight)
         var emittedVersion = -1L
         emitAll(
             session.state.transformWhile { snapshot ->
@@ -100,14 +118,15 @@ internal class StreamSearchSessionCache(
             compareByDescending<Map.Entry<StreamSearchRequestKey, Session>> { it.key == key }
                 .thenByDescending { it.key.searchMode.isEmpty() }
         )
-        ordered.firstNotNullOfOrNull { snapshotData(it.value)?.takeIf { streams -> streams.isNotEmpty() } }
-            ?: ordered.firstNotNullOfOrNull { snapshotData(it.value) }
+        ordered.firstNotNullOfOrNull { retainableData(it.value)?.takeIf { streams -> streams.isNotEmpty() } }
+            ?: ordered.firstNotNullOfOrNull { retainableData(it.value) }
     }
 
     private suspend fun acquireSession(
         key: StreamSearchRequestKey,
         forceRefresh: Boolean,
-        producer: () -> Flow<NetworkResult<List<AddonStreams>>>
+        producer: () -> Flow<NetworkResult<List<AddonStreams>>>,
+        shareInFlight: Boolean
     ): Session {
         var created: Session? = null
         val selected = mutex.withLock {
@@ -117,7 +136,11 @@ internal class StreamSearchSessionCache(
             if (forceRefresh) {
                 sessions.remove(key)?.cancelAndComplete()
             } else {
-                sessions[key]?.let { return@withLock it }
+                sessions[key]?.let { existing ->
+                    if (isShareable(existing, shareInFlight)) return@withLock existing
+                    // Detached, not cancelled: its own observer still gets its answer, nobody else does.
+                    sessions.remove(key)
+                }
             }
 
             createSession(key, producer).also { session ->
@@ -188,8 +211,11 @@ internal class StreamSearchSessionCache(
             // with no links (F38) would otherwise show the failure as "no links".
             val restorable = lastSuccess?.takeIf { success -> success.data.any { it.streams.isNotEmpty() } }
             // Retire a failed/cancelled entry before observers see completion and can ask again.
+            // Fork (item 12): an own-source / single-use / media-server result is never kept for reuse.
+            val finalData = (restorable ?: lastSuccess)?.data
+            val retainable = finalData != null && mayRetain(finalData)
             if (sessions[key] === session) {
-                if (restorable != null || (endsInSuccess && lastSuccess != null)) session.completedAtMs = nowMs()
+                if ((restorable != null || (endsInSuccess && lastSuccess != null)) && retainable) session.completedAtMs = nowMs()
                 else sessions.remove(key)
             }
             session.state.update { current ->
@@ -244,6 +270,16 @@ internal class StreamSearchSessionCache(
         state.update { current -> current.copy(isComplete = true) }
         job.cancel()
     }
+
+    /** A finished session is in the map only if it passed [mayRetain]; a running one is checked as it stands. */
+    private fun isShareable(session: Session, shareInFlight: Boolean): Boolean {
+        if (session.completedAtMs != null) return true
+        if (!shareInFlight) return false
+        return snapshotData(session)?.let(mayRetain) != false
+    }
+
+    private fun retainableData(session: Session): List<AddonStreams>? =
+        snapshotData(session)?.takeIf(mayRetain)
 
     private fun snapshotData(session: Session): List<AddonStreams>? =
         (session.state.value.result as? NetworkResult.Success)?.data
