@@ -63,7 +63,7 @@ class SyncDeviceReporter @Inject constructor(
         try {
             postgrest.rpc(
                 "report_device",
-                reportPayload(clientId, deviceName(), BuildConfig.VERSION_NAME),
+                reportPayload(claim.clientId, deviceName(), BuildConfig.VERSION_NAME),
             )
             Log.d(TAG, "Reported device name")
         } catch (e: Exception) {
