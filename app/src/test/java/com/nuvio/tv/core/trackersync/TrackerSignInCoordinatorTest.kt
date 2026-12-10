@@ -3,7 +3,7 @@ package com.nuvio.tv.core.trackersync
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -83,6 +83,13 @@ class TrackerSignInCoordinatorTest {
         return TrackerSignInCoordinator(ports, backgroundScope).also { it.start() }
     }
 
+    /**
+     * The coordinator runs on `backgroundScope` (its profile collector never ends), and `settle()`
+     * stops as soon as only background work is left, so it would never run it. Run the queued work directly;
+     * the coordinator has no delays, only per-call deadlines that a prompt fake never reaches.
+     */
+    private fun TestScope.settle() = runCurrent()
+
     private fun token(a: String, r: String? = "r-$a") = TrackerSignIn(a, r, nowMs / 1000 - 5, 86_400)
 
     @Test
@@ -90,14 +97,14 @@ class TrackerSignInCoordinatorTest {
         val server = FakeServer()
         val local = FakeLocal().apply { sessions[TrackerKind.TRAKT] = token("a"); sessions[TrackerKind.SIMKL] = token("s", null) }
         val c = coordinator(server, local)
-        advanceUntilIdle()
+        settle()
         c.signedIn(TrackerKind.TRAKT, 1, token("b"))
-        advanceUntilIdle()
+        settle()
         assertEquals(1, server.count("put_tracker_sign_in"))
         assertTrue(server.rows.isEmpty())
         c.refreshed(TrackerKind.TRAKT, 1, token("c"), previousRefreshToken = "r-b")
         c.signedOut(TrackerKind.TRAKT, 1)
-        advanceUntilIdle()
+        settle()
         assertEquals("known off: no further uploads", 1, server.count("put_tracker_sign_in"))
         assertEquals("known off: no clear call", 0, server.count("clear_tracker_tokens"))
     }
@@ -107,7 +114,7 @@ class TrackerSignInCoordinatorTest {
         val server = FakeServer().apply { enabled = true; rows[TrackerKind.TRAKT] = token("kept") }
         val local = FakeLocal()
         coordinator(server, local)
-        advanceUntilIdle()
+        settle()
         assertEquals("kept", local.sessions[TrackerKind.TRAKT]?.accessToken)
         assertEquals(1, server.count("get_tracker_sign_ins"))
     }
@@ -117,7 +124,7 @@ class TrackerSignInCoordinatorTest {
         val server = FakeServer().apply { enabled = true }
         val local = FakeLocal().apply { sessions[TrackerKind.TRAKT] = token("a"); sessions[TrackerKind.SIMKL] = token("s", null) }
         coordinator(server, local)
-        advanceUntilIdle()
+        settle()
         assertTrue(server.calls.isEmpty())
     }
 
@@ -126,9 +133,9 @@ class TrackerSignInCoordinatorTest {
         val server = FakeServer().apply { enabled = true; rows[TrackerKind.TRAKT] = token("kept") }
         val local = FakeLocal()
         val c = coordinator(server, local, profile = null)
-        advanceUntilIdle()
+        settle()
         c.signedIn(TrackerKind.TRAKT, 1, token("x"))
-        advanceUntilIdle()
+        settle()
         assertTrue(server.calls.isEmpty())
         assertTrue(local.installs.isEmpty())
     }
@@ -138,9 +145,9 @@ class TrackerSignInCoordinatorTest {
         val server = FakeServer().apply { enabled = true; rows[TrackerKind.TRAKT] = token("other-device-newer", "r-new") }
         val local = FakeLocal().apply { sessions[TrackerKind.TRAKT] = token("mine-old", "r-mine") }
         val c = coordinator(server, local)
-        advanceUntilIdle()
+        settle()
         c.refreshed(TrackerKind.TRAKT, 1, token("mine-refreshed", "r-mine2"), previousRefreshToken = "r-mine")
-        advanceUntilIdle()
+        settle()
         assertEquals("server unchanged", "other-device-newer", server.rows[TrackerKind.TRAKT]?.accessToken)
         assertEquals("device adopted the winner", "other-device-newer", local.sessions[TrackerKind.TRAKT]?.accessToken)
     }
@@ -150,9 +157,9 @@ class TrackerSignInCoordinatorTest {
         val server = FakeServer().apply { enabled = true }
         val local = FakeLocal().apply { sessions[TrackerKind.TRAKT] = token("mine") ; sessions[TrackerKind.SIMKL] = token("s", null) }
         val c = coordinator(server, local)
-        advanceUntilIdle()
+        settle()
         c.refreshed(TrackerKind.TRAKT, 1, token("mine2"), previousRefreshToken = "r-mine")
-        advanceUntilIdle()
+        settle()
         assertNull(server.rows[TrackerKind.TRAKT])
         assertEquals("local session untouched by the coordinator", "mine", local.sessions[TrackerKind.TRAKT]?.accessToken)
         assertTrue(local.installs.isEmpty())
@@ -163,9 +170,9 @@ class TrackerSignInCoordinatorTest {
         val server = FakeServer().apply { enabled = true; rows[TrackerKind.SIMKL] = token("s", null) }
         val local = FakeLocal().apply { sessions[TrackerKind.TRAKT] = token("a") ; sessions[TrackerKind.SIMKL] = token("s", null) }
         val c = coordinator(server, local)
-        advanceUntilIdle()
+        settle()
         c.signedOut(TrackerKind.SIMKL, 1)
-        advanceUntilIdle()
+        settle()
         assertNull(server.rows[TrackerKind.SIMKL])
     }
 
@@ -174,11 +181,11 @@ class TrackerSignInCoordinatorTest {
         val server = FakeServer().apply { enabled = true; rows[TrackerKind.SIMKL] = token("dead", null) }
         val local = FakeLocal().apply { sessions[TrackerKind.TRAKT] = token("a") }
         val c = coordinator(server, local)
-        advanceUntilIdle()
+        settle()
         assertEquals("restored once at start", 1, local.installs.size)
         local.sessions.remove(TrackerKind.SIMKL)
         c.rejected(TrackerKind.SIMKL, 1, "dead")
-        advanceUntilIdle()
+        settle()
         assertEquals("not restored again: no adopt and 401 loop", 1, local.installs.size)
         assertNull(local.sessions[TrackerKind.SIMKL])
     }
@@ -188,10 +195,10 @@ class TrackerSignInCoordinatorTest {
         val server = FakeServer().apply { enabled = true; rows[TrackerKind.TRAKT] = token("fresh") }
         val local = FakeLocal().apply { sessions[TrackerKind.TRAKT] = token("dead"); sessions[TrackerKind.SIMKL] = token("s", null) }
         val c = coordinator(server, local)
-        advanceUntilIdle()
+        settle()
         local.sessions.remove(TrackerKind.TRAKT)
         c.rejected(TrackerKind.TRAKT, 1, "dead")
-        advanceUntilIdle()
+        settle()
         assertEquals("fresh", local.sessions[TrackerKind.TRAKT]?.accessToken)
     }
 
@@ -200,10 +207,10 @@ class TrackerSignInCoordinatorTest {
         val server = FakeServer()
         val local = FakeLocal().apply { sessions[TrackerKind.TRAKT] = token("mine"); sessions[TrackerKind.SIMKL] = token("s", null) }
         val c = coordinator(server, local)
-        advanceUntilIdle()
+        settle()
         server.rows[TrackerKind.TRAKT] = token("other-device")
         c.setEnabled(true)
-        advanceUntilIdle()
+        settle()
         assertEquals("seed never replaces", "other-device", server.rows[TrackerKind.TRAKT]?.accessToken)
         assertEquals("empty slot seeded", "s", server.rows[TrackerKind.SIMKL]?.accessToken)
         assertEquals(TrackerKeepStatus.Ready(true), c.view.value.status)
@@ -214,9 +221,9 @@ class TrackerSignInCoordinatorTest {
         val server = FakeServer().apply { enabled = true; rows[TrackerKind.TRAKT] = token("a") }
         val local = FakeLocal().apply { sessions[TrackerKind.TRAKT] = token("a"); sessions[TrackerKind.SIMKL] = token("s", null) }
         val c = coordinator(server, local)
-        advanceUntilIdle()
+        settle()
         c.setEnabled(false)
-        advanceUntilIdle()
+        settle()
         assertTrue(server.rows.isEmpty())
         assertEquals("a", local.sessions[TrackerKind.TRAKT]?.accessToken)
         assertEquals(TrackerKeepStatus.Ready(false), c.view.value.status)
@@ -227,13 +234,13 @@ class TrackerSignInCoordinatorTest {
         val server = FakeServer().apply { failAll = true }
         val local = FakeLocal()
         val c = coordinator(server, local)
-        advanceUntilIdle()
+        settle()
         c.refresh()
-        advanceUntilIdle()
+        settle()
         assertEquals(TrackerKeepStatus.Failed(whileSaving = false), c.view.value.status)
         server.failAll = false
         c.refresh()
-        advanceUntilIdle()
+        settle()
         assertEquals("Retry recovers", TrackerKeepStatus.Ready(false), c.view.value.status)
     }
 
@@ -241,10 +248,10 @@ class TrackerSignInCoordinatorTest {
     fun `a failed save says so`() = runTest {
         val server = FakeServer()
         val c = coordinator(server, FakeLocal())
-        advanceUntilIdle()
+        settle()
         server.failAll = true
         c.setEnabled(true)
-        advanceUntilIdle()
+        settle()
         assertEquals(TrackerKeepStatus.Failed(whileSaving = true), c.view.value.status)
         assertEquals(false, c.view.value.saving)
     }

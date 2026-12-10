@@ -4,7 +4,6 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -37,6 +36,16 @@ class TrackerPhoneLoginControllerTest {
             backgroundScope,
         )
 
+    /**
+     * The controller runs on `backgroundScope`, and `advanceUntilIdle()` stops as soon as only background work
+     * is left, so it would never run the sign-in. Advance past the longest wait instead: every flow under test
+     * has ended by then (signed in, failed, or expired at [TrackerPhoneLoginPolicy.MAX_WAIT_MS]).
+     */
+    private fun TestScope.settle() {
+        advanceTimeBy(TrackerPhoneLoginPolicy.MAX_WAIT_MS + TrackerPhoneLoginPolicy.CALL_TIMEOUT_MS)
+        runCurrent()
+    }
+
     private val started = Json.parseToJsonElement(
         """[{"code":"AB12CD34","web_url":"https://tuvora.co/link/tracker?code=AB12CD34&t=trakt","poll_interval_seconds":3}]""",
     )
@@ -65,7 +74,7 @@ class TrackerPhoneLoginControllerTest {
         assertEquals("AB12CD34", waiting.code)
         assertEquals("tuvora.co/link/tracker", waiting.shortUrl)
         assertFalse(waiting.url.contains("acc"))
-        advanceUntilIdle()
+        settle()
         assertEquals(PhoneLoginState.SignedIn(TrackerKind.TRAKT), c.state.value)
         assertEquals("acc", local.installs.single().second.accessToken)
         assertEquals(86_400L, local.installs.single().second.expiresInSec)
@@ -86,7 +95,7 @@ class TrackerPhoneLoginControllerTest {
         val expired = Json.parseToJsonElement("""[{"status":"expired","poll_interval_seconds":3}]""")
         val c = controller(Local()) { name, _ -> if (name.startsWith("start")) started else expired }
         c.start(TrackerKind.TRAKT)
-        advanceUntilIdle()
+        settle()
         assertEquals(PhoneLoginState.Failed(TrackerKind.TRAKT, PhoneLoginFailure.EXPIRED), c.state.value)
     }
 
@@ -94,7 +103,7 @@ class TrackerPhoneLoginControllerTest {
     fun `repeated poll failures end with a network error`() = runTest {
         val c = controller(Local()) { name, _ -> if (name.startsWith("start")) started else throw TrackerRpcError(null) }
         c.start(TrackerKind.TRAKT)
-        advanceUntilIdle()
+        settle()
         assertEquals(PhoneLoginState.Failed(TrackerKind.TRAKT, PhoneLoginFailure.NETWORK), c.state.value)
     }
 
@@ -102,7 +111,7 @@ class TrackerPhoneLoginControllerTest {
     fun `too many waiting sign-ins is its own failure`() = runTest {
         val c = controller(Local()) { _, _ -> throw TrackerRpcError("54000") }
         c.start(TrackerKind.TRAKT)
-        advanceUntilIdle()
+        settle()
         assertEquals(PhoneLoginState.Failed(TrackerKind.TRAKT, PhoneLoginFailure.TOO_MANY), c.state.value)
     }
 
@@ -111,7 +120,7 @@ class TrackerPhoneLoginControllerTest {
         var called = false
         val c = controller(Local(), profile = null) { _, _ -> called = true; started }
         c.start(TrackerKind.TRAKT)
-        advanceUntilIdle()
+        settle()
         assertEquals(PhoneLoginState.Failed(TrackerKind.TRAKT, PhoneLoginFailure.NOT_SIGNED_IN), c.state.value)
         assertFalse(called)
     }
