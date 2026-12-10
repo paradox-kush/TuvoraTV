@@ -33,6 +33,7 @@ object TelemetryHolder {
 class TelemetryService @Inject constructor(
     @ApplicationContext private val context: Context,
     private val sentrySettings: SentrySettingsDataStore,
+    private val memoryPeaks: com.nuvio.tv.core.contracts.SessionMemoryPeakSource,
 ) : TelemetryPort {
 
     val recorder = FlightRecorder()
@@ -227,13 +228,7 @@ class TelemetryService @Inject constructor(
     fun flushHealth() {
         val counts = health.drain()
         // Peak memory of this run (every session, not only ones that died): coarse buckets from the existing sampler.
-        val (peakPssKb, peakJavaKb) = AppExitReporter.currentRunMemoryPeaks(context)
-        val memory = SessionMemoryPeakPolicy.properties(
-            peakPssKb = peakPssKb,
-            peakJavaKb = peakJavaKb,
-            javaMaxKb = Runtime.getRuntime().maxMemory() / 1_024L,
-            tier = runCatching { com.nuvio.tv.core.memory.AndroidMemoryTierProbe.tier(context).name }.getOrNull(),
-        )
+        val memory = runCatching { memoryPeaks.sessionHealthProperties() }.getOrDefault(emptyMap())
         if (counts.isEmpty() && memory.isEmpty()) return
         PostHog.capture(
             event = SessionHealth.EVENT,
