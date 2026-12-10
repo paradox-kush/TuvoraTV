@@ -194,8 +194,20 @@ class CalendarRepositoryTest {
         newRepositoryWithDefaultSync(libraryIds).also { it.remoteSyncEnabled = true }
 
     @Test
-    fun `fork - signed in the default makes no calendar sync calls while the backend lacks the RPCs`() = runBlocking {
+    fun `fork - signed in the default syncs the calendar now the backend has the RPCs`() = runBlocking {
         val repository = newRepositoryWithDefaultSync(libraryIds = listOf("tt1"))
+
+        refreshAndWait(repository, 1)
+
+        assertEquals(listOf("tt1"), fetched.toList())
+        coVerify(exactly = 1) { remote.pull(1, null) }
+        assertEquals(listOf("tt1"), pushed.single().map { it.contentId })
+        assertTrue(newStore().read("user_p1").pending.isEmpty())
+    }
+
+    @Test
+    fun `fork - with the switch off nothing is called and the cache stays local`() = runBlocking {
+        val repository = newRepositoryWithDefaultSync(libraryIds = listOf("tt1")).also { it.remoteSyncEnabled = false }
 
         refreshAndWait(repository, 1)
         refreshAndWait(repository, 2)
@@ -203,6 +215,18 @@ class CalendarRepositoryTest {
         assertEquals(listOf("tt1"), fetched.toList())
         coVerify(exactly = 0) { remote.pull(any(), any()) }
         coVerify(exactly = 0) { remote.push(any(), any()) }
+    }
+
+    @Test
+    fun `fork - iptv and media-server series are never looked up nor synced`() = runBlocking {
+        val repository = newRepositoryWithDefaultSync(
+            libraryIds = listOf("tt1", "xtream:http://panel.example:8080|user:series:42", "m3u:playlist:7", "srv1:conn:item")
+        )
+
+        refreshAndWait(repository, 1)
+
+        assertEquals(listOf("tt1"), fetched.toList())
+        assertEquals(listOf("tt1"), pushed.flatten().map { it.contentId })
     }
 
     private fun newRepositoryWithDefaultSync(libraryIds: List<String>): CalendarRepository {
