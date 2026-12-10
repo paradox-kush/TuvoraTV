@@ -116,7 +116,8 @@ class AvatarRepository @Inject constructor(
         return fetchStandardAvatarCatalog()
     }
 
-    private suspend fun fetchStandardAvatarCatalog(): List<AvatarCatalogItem> {
+    // 12-10 ANR study: the catalog decode, mapping and stored-payload encode ran on the caller's thread (Home on Main).
+    private suspend fun fetchStandardAvatarCatalog(): List<AvatarCatalogItem> = withContext(Dispatchers.IO) {
         val queriedBackend = supabaseProvider.selectedBackend
         val response = supabaseProvider.postgrest.rpc("get_avatar_catalog")
         val remote = response.decodeList<SupabaseAvatarCatalogItem>()
@@ -126,7 +127,7 @@ class AvatarRepository @Inject constructor(
         cachedStandardCatalog = catalog
         lastStandardRefreshAtMs = SystemClock.elapsedRealtime()
         saveStoredCatalog()
-        return catalog
+        catalog
     }
 
     private suspend fun getMemberAvatarCatalog(): List<AvatarCatalogItem> {
@@ -134,7 +135,7 @@ class AvatarRepository @Inject constructor(
         return fetchMemberAvatarCatalog()
     }
 
-    private suspend fun fetchMemberAvatarCatalog(): List<AvatarCatalogItem> {
+    private suspend fun fetchMemberAvatarCatalog(): List<AvatarCatalogItem> = withContext(Dispatchers.IO) {
         val remote = try {
             supabaseProvider.postgrest.rpc("get_member_profile_avatar_catalog")
                 .decodeList<SupabaseMemberAvatarCatalogItem>()
@@ -142,7 +143,7 @@ class AvatarRepository @Inject constructor(
             throw error
         } catch (error: Exception) {
             Log.w(MemberAvatarTag, "Unable to load supporter avatar catalog", error)
-            return emptyList()
+            return@withContext emptyList()
         }
         memberMetadata = remote
         memberCatalogLoaded = true
@@ -166,7 +167,7 @@ class AvatarRepository @Inject constructor(
             }.awaitAll()
         }
         cachedMemberCatalog = catalog
-        return catalog
+        catalog
     }
 
     suspend fun shareableImageUrl(profile: UserProfile): String? {

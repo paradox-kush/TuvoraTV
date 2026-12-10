@@ -194,6 +194,7 @@ data class PlayerUiState(
     val streamBadgePlacement: StreamBadgePlacement = StreamBadgePlacement.BOTTOM,
     val playerBadgeFilters: List<CompiledStreamBadgeFilter> = emptyList(),
     val error: String? = null,
+    val canPlayWithoutAudio: Boolean = false,
     val showSwitchToMpvErrorAction: Boolean = false,
     /** Failed-start error (B214/B217) and a catch-up replay that never started: the error dialog offers Retry. */
     val showRetryErrorAction: Boolean = false,
@@ -447,6 +448,7 @@ sealed class PlayerEvent {
     data object OnToggleAspectRatio : PlayerEvent()
     data object OnSwitchInternalPlayerEngine : PlayerEvent()
     data object OnSwitchToMpvPlayer : PlayerEvent()
+    data object OnPlayWithoutAudio : PlayerEvent()
     data object OnShowStreamInfo : PlayerEvent()
     data object OnDismissStreamInfo : PlayerEvent()
     data object OnTogglePlayerStatsHud : PlayerEvent()
@@ -483,6 +485,7 @@ data class StreamInfoData(
     val fileSize: Long? = null,
     // Video
     val videoCodec: String? = null,
+    val videoDolbyVisionInfo: String? = null,
     val videoWidth: Int? = null,
     val videoHeight: Int? = null,
     val videoFrameRate: Float? = null,

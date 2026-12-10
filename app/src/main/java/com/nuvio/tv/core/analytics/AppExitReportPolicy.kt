@@ -30,7 +30,30 @@ object AppExitReportPolicy {
     const val USER_VISIBLE_IMPORTANCE_MAX = 270
 
     private val APP_FAULT = setOf("crash", "native_crash", "anr", "initialization_failure")
-    private val OS_RECLAIM = setOf("signaled", "low_memory_kill", "excessive_resource_usage")
+    private val OS_RECLAIM = setOf("signaled", "low_memory_kill", "excessive_resource_usage", "memory_limiter")
+
+    /**
+     * `ApplicationExitInfo` reason codes, as literals so this stays Android-free and compiles against any SDK.
+     * 17 is Android 17's memory limiter (developer.android.com/reference/android/app/ApplicationExitInfo,
+     * REASON_MEMORY_LIMITER); some builds report the limiter as REASON_OTHER (13) with "MemoryLimiter" in the
+     * description instead (source.android.com/docs/core/perf/memory-limiter), so both map to `memory_limiter`.
+     */
+    private val REASON_NAMES = mapOf(
+        2 to "signaled",
+        3 to "low_memory_kill",
+        4 to "crash",
+        5 to "native_crash",
+        6 to "anr",
+        7 to "initialization_failure",
+        9 to "excessive_resource_usage",
+        17 to "memory_limiter",
+    )
+    private const val REASON_OTHER = 13
+
+    /** The reported reason name for an exit record, or null for normal lifecycle (user exit, package update...). */
+    fun reasonName(code: Int, description: String?): String? =
+        REASON_NAMES[code]
+            ?: "memory_limiter".takeIf { code == REASON_OTHER && description?.contains("memorylimiter", ignoreCase = true) == true }
 
     /** @param importance the raw `ApplicationExitInfo.getImportance()` value (0/unknown when unset). */
     fun shouldReport(reason: String, importance: Int): Boolean = when (reason) {
@@ -57,12 +80,59 @@ object AppExitReportPolicy {
     /**
      * @param selfExitTag the tag of a self-exit marker already matched to THIS exit record (pid and time), or null.
      */
-    fun classify(reason: String, importance: Int, selfExitTag: String?): Outcome {
+    fun classify(
+        reason: String,
+        importance: Int,
+        selfExitTag: String?,
+        ui: ExitUiState = ExitUiState.UNKNOWN,
+    ): Outcome {
         // Only a SIGKILL record can be our own kill; a tag never excuses a crash, ANR or OS reclaim.
         if (reason == "signaled" && selfExitTag != null) return Outcome.CountOnly(selfExitTag)
+        // 12-10 ANR study: ~74% of ANRs were background starts (a job or service missed its start deadline with no
+        // screen). Still reported for the start-up work, never filed as an issue; an ANR on screen always is.
+        if (reason == "anr" && (ui == ExitUiState.HEADLESS || ui == ExitUiState.HIDDEN)) return Outcome.Report(promote = false)
+        if (reason in OS_RECLAIM && ui != ExitUiState.UNKNOWN) {
+            // 12-10: importance alone over-counts. JobScheduler binds jobs BIND_NOT_FOREGROUND, which reads as
+            // PERCEPTIBLE (230) with no screen at all; ~88% of TV "user-visible" kills were such headless job
+            // processes. Our own record of whether a screen was showing decides; importance only keeps the
+            // headless/hidden ones that were still bound (the job-loop signal) and drops cached reclaims.
+            return when {
+                ui == ExitUiState.VISIBLE -> Outcome.Report(promote = true)
+                importance in 1..USER_VISIBLE_IMPORTANCE_MAX -> Outcome.Report(promote = false)
+                else -> Outcome.Drop
+            }
+        }
         if (!shouldReport(reason, importance)) return Outcome.Drop
         val cachedLowMemory = reason == "low_memory_kill" && importance == IMPORTANCE_CACHED
         return Outcome.Report(promote = !cachedLowMemory)
+    }
+}
+
+/**
+ * Whether a screen of this process was showing when it died (12-10), from our own Activity started/stopped record
+ * for that run — the honest answer ApplicationExitInfo's importance cannot give for job-bound processes.
+ */
+enum class ExitUiState(val wire: String) {
+    /** An Activity was started when the process died: the user saw it go. */
+    VISIBLE("visible"),
+
+    /** It had shown a screen this run, but none was started at death (backgrounded). */
+    HIDDEN("hidden"),
+
+    /** It never showed a screen this run: a job, a receiver or a service started it. */
+    HEADLESS("headless"),
+
+    /** No record (a run from a build before this one, or the run context was not found). */
+    UNKNOWN("unknown");
+
+    companion object {
+        /** @param tracked the run was started by a build that records UI state; null when the run is unknown. */
+        fun of(tracked: Boolean?, everShown: Boolean, visibleAtDeath: Boolean): ExitUiState = when {
+            tracked != true -> UNKNOWN
+            visibleAtDeath -> VISIBLE
+            everShown -> HIDDEN
+            else -> HEADLESS
+        }
     }
 }
 

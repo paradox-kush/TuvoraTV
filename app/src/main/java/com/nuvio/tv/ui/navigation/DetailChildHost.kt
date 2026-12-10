@@ -213,6 +213,10 @@ internal fun DetailChildHost(
                             nullable = true
                             defaultValue = null
                         },
+                        navArgument("returnFocusAllowSeasonAdvance") {
+                            type = NavType.BoolType
+                            defaultValue = true
+                        },
                         navArgument("returnToHomeOnBack") {
                             type = NavType.StringType
                             nullable = true
@@ -313,6 +317,7 @@ private fun NavBackStackEntry.toSavedChildRoute(): String? {
                 addonBaseUrl = args.getString("addonBaseUrl")?.takeIf { it.isNotBlank() },
                 returnFocusSeason = args.getString("returnFocusSeason")?.toIntOrNull(),
                 returnFocusEpisode = args.getString("returnFocusEpisode")?.toIntOrNull(),
+                returnFocusAllowSeasonAdvance = args.getBoolean("returnFocusAllowSeasonAdvance", true),
                 returnToHomeOnBack = args.getString("returnToHomeOnBack")?.toBooleanStrictOrNull() == true,
                 heroBackdropUrl = args.getString("heroBackdropUrl")?.takeIf { it.isNotBlank() },
                 playOnLoad = args.getString("playOnLoad")?.toBooleanStrictOrNull() == true,

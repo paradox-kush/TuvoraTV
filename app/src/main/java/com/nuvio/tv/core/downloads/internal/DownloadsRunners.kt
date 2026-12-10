@@ -73,6 +73,7 @@ class DownloadsJobService : JobService() {
 
     @OptIn(FlowPreview::class)
     override fun onStartJob(params: JobParameters): Boolean {
+        com.nuvio.tv.core.analytics.AppExitReporter.recordStartKind(applicationContext, com.nuvio.tv.core.analytics.StartKind.DOWNLOADS_JOB)
         val runtime = DownloadsRuntime.obtain(this) ?: return false
         setNotification(
             params, DownloadsNotifications.ONGOING_ID,
@@ -109,6 +110,7 @@ class DownloadsJobService : JobService() {
 class DownloadsWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     @OptIn(FlowPreview::class)
     override suspend fun doWork(): Result {
+        com.nuvio.tv.core.analytics.AppExitReporter.recordStartKind(applicationContext, com.nuvio.tv.core.analytics.StartKind.DOWNLOADS_WORKER)
         val runtime = DownloadsRuntime.obtain(applicationContext) ?: return Result.retry()
         setForeground(foregroundInfo(runtime))
         val result = kotlinx.coroutines.coroutineScope {

@@ -29,12 +29,13 @@ class YoutubeChunkedDataSourceFactory(
     }
 
     override fun createDataSource(): DataSource {
+        // No factory User-Agent: TrailerUserAgentDataSource names the app per request (a factory agent overrides it).
         val upstream = DefaultHttpDataSource.Factory()
             .setConnectTimeoutMs(15_000)
             .setReadTimeoutMs(15_000)
             .setAllowCrossProtocolRedirects(true)
             .createDataSource()
-        return YoutubeChunkedDataSource(upstream, chunkSizeBytes)
+        return TrailerUserAgentDataSource(YoutubeChunkedDataSource(upstream, chunkSizeBytes))
     }
 
     private class YoutubeChunkedDataSource(

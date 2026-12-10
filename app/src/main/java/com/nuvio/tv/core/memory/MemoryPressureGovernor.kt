@@ -3,11 +3,9 @@ package com.nuvio.tv.core.memory
 /**
  * Transient pressure escalation with anti-flap (twin of the mobile/desktop governor).
  *
- * Android has NO foreground pressure signal since 14 (only TRIM_MEMORY_UI_HIDDEN /
- * BACKGROUND still fire, and those trim the registry directly) — nothing feeds this
- * on TV *today*. It ships anyway because it is the pinned semantics the self-measured
- * foreground source (getMemoryInfo polling / registry arithmetic) will feed next phase,
- * and the policy must stay identical across the repos.
+ * Fed by AppMemory through [MemoryPressureSignalPolicy]: RUNNING_* trims below API 34, the
+ * 30 s getMemoryInfo sample on 34+ (UI_HIDDEN/BACKGROUND trim the registry directly). The
+ * semantics must stay identical across the repos.
  *
  * Pinned semantics (see MemoryTierPolicyTest):
  *  - escalation needs 2+ CONSECUTIVE pressure samples — a lone sample never changes the tier;
