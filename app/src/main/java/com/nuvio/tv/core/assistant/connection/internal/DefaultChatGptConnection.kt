@@ -10,6 +10,7 @@ import com.nuvio.tv.core.assistant.connection.api.ChatGptModel
 import com.nuvio.tv.core.assistant.connection.api.ConnectionError
 import com.nuvio.tv.core.assistant.connection.api.ConnectionResult
 import com.nuvio.tv.core.assistant.connection.api.ConnectionStatus
+import com.nuvio.tv.core.assistant.connection.api.ConnectMethod
 import com.nuvio.tv.core.assistant.connection.api.JwsSignatureVerifier
 import com.nuvio.tv.core.assistant.connection.api.ResponsesRequest
 import com.nuvio.tv.core.assistant.connection.api.SecureStorageUnavailableException
@@ -40,6 +41,11 @@ internal class DefaultChatGptConnection(
     private val platform: ConnectionPlatform,
     stallMillis: Long = ResponsesClient.DEFAULT_STALL_MILLIS,
     private val revokeBackoffMillis: List<Long> = listOf(1_000, 3_000),
+    /**
+     * Called once each time a record is taken and stored (`assistant_connected`, `AssistantConnectedTelemetry`).
+     * Never for a refused record.
+     */
+    private val onConnected: (ConnectMethod) -> Unit = {},
 ) : ChatGptConnection {
     private val endpoint = SiwcTokenEndpoint(platform.http)
     private val tokens = SessionTokens(platform.credentials, endpoint, platform.nowEpochSeconds)
@@ -96,6 +102,7 @@ internal class DefaultChatGptConnection(
         return try {
             tokens.install(credential.copy(email = facts.email, subject = facts.subject, issuer = facts.issuer))
             if (install.issuedClientId == null) platform.install.write(install.copy(issuedClientId = record.clientId))
+            runCatching { onConnected(ConnectMethod.TvPairing) } // telemetry never breaks a stored connection
             ConnectionResult.Ok(Unit)
         } catch (e: CancellationException) {
             throw e
