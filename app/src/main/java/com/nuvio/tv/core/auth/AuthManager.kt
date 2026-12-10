@@ -93,6 +93,22 @@ class AuthManager @Inject constructor(
     init {
         observeSessionStatus()
         unblockUiIfAuthInitStalls()
+        observeServerRevocation()
+    }
+
+    /**
+     * Signed-in devices: this TV was signed out from another device. The server already deleted the session, so this
+     * is a LOST session (D1: local data kept, sign-in notice), never a deliberate wipe: signOut(SESSION_LOST) clears
+     * the persisted session (so the NotAuthenticated path cannot re-import the dead token) and keeps local data.
+     */
+    private fun observeServerRevocation() {
+        scope.launch {
+            com.nuvio.tv.core.network.SessionRevocationSignal.events.collect {
+                if (_authState.value !is AuthState.FullAccount) return@collect
+                Log.w(TAG, "This session was signed out from another device; ending it (local data kept)")
+                signOut(reason = SessionEndReason.SESSION_LOST)
+            }
+        }
     }
 
     // ponytail: offline cold start — supabase-kt retries the boot token refresh forever

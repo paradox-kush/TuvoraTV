@@ -68,6 +68,8 @@ class SyncBackendSupabaseProvider @Inject constructor(
             httpConfig {
                 install(WebSockets) { contentConverter = KotlinxWebsocketSerializationConverter(supabaseJson) }
                 install(BackendRateLimitPlugin) { coordinator = rateLimitCoordinator }
+                // Signed-in devices: a session revoked from another device is refused with a marked 401.
+                install(SessionRevocationPlugin)
                 // supabase-kt retries a failed refresh only for its NETWORK_ERROR_CODES (5xx) and
                 // for failures that never reached the server. Every other failing status falls
                 // through to clearSession(), which deletes the persisted session — the box then
