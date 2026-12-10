@@ -491,6 +491,8 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory, Configurat
         ) {
             com.nuvio.tv.core.memory.AppMemory.trimCaches()
         }
+        // Foreground pressure: RUNNING_* trims (delivered below API 34 only) shed caches while on screen.
+        com.nuvio.tv.core.memory.AppMemory.onTrimLevel(level, android.os.Build.VERSION.SDK_INT)
         // Foreground pressure (the RUNNING_* levels, which Android 14+ no longer sends) ends a multiview session as `memory`;
         // UI_HIDDEN / BACKGROUND only mean the app left the screen.
         if (level in android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE..android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL) {
