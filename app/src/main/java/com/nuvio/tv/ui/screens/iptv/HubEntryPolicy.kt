@@ -21,6 +21,13 @@ internal object HubEntrySectionPolicy {
             ?: XtreamSection.LIVE
     }
 
+    /**
+     * UX273 (DR-62): the tab after the viewer picks another playlist. Same rule as entry: the current tab stays
+     * while the new playlist has it enabled and it is not known to be empty, else the first tab with content.
+     */
+    fun afterSwitch(current: XtreamSection, enabled: Set<XtreamSection>, knownEmpty: Set<XtreamSection>): XtreamSection =
+        initial(remembered = current, enabled = enabled, knownEmpty = knownEmpty)
+
     /** The tab to hand over to when the entry tab [current] proved empty; null once every enabled tab was [tried]. */
     fun advanceFrom(current: XtreamSection, enabled: Set<XtreamSection>, tried: Set<XtreamSection>): XtreamSection? =
         ORDER.firstOrNull { it in enabled && it != current && it !in tried }
