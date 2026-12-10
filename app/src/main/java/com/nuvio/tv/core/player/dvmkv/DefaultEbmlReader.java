@@ -153,11 +153,25 @@ import org.checkerframework.checker.nullness.qual.RequiresNonNull;
           elementState = ELEMENT_STATE_READ_ID;
           return true;
         case EbmlProcessor.ELEMENT_TYPE_BINARY:
+          if (!EbmlElementSkipPolicy.fitsInt(elementContentSize)) {
+            throw ParserException.createForMalformedContainer(
+                "Binary element size: " + elementContentSize, /* cause= */ null);
+          }
           processor.binaryElement(elementId, (int) elementContentSize, input);
           elementState = ELEMENT_STATE_READ_ID;
           return true;
         case EbmlProcessor.ELEMENT_TYPE_UNKNOWN:
-          input.skipFully((int) elementContentSize);
+          // B295: a Long size must never be narrowed to int (negative skip -> AIOOBE in the peek buffer).
+          if (!EbmlElementSkipPolicy.isSkippable(
+              elementContentSize, input.getPosition(), input.getLength())) {
+            throw ParserException.createForMalformedContainer(
+                "Element size: " + elementContentSize, /* cause= */ null);
+          }
+          while (elementContentSize > 0) {
+            int step = EbmlElementSkipPolicy.nextChunk(elementContentSize);
+            input.skipFully(step);
+            elementContentSize -= step;
+          }
           elementState = ELEMENT_STATE_READ_ID;
           elementContentSize = 0;
           elementId = 0;
