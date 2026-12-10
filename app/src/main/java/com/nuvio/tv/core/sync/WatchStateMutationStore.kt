@@ -3,6 +3,8 @@ package com.nuvio.tv.core.sync
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.google.gson.Gson
+import com.nuvio.tv.core.tracking.ProviderRemovalTombstone
+import com.nuvio.tv.core.tracking.ProviderRemovalTombstonePolicy
 import com.nuvio.tv.data.local.ProfileDataStoreFactory
 import com.nuvio.tv.data.mediaserver.ServerItemRef
 import com.nuvio.tv.domain.model.WatchProgress
@@ -36,6 +38,7 @@ class WatchStateMutationStore @Inject constructor(
     private val progressDeletesKey = stringSetPreferencesKey("progress_deletes")
     private val watchedUpsertsKey = stringSetPreferencesKey("watched_upserts")
     private val watchedDeletesKey = stringSetPreferencesKey("watched_deletes")
+    private val providerRemovalsKey = stringSetPreferencesKey("provider_removal_tombstones")
 
     private fun store(profileId: Int) = factory.get(profileId, FEATURE)
 
@@ -109,6 +112,29 @@ class WatchStateMutationStore @Inject constructor(
                 .toSet()
         }
     }
+
+    /**
+     * B325: Continue Watching rows the user removed that came from a tracker. Kept until the tracker stops
+     * returning the row (see [ProviderRemovalTombstonePolicy]); never sent to Nuvio Sync.
+     */
+    suspend fun providerRemovalTombstones(profileId: Int): List<ProviderRemovalTombstone> =
+        parseProviderRemovals(store(profileId).data.first()[providerRemovalsKey])
+
+    suspend fun updateProviderRemovalTombstones(
+        profileId: Int,
+        transform: (List<ProviderRemovalTombstone>) -> List<ProviderRemovalTombstone>
+    ) {
+        store(profileId).edit { preferences ->
+            val current = parseProviderRemovals(preferences[providerRemovalsKey])
+            val next = transform(current)
+            if (next != current) preferences[providerRemovalsKey] = next.map(gson::toJson).toSet()
+        }
+    }
+
+    private fun parseProviderRemovals(raw: Set<String>?): List<ProviderRemovalTombstone> =
+        raw.orEmpty().mapNotNull { json ->
+            runCatching { gson.fromJson(json, ProviderRemovalTombstone::class.java) }.getOrNull()
+        }.filter { tombstone -> !(tombstone.contentId as String?).isNullOrBlank() }
 
     suspend fun pendingProgressUpserts(profileId: Int): Map<String, WatchProgress> {
         val preferences = store(profileId).data.first()

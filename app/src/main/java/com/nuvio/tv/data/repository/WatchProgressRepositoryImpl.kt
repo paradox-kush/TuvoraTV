@@ -19,6 +19,8 @@ import com.nuvio.tv.domain.model.WatchProgress
 import com.nuvio.tv.domain.model.WatchedItem
 import com.nuvio.tv.domain.model.WatchedMutationKey
 import com.nuvio.tv.core.tmdb.TmdbService
+import com.nuvio.tv.core.tracking.ProviderRemovalTombstone
+import com.nuvio.tv.core.tracking.ProviderRemovalTombstonePolicy
 import com.nuvio.tv.core.tracking.TrackingHistoryItem
 import com.nuvio.tv.core.tracking.TrackingHistoryWriterRegistry
 import com.nuvio.tv.core.tracking.TrackingMediaReference
@@ -406,6 +408,9 @@ class WatchProgressRepositoryImpl @Inject constructor(
     }.distinctUntilChanged()
         .stateIn(syncScope, SharingStarted.Eagerly, null)
 
+    /** Bumped whenever the removal tombstones change, so the Continue Watching projection is re-evaluated. */
+    private val providerRemovalsVersion = MutableStateFlow(0)
+
     init {
         syncScope.launch {
             activeProgressProviderState.collect { provider ->
@@ -413,6 +418,62 @@ class WatchProgressRepositoryImpl @Inject constructor(
             }
         }
         syncScope.launch { acknowledgeReportedProviderMarks() }
+        syncScope.launch { settleProviderRemovals() }
+    }
+
+    /** The tracker's rows minus the ones the user removed and the tracker has not stopped returning (B325). */
+    private fun visibleProviderProgress(
+        provider: TrackingProgressProvider,
+        profileId: Int
+    ): Flow<List<WatchProgress>> =
+        combine(provider.allProgress, providerRemovalsVersion) { items, _ -> items }
+            .map { items ->
+                ProviderRemovalTombstonePolicy.suppress(
+                    items = items,
+                    providerId = provider.providerId.storageId,
+                    tombstones = mutationStore.providerRemovalTombstones(profileId)
+                )
+            }
+
+    /**
+     * After a COMPLETE tracker load: a tombstone the tracker no longer returns is done; one it still
+     * returns gets another removal attempt (bounded) and keeps hiding the row meanwhile.
+     */
+    private suspend fun settleProviderRemovals() {
+        profileManager.activeProfileId.flatMapLatest { profileId ->
+            activeProgressProviderFlow().flatMapLatest { provider ->
+                if (provider == null) {
+                    emptyFlow<Triple<Int, TrackingProgressProvider, List<WatchProgress>?>>()
+                } else {
+                    combine(provider.allProgress, provider.remoteProgressLoaded) { items, loaded -> items to loaded }
+                        .map { (items, loaded) -> Triple(profileId, provider, items.takeIf { loaded }) }
+                }
+            }
+        }.collect { (profileId, provider, items) ->
+            if (items == null) return@collect
+            runCatching {
+                val providerId = provider.providerId.storageId
+                var retry = emptyList<ProviderRemovalTombstone>()
+                var changed = false
+                mutationStore.updateProviderRemovalTombstones(profileId) { current ->
+                    val reconciled = ProviderRemovalTombstonePolicy.reconcile(current, providerId, items)
+                    val (next, toRetry) = ProviderRemovalTombstonePolicy.planRetry(
+                        reconciled, providerId, items, System.currentTimeMillis()
+                    )
+                    retry = toRetry
+                    changed = next != current
+                    next
+                }
+                if (changed) providerRemovalsVersion.value += 1
+                retry.forEach { tombstone ->
+                    runCatching { provider.removeProgress(tombstone.contentId, tombstone.season, tombstone.episode) }
+                        .onFailure { error -> Log.w(TAG, "Retry of ${providerId} progress removal failed", error) }
+                }
+            }.onFailure { error ->
+                if (error is CancellationException) throw error
+                Log.w(TAG, "Settling provider removals failed", error)
+            }
+        }
     }
 
     /**
@@ -473,7 +534,7 @@ class WatchProgressRepositoryImpl @Inject constructor(
             activeProgressProviderFlow().flatMapLatest { provider ->
                 if (provider != null) {
                     combine(
-                        provider.allProgress,
+                        visibleProviderProgress(provider, profileId),
                         watchProgressPreferences.observeAllProgress(profileId),
                         metadataState
                     ) { items, localItems, metadata ->
@@ -923,6 +984,21 @@ class WatchProgressRepositoryImpl @Inject constructor(
         val profileId = profileManager.activeProfileId.value
         val remoteDeleteKeys = resolveRemoteDeleteKeys(contentId, season, episode, profileId = profileId)
         mutationStore.queueProgressDeletes(remoteDeleteKeys, profileId)
+        // B325: the removal is on disk before the tracker is asked, so a failed or interrupted tracker
+        // removal can neither be lost nor let the next import bring the row back.
+        activeProgressProvider()?.let { provider ->
+            mutationStore.updateProviderRemovalTombstones(profileId) { current ->
+                ProviderRemovalTombstonePolicy.record(
+                    existing = current,
+                    providerId = provider.providerId.storageId,
+                    contentId = contentId,
+                    season = season,
+                    episode = episode,
+                    nowEpochMs = System.currentTimeMillis()
+                )
+            }
+            providerRemovalsVersion.value += 1
+        }
         supervisorScope {
             connectedProgressProviders().map { provider ->
                 async {
