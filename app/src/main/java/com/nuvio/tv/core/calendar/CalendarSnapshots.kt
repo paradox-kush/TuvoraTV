@@ -102,6 +102,15 @@ internal fun CalendarSnapshot.pruned(trackedIds: Set<String>, nowMs: Long): Cale
     )
 }
 
+/**
+ * Fork: the pending series a push may send. Only ids [CalendarIdPolicy] lets the calendar track ever leave the device,
+ * so an own-source (IPTV) or media-server id that reached the cache by any route is never synced. A refused id still
+ * leaves the pending set when the push succeeds, so it is never retried.
+ */
+internal fun CalendarSnapshot.pushRows(
+    maySync: (String) -> Boolean = { CalendarIdPolicy.mayTrack(it) }
+): List<CalendarSeries> = series.filter { it.contentId in pending && maySync(it.contentId) }
+
 internal fun calendarPullSince(cursor: String?): String? {
     val instant = cursor?.let(::parseCalendarCursor) ?: return null
     return DateTimeFormatter.ISO_OFFSET_DATE_TIME.format(

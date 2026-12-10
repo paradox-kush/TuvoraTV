@@ -82,7 +82,7 @@ class CalendarRepository @Inject constructor(
     )
     private data class SyncScope(val key: String, val profileId: Int, val account: Boolean)
 
-    /** Fork: cloud sync of the calendar cache, off while the backend lacks its RPCs ([CalendarCloudSyncPolicy]). */
+    /** Fork: cloud sync of the calendar cache, gated by [CalendarCloudSyncPolicy]; tests can turn it off. */
     internal var remoteSyncEnabled: Boolean = CalendarCloudSyncPolicy.BACKEND_HAS_CALENDAR_RPCS
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -309,7 +309,7 @@ class CalendarRepository @Inject constructor(
     }
 
     private suspend fun pushPending(current: SyncScope, snapshot: CalendarSnapshot): CalendarSnapshot {
-        val rows = snapshot.series.filter { it.contentId in snapshot.pending }
+        val rows = snapshot.pushRows()
         return try {
             remote.push(current.profileId, rows)
             snapshot.copy(pending = emptySet()).also { save(current.key, it) }
