@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.runtime.Composable
@@ -93,6 +94,8 @@ fun CalendarScreen(
     /** After "Watch now" handed a game to Sports: open the Sports page, which shows its channel matches. */
     onWatchGame: () -> Unit = {},
     showBuiltInHeader: Boolean = true,
+    /** Opens upstream's episode calendar (month / agenda) as its own page; null shows no button for it. */
+    onOpenEpisodeSchedule: (() -> Unit)? = null,
     viewModel: CalendarViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -122,7 +125,8 @@ fun CalendarScreen(
             viewMode = state.viewMode,
             settingsOpen = settingsOpen,
             onViewMode = viewModel::setViewMode,
-            onSettings = { settingsOpen = !settingsOpen }
+            onSettings = { settingsOpen = !settingsOpen },
+            onOpenEpisodeSchedule = onOpenEpisodeSchedule
         )
         if (!settingsOpen) {
             Spacer(Modifier.height(NuvioTheme.spacing.sm))
@@ -172,7 +176,8 @@ private fun CalendarHeader(
     viewMode: CalendarViewMode,
     settingsOpen: Boolean,
     onViewMode: (CalendarViewMode) -> Unit,
-    onSettings: () -> Unit
+    onSettings: () -> Unit,
+    onOpenEpisodeSchedule: (() -> Unit)? = null
 ) {
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(
@@ -193,6 +198,14 @@ private fun CalendarHeader(
                 selected = viewMode == CalendarViewMode.MONTH && !settingsOpen,
                 onClick = { onViewMode(CalendarViewMode.MONTH) }
             )
+            // Upstream's episode calendar (month / agenda) opens as its own page (ux-guide §8 OQ-18).
+            if (onOpenEpisodeSchedule != null) {
+                CalendarIconAction(
+                    icon = Icons.Default.ViewAgenda,
+                    contentDescription = stringResource(R.string.calendar_open_episode_schedule),
+                    onClick = onOpenEpisodeSchedule
+                )
+            }
             CalendarIconAction(
                 icon = Icons.Default.Settings,
                 contentDescription = stringResource(R.string.calendar_settings),
@@ -240,7 +253,7 @@ private fun CalendarUpdateFailedNote(onRetry: () -> Unit) {
 
 @Composable
 private fun CalendarListView(
-    state: CalendarUiState,
+    state: CalendarScreenUiState,
     formats: CalendarFormats,
     viewModel: CalendarViewModel,
     onOpenTitle: (String, String) -> Unit,
@@ -437,7 +450,7 @@ private fun labelText(label: CalendarEpisodeLabel): String? = when (label) {
 @Composable
 private fun CalendarMonthView(
     month: YearMonth,
-    state: CalendarUiState,
+    state: CalendarScreenUiState,
     formats: CalendarFormats,
     onMonth: (YearMonth) -> Unit,
     viewModel: CalendarViewModel,
@@ -573,7 +586,7 @@ private fun CalendarDayCell(
 // ------------------------------------------------------------------ Settings
 
 @Composable
-private fun CalendarSettingsPanel(state: CalendarUiState, viewModel: CalendarViewModel, onClose: () -> Unit) {
+private fun CalendarSettingsPanel(state: CalendarScreenUiState, viewModel: CalendarViewModel, onClose: () -> Unit) {
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
     LazyColumn(

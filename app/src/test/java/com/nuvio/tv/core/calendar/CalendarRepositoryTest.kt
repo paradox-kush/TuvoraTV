@@ -254,7 +254,8 @@ class CalendarRepositoryTest {
             cwEnrichmentCache = mockk {
                 every { snapshotVersion } returns MutableStateFlow(0)
                 coEvery { getNextUpSnapshot() } returns emptyList()
-            }
+            },
+            layoutPreferenceDataStore = mockk { every { showPremieresInCw } returns flowOf(true) }
         )
     }
 

@@ -60,4 +60,10 @@ class CalendarIdPolicyTest {
     }
 
     private fun series(id: String) = CalendarSeries(contentId = id, contentType = "series", fetchedAt = 1L, nextRefreshAt = 2L)
+
+    @Test
+    fun `premieres are tracked only while the toggle is on`() {
+        assertEquals("toggle off tracks none", emptyList<String>(), CalendarPremiereTrackingPolicy.premieresToTrack(false, listOf("tt1", "tt2")))
+        assertEquals("toggle on tracks all", listOf("tt1", "tt2"), CalendarPremiereTrackingPolicy.premieresToTrack(true, listOf("tt1", "tt2")))
+    }
 }

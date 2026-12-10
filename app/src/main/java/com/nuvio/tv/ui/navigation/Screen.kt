@@ -164,6 +164,8 @@ sealed class Screen(val route: String) {
     data object Discover : Screen("discover")
     data object Library : Screen("library")
     data object Calendar : Screen("calendar")
+    /** Upstream's episode calendar (month / agenda), opened from the fork Calendar page. */
+    data object EpisodeCalendar : Screen("calendar_episodes")
     data object Settings : Screen("settings")
     data object Tracking : Screen("trakt")
     data object WatchParty : Screen("watch_party?code={code}") {

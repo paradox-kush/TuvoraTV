@@ -26,3 +26,13 @@ internal object CalendarIdPolicy {
         return !isServerId(id) && !isOwnContentId(id)
     }
 }
+
+/**
+ * Fork (egress): the premiere candidates the episode calendar tracks, and so fetches, beside the shows being followed.
+ * None while "Show premieres" (Continue Watching) is off, so opening upstream's calendar page never looks premieres up
+ * behind the toggle (Home already obeys it: LibraryPremiereRefreshPolicy). Pure, unit-tested.
+ */
+internal object CalendarPremiereTrackingPolicy {
+    fun <T> premieresToTrack(showPremieresInCw: Boolean, candidates: List<T>): List<T> =
+        if (showPremieresInCw) candidates else emptyList()
+}
