@@ -121,6 +121,9 @@ import com.nuvio.tv.ui.components.StartupDestination
 import com.nuvio.tv.ui.components.shouldShowStartupSplash
 import com.nuvio.tv.ui.components.startupDestinationForRoute
 import com.nuvio.tv.core.runtime.PluginRuntimeHooks
+import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -1862,45 +1865,26 @@ private fun LegacySidebarScaffold(
                         }
                     }
 
-                    // UX404: the list is centred in the space BELOW the profile header (30dp inset + one item
-                    // + a gap), never in the whole rail, so a full list can no longer ride up into the header.
-                    // 7 items at 6dp spacing fit the 540dp screen with ~20dp to spare on each side.
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .fillMaxSize()
-                            .padding(top = 30.dp + sidebarTokens.itemHeight + 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
-                        horizontalAlignment = Alignment.Start
-                    ) {
-                        drawerItems.forEach { item ->
-                            key(item.route) {
-                                LegacySidebarButton(
-                                    label = item.label,
-                                    iconRes = item.iconRes,
-                                    icon = item.icon,
-                                    selected = selectedDrawerRoute == item.route,
-                                    expanded = isExpanded,
-                                    onClick = {
-                                        keyboardController?.hide()
-                                        onNavigate(item.route)
-                                        navigateToDrawerRoute(
-                                            navController = navController,
-                                            currentRoute = currentRoute,
-                                            targetRoute = item.route
-                                        )
-                                        drawerState.setValue(DrawerValue.Closed)
-                                        pendingContentFocusTransfer = currentRoute == item.route
-                                    },
-                                    modifier = Modifier.focusRequester(
-                                        drawerItemFocusRequesters.getValue(item.route)
-                                    )
-                                        .width(itemWidth)
-                                        .offset(x = NuvioTheme.spacing.md)
-                                )
-                        }
-                    }
-                }
+                    LegacySidebarItemList(
+                        drawerItems = drawerItems,
+                        selectedDrawerRoute = selectedDrawerRoute,
+                        expanded = isExpanded,
+                        itemWidth = itemWidth,
+                        topInset = 30.dp + sidebarTokens.itemHeight + 14.dp,
+                        drawerItemFocusRequesters = drawerItemFocusRequesters,
+                        onItemClick = { route ->
+                            keyboardController?.hide()
+                            onNavigate(route)
+                            navigateToDrawerRoute(
+                                navController = navController,
+                                currentRoute = currentRoute,
+                                targetRoute = route
+                            )
+                            drawerState.setValue(DrawerValue.Closed)
+                            pendingContentFocusTransfer = currentRoute == route
+                        },
+                        modifier = Modifier.align(Alignment.TopStart),
+                    )
             }
         }
         }
@@ -1980,6 +1964,57 @@ private fun LegacySidebarScaffold(
                     hideBuiltInHeaders = hideBuiltInHeaders,
                     discoverIsRoot = Screen.Discover.route in rootRoutes
                 )
+            }
+        }
+    }
+}
+
+/**
+ * The legacy rail's items, below the profile header ([topInset]). UX404: centred in the space below the header,
+ * never in the whole rail, so a full list cannot ride up into the header.
+ */
+@Composable
+internal fun LegacySidebarItemList(
+    drawerItems: List<DrawerItem>,
+    selectedDrawerRoute: String?,
+    expanded: Boolean,
+    itemWidth: Dp,
+    topInset: Dp,
+    drawerItemFocusRequesters: Map<String, FocusRequester>,
+    onItemClick: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // B328: centred while the list fits (7 items fit 540dp); taller than the space (1.29.0 can show 11 with Ask)
+    // it scrolls, and a focused item is brought into view, so the last item (Settings) is always reachable.
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(top = topInset),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Column(
+            modifier = Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalAlignment = Alignment.Start
+        ) {
+            drawerItems.forEach { item ->
+                key(item.route) {
+                    LegacySidebarButton(
+                        label = item.label,
+                        iconRes = item.iconRes,
+                        icon = item.icon,
+                        selected = selectedDrawerRoute == item.route,
+                        expanded = expanded,
+                        onClick = { onItemClick(item.route) },
+                        modifier = Modifier.focusRequester(
+                            drawerItemFocusRequesters.getValue(item.route)
+                        )
+                            .width(itemWidth)
+                            .offset(x = NuvioTheme.spacing.md)
+                    )
+                }
             }
         }
     }

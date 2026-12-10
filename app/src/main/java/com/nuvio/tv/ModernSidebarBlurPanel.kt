@@ -8,6 +8,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -204,8 +206,15 @@ internal fun ModernSidebarBlurPanel(
             verticalArrangement = Arrangement.Top,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            // B328: 1.29.0's Ask entry made the rail taller than a 540dp screen and Settings (always last) fell off
+            // the bottom. The list scrolls, and a focused item is brought into view; the vertical padding keeps the
+            // focused pill's scale and border inside the scroll's clip.
             Column(
-                verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm - NuvioTheme.spacing.xxs)
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(vertical = NuvioTheme.spacing.xs),
+                verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm - NuvioTheme.spacing.xxs),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 drawerItems.forEachIndexed { index, item ->
                     key(item.route) {
