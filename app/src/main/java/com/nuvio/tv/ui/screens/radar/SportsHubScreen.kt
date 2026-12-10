@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.radar
 
+import com.nuvio.tv.ui.components.uniqueForLazyKey
 import androidx.compose.ui.res.stringResource
 import com.nuvio.tv.R
 import androidx.compose.animation.core.AnimationSpec
@@ -409,7 +410,7 @@ fun SportsHubScreen(
                         contentPadding = PaddingValues(horizontal = SportsRowStartPadding),
                         horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md),
                     ) {
-                        items(featured, key = { it.id }) { event ->
+                        items(featured.uniqueForLazyKey { it.id }, key = { it.id }) { event ->
                             FeaturedBannerCard(
                                 event = event,
                                 matchCount = state.upcoming(listOf(event.leagueId), nowMs, cap = 99).size,
@@ -556,7 +557,7 @@ fun SportsHubScreen(
                     } else if (nameSearch.results.isEmpty()) {
                         item { DialogHintText(nameSearch.emptyText) }
                     }
-                    items(nameSearch.results, key = { it.id }) { league ->
+                    items(nameSearch.results.uniqueForLazyKey { it.id }, key = { it.id }) { league ->
                         LeagueFollowRow(
                             league = league,
                             followed = league.id in state.followedLeagueIds,
@@ -612,7 +613,7 @@ fun SportsHubScreen(
                 } else if (teamSearch.results.isEmpty()) {
                     item { DialogHintText(teamSearch.emptyText) }
                 }
-                items(teamSearch.results, key = { it.id }) { team ->
+                items(teamSearch.results.uniqueForLazyKey { it.id }, key = { it.id }) { team ->
                     val followed = team.id in state.followedTeamIds
                     FocusableRow(onClick = { viewModel.toggleFollowTeam(team) }) {
                         AsyncImage(model = team.badge, contentDescription = null, modifier = Modifier.size(32.dp))
@@ -681,7 +682,7 @@ fun SportsHubScreen(
                 if (!search.loading && search.results.isEmpty()) {
                     item { DialogHintText(search.emptyText) }
                 }
-                items(search.results, key = { it.id }) { league ->
+                items(search.results.uniqueForLazyKey { it.id }, key = { it.id }) { league ->
                     LeagueFollowRow(
                         league = league,
                         followed = league.id in state.followedLeagueIds,
@@ -699,7 +700,7 @@ fun SportsHubScreen(
             subtitle = "Select a league to see its matches",
         ) {
             LazyColumn(modifier = Modifier.height(400.dp)) {
-                items(category.leagues, key = { it.id }) { league ->
+                items(category.leagues.uniqueForLazyKey { it.id }, key = { it.id }) { league ->
                     val followed = league.id in state.followedLeagueIds
                     // OK = go INSIDE the league (discovery); following happens on its page.
                     FocusableRow(onClick = { leaguePage = league }) {
@@ -930,7 +931,7 @@ private fun LazyListScope.channelMatchRows(
     rowModifier: (String) -> Modifier,
     quality: Map<String, String> = emptyMap(),
 ) {
-    items(matches, key = { it.channel.contentId }) { match ->
+    items(matches.uniqueForLazyKey { it.channel.contentId }, key = { it.channel.contentId }) { match ->
         FocusableRow(onClick = { onPlay(match) }, modifier = rowModifier(match.channel.contentId)) {
             AsyncImage(
                 model = match.channel.logo,
@@ -1838,7 +1839,7 @@ private fun SportsCentreSearchResults(
         }
         if (mergedLeagues.isNotEmpty()) {
             item(key = "s-leagues") { RowTitle("Leagues") }
-            items(mergedLeagues, key = { "league-${it.id}" }) { league ->
+            items(mergedLeagues.uniqueForLazyKey { it.id }, key = { "league-${it.id}" }) { league ->
                 LeagueFollowRow(
                     league = league,
                     followed = league.id in followedLeagueIds,
@@ -1848,7 +1849,7 @@ private fun SportsCentreSearchResults(
         }
         if (teamSearch.results.isNotEmpty()) {
             item(key = "s-teams") { RowTitle("Teams") }
-            items(teamSearch.results, key = { "team-${it.id}" }) { team ->
+            items(teamSearch.results.uniqueForLazyKey { it.id }, key = { "team-${it.id}" }) { team ->
                 val followed = team.id in followedTeamIds
                 FocusableRow(onClick = { onToggleTeam(team) }) {
                     AsyncImage(model = team.badge, contentDescription = null, modifier = Modifier.size(32.dp))

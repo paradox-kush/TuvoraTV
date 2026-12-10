@@ -497,7 +497,7 @@ class XtreamHubViewModel @Inject constructor(
                 viewModelScope.launch { resolver.ensureIndexed(acc, section.matchKind) }
                 // Legit fallback (DS lane T1 triage): local catalog read; empty falls through to the bounded provider fetch below (Failed + Retry).
                 val stored = runCatching {
-                    matchIndex.categoriesFor(acc.id, section.matchKind).map { (id, name) -> XtreamCategory(id, name) }
+                    matchIndex.categoriesFor(acc.id, section.matchKind).map { (id, name) -> XtreamCategory(id, name) }.uniqueCategories() // B288
                 }.getOrDefault(emptyList())
                 if (catalogEpoch(acc.id) != epoch) return@launch
                 if (stored.isNotEmpty()) {
@@ -545,7 +545,7 @@ class XtreamHubViewModel @Inject constructor(
                 seriesAbsent = absent
                 _uiState.update { it.copy(seriesUnavailableIds = if (absent) it.seriesUnavailableIds + acc.id else it.seriesUnavailableIds - acc.id) }
             }
-            val cats = outcome.valueOrNull()
+            val cats = outcome.valueOrNull()?.uniqueCategories() // B288: category id is the hub row's LazyColumn key
             if (cats != null) {
                 categoriesCache[catKey] = cats
                 val visible = cats.filter { acc.allowsCategory(section.typeKey, it.id, it.name) }

@@ -905,12 +905,13 @@ private fun HubCategoryPage(
             horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md),
             verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xl),
         ) {
+            val shownItems = items.uniqueCards() // B288: cardId is the grid key
             gridItemsIndexed(
-                items = items,
+                items = shownItems,
                 key = { _, item -> item.cardId },
             ) { index, item ->
-                if (hasMore && index == items.lastIndex) {
-                    LaunchedEffect(rowKey, items.size) { onNearEnd() }
+                if (hasMore && index == shownItems.lastIndex) {
+                    LaunchedEffect(rowKey, shownItems.size) { onNearEnd() }
                 }
                 val preview = item.toMetaPreview()
                 val landscape = preview.posterShape == PosterShape.LANDSCAPE

@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.tmdb
 
+import com.nuvio.tv.ui.components.uniqueForLazyKey
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import androidx.activity.compose.BackHandler
@@ -584,7 +585,7 @@ private fun EntityRailRow(
                 horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
             ) {
                 itemsIndexed(
-                    items = rail.items,
+                    items = rail.items.uniqueForLazyKey { it.id }, // B288
                     key = { _, item -> item.id }
                 ) { itemIndex, item ->
                     val isRestoreTarget = item.id == restoreItemId

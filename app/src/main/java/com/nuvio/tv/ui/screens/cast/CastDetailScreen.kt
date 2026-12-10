@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.cast
 
+import com.nuvio.tv.ui.components.uniqueForLazyKey
 import com.nuvio.tv.ui.util.isRtlLayout
 import androidx.compose.ui.graphics.graphicsLayer
 import com.nuvio.tv.ui.theme.NuvioTheme
@@ -697,7 +698,7 @@ private fun FilmographyRow(
         horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
     ) {
         itemsIndexed(
-            items = credits,
+            items = credits.uniqueForLazyKey { it.id + it.name }, // B288
             key = { _, item -> item.id + item.name }
         ) { index, item ->
             val isRestoreTarget = item.id == restoreItemId

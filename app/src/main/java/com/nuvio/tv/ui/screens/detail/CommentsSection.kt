@@ -185,6 +185,7 @@ fun CommentsSection(
         } else {
             allEpisodes
                 .filter { it.season == season }
+                .distinctBy { it.id } // B288: the picker keys its rows by episode id
                 .sortedBy { it.episode }
         }
     }
