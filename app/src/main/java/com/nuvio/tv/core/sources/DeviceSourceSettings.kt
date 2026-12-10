@@ -85,9 +85,18 @@ fun DeviceSourcesHost() {
             val old = engine.state.value.disk.sources.values.flatten()
             fun source(kind: String, ref: String, label: String, enabled: Boolean) = DeviceSourceDescriptor(
                 old.firstOrNull { it.kind == kind && it.sourceRef == ref }?.sourceId ?: java.util.UUID.randomUUID().toString(),kind,ref,label,enabled,profile)
-            engine.localSources(profile,addons.map { source("addon",it.baseUrl,it.displayName,it.enabled) } +
+            val sources = addons.map { source("addon",it.baseUrl,it.displayName,it.enabled) } +
                 servers.connections.map { source("media_server","${it.providerId}|${it.remoteServerId}|${it.remoteUserId}",it.name,it.enabled) } +
-                playlists.map { source("iptv",it.id,it.name,it.enabled) })
+                playlists.map { source("iptv",it.id,it.name,it.enabled) }
+            // The commit seals through the Android keystore and fsyncs prefs: blocking, so never on Main. A storage
+            // failure must not take the screen down (the engine keeps its in-memory state; the next change retries).
+            try {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { engine.localSources(profile, sources) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w("DeviceSources", "local source commit failed: ${e.javaClass.simpleName}")
+            }
         }
     }
     if (visible) DeviceSourceSettings(engine,profile,auth !is com.nuvio.tv.domain.model.AuthState.FullAccount, onSetupComplete = { deps.sync().requestSyncNow() }) { visible = false; DeviceSources.showSettings.value = false }
