@@ -2,15 +2,12 @@ package com.nuvio.tv.data.simkl
 
 import android.content.Context
 import android.content.SharedPreferences
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties
 import android.util.Base64
 import com.nuvio.tv.core.profile.ProfileScopedCredentialStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import com.nuvio.tv.data.local.ProfileDataStore
-import java.security.KeyStore
 import javax.crypto.Cipher
-import javax.crypto.KeyGenerator
+import com.nuvio.tv.core.profile.requireKey
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import javax.inject.Inject
@@ -264,22 +261,9 @@ class AndroidSimklAuthStorage @Inject constructor(
         return cipher.doFinal(value.substring(separator + 1).fromBase64()).toString(Charsets.UTF_8)
     }
 
-    private fun getOrCreateSecretKey(): SecretKey {
-        val keyStore = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
-        (keyStore.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
-        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE_PROVIDER).run {
-            init(
-                KeyGenParameterSpec.Builder(
-                    KEY_ALIAS,
-                    KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
-                )
-                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                    .build()
-            )
-            generateKey()
-        }
-    }
+    private val keySource = com.nuvio.tv.core.profile.ProtectedProfilePreferences.androidKeySource(KEY_ALIAS)
+
+    private fun getOrCreateSecretKey(): SecretKey = keySource.requireKey()
 
     private fun profileKey(key: String, profileId: Int): String = "$key.p$profileId"
 

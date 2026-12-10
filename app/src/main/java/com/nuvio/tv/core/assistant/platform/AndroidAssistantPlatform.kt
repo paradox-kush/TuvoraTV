@@ -1,8 +1,6 @@
 package com.nuvio.tv.core.assistant.platform
 
 import android.content.Context
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties
 import android.util.Base64
 import com.nuvio.tv.core.assistant.api.PairingRelayErrors
 import com.nuvio.tv.core.assistant.api.PairingRelayException
@@ -22,14 +20,13 @@ import com.posthog.PostHog
 import io.github.jan.supabase.exceptions.RestException
 import java.math.BigInteger
 import java.security.KeyFactory
-import java.security.KeyStore
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.security.Signature
 import java.security.spec.RSAPublicKeySpec
 import java.time.OffsetDateTime
 import javax.crypto.Cipher
-import javax.crypto.KeyGenerator
+import com.nuvio.tv.core.profile.requireKey
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import kotlinx.coroutines.Dispatchers
@@ -93,20 +90,9 @@ class KeystoreChatGptCredentialStore(context: Context) : ChatGptCredentialStore 
         Unit
     }
 
-    private fun secretKey(): SecretKey {
-        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (keyStore.getKey(ALIAS, null) as? SecretKey)?.let { return it }
-        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").run {
-            init(
-                KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
-                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                    .setKeySize(256)
-                    .build(),
-            )
-            generateKey()
-        }
-    }
+    private val keySource = com.nuvio.tv.core.profile.ProtectedProfilePreferences.androidKeySource(ALIAS, keySizeBits = 256)
+
+    private fun secretKey(): SecretKey = keySource.requireKey()
 
     private fun encode(value: ByteArray): String = Base64.encodeToString(value, Base64.NO_WRAP)
     private fun decode(value: String): ByteArray = Base64.decode(value, Base64.NO_WRAP)

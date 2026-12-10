@@ -1,16 +1,13 @@
 package com.nuvio.tv.core.usenet
 
 import android.content.Context
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties
 import android.util.Base64
 import com.nuvio.tv.core.profile.ProfileManager
 import com.nuvio.tv.core.profile.ProfileScopedCredentialStore
+import com.nuvio.tv.core.profile.requireKey
 import dagger.Lazy
 import dagger.hilt.android.qualifiers.ApplicationContext
-import java.security.KeyStore
 import javax.crypto.Cipher
-import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import javax.inject.Inject
@@ -100,15 +97,9 @@ class UsenetSourceSettings @Inject constructor(
         revision.value += 1
     }
 
-    private fun key(): SecretKey {
-        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (store.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
-        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
-            init(KeyGenParameterSpec.Builder(KEY_ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
-        }.generateKey()
-    }
+    private val keySource = com.nuvio.tv.core.profile.ProtectedProfilePreferences.androidKeySource(KEY_ALIAS)
+
+    private fun key(): SecretKey = keySource.requireKey()
 
     private companion object { const val KEY_ALIAS = "nuvio_usenet_sources_v1" }
 }
