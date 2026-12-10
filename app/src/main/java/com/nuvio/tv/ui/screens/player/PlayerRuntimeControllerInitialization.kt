@@ -211,6 +211,7 @@ internal fun PlayerRuntimeController.initializePlayer(
             hasScannedTextTracksOnce = false
             lastPlaybackDiagnosticsForReport = LastPlaybackDiagnostics.EMPTY
             lastPlaybackFailureCode = null
+            lastPlaybackHttpStatus = null
             currentVideoDecoderName = null
             playbackReportSubmitter.reset()
             playbackAnalyticsDiagnostics.reset()
@@ -1844,6 +1845,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                         )
                         lastPlaybackDiagnosticsForReport = errorDiagnostics
                         lastPlaybackFailureCode = error.errorCodeName
+                        lastPlaybackHttpStatus = error.findInvalidResponseCodeException()?.responseCode
                         scope.launch {
                             runCatching {
                                 playerSettingsDataStore.setLastPlaybackDiagnostics(errorDiagnostics)

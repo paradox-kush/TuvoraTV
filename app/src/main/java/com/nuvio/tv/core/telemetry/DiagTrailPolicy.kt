@@ -40,6 +40,8 @@ object DiagTrailPolicy {
         "ms_since_display_switch", "display_switch_outcome",
         // B275: Stalker live source categories on a failure (closed tokens, see StalkerFailureFactsPolicy).
         "stalker_identity", "stalker_link", "stream_host",
+        // VOD report line: the HTTP status of an HTTP failure (a number; never the URL).
+        "http_status",
     )
 
     private val identifier = Regex("^[A-Za-z0-9_:-]{1,$MAX_STRING}$")

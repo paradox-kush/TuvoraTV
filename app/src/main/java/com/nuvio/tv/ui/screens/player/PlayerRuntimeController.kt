@@ -591,6 +591,8 @@ class PlayerRuntimeController(
         LastPlaybackDiagnostics.EMPTY
     /** Identifier-only name of the last playback error (ExoPlayer/mpv code name); never free text. */
     internal var lastPlaybackFailureCode: String? = null
+    /** HTTP status of the last HTTP playback failure (a number, never the URL); reported with a VOD report. */
+    internal var lastPlaybackHttpStatus: Int? = null
     internal val playbackReportSubmitter = PlaybackReportSubmitter(telemetry)
     internal val playbackAnalyticsDiagnostics = PlayerPlaybackAnalyticsDiagnostics()
     internal val loadingDiagnosticEvents: ArrayDeque<PlayerLoadingDiagnosticEvent> = ArrayDeque()
