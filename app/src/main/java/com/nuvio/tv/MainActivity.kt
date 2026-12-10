@@ -179,6 +179,7 @@ import com.nuvio.tv.domain.model.CardDepthStyle
 import com.nuvio.tv.domain.model.CosmeticEntitlement
 import com.nuvio.tv.domain.model.DiscoverLocation
 import com.nuvio.tv.domain.model.ExperienceMode
+import com.nuvio.tv.domain.model.HomeLayout
 import com.nuvio.tv.domain.model.MemberAccess
 import com.nuvio.tv.domain.model.ProfileBackgroundSelection
 import com.nuvio.tv.domain.model.resolveProfileBackgroundSelection
@@ -929,13 +930,24 @@ open class MainActivity : ComponentActivity() {
                     val layoutChosen = mainUiPrefs.hasChosenLayout
                     val prefsLoading = layoutChosen == null || !mainUiPrefs.experienceModeLoaded || installedAddons == null
                     if (!prefsLoading) {
-                    val effectiveExperienceMode = mainUiPrefs.experienceMode
-                        ?: if (layoutChosen) ExperienceMode.ADVANCED else null
-                    val needsExperienceSelection = effectiveExperienceMode == null
-                    val needsEssentialAddonSetup =
-                        effectiveExperienceMode == ExperienceMode.ESSENTIAL &&
-                            installedAddons.orEmpty().isEmpty() &&
-                            !mainUiPrefs.addonSetupSkipped
+                    // DR-59: builds without add-ons (store flavour) skip upstream's experience and add-on setup screens.
+                    val firstRunSetup = com.nuvio.tv.ui.components.FirstRunSetupPolicy.decide(
+                        addonsEnabled = com.nuvio.tv.core.build.AppFeaturePolicy.addonsEnabled,
+                        storedMode = mainUiPrefs.experienceMode,
+                        layoutChosen = layoutChosen,
+                        hasInstalledAddons = installedAddons.orEmpty().isNotEmpty(),
+                        addonSetupSkipped = mainUiPrefs.addonSetupSkipped,
+                    )
+                    val needsExperienceSelection = firstRunSetup.needsExperienceSelection
+                    val needsEssentialAddonSetup = firstRunSetup.needsEssentialAddonSetup
+                    LaunchedEffect(firstRunSetup.persistEffectiveMode) {
+                        val mode = firstRunSetup.effectiveMode
+                        if (firstRunSetup.persistEffectiveMode && mode != null) {
+                            // Same writes as upstream's ExperienceModeSelectionViewModel.choose(ESSENTIAL).
+                            experienceModeDataStore.setMode(mode)
+                            if (mode == ExperienceMode.ESSENTIAL) layoutPreferenceDataStore.setLayout(HomeLayout.MODERN)
+                        }
+                    }
                     val pendingDeepLink by pendingDeepLinkUrl.collectAsState()
                     var addonLinkToConfirm by remember { mutableStateOf<String?>(null) }
                     addonLinkToConfirm?.let { manifestUrl ->
@@ -1008,7 +1020,7 @@ open class MainActivity : ComponentActivity() {
 
                     val startDestination = when {
                         needsExperienceSelection -> Screen.ExperienceModeSelection.route
-                        layoutChosen -> Screen.Home.route
+                        layoutChosen || firstRunSetup.persistEffectiveMode -> Screen.Home.route
                         else -> Screen.LayoutSelection.route
                     }
                     val navController = rememberNavController()
