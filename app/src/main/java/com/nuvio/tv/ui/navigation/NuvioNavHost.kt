@@ -1689,6 +1689,9 @@ private fun PlaybackNavHost(
         ) { entry ->
             com.nuvio.tv.ui.screens.settings.XtreamSettingsContent(
                 openAddOnEntry = entry.arguments?.getBoolean("add") == true,
+                // B290: Back/Cancel from the add dialog this entry opened returns to the screen that opened it
+                // (the IPTV hub, or Sports), not to Settings > IPTV playlists.
+                onExitAddEntry = { navController.popBackStack() },
                 onPairFromPhone = { navController.navigate(Screen.IptvPairing.route) },
                 onEnterSetupCode = { navController.navigate(Screen.IptvSetupCode.route) }
             )

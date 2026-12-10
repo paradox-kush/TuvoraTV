@@ -4536,4 +4536,15 @@
     <string name="iptv_hub_manage_playlists">Manage playlists</string>
     <string name="iptv_hub_blocked_subtitle">Your playlists are still saved. Check Playlists on this device or manage their settings.</string>
     <string name="sports_add_iptv_playlist">Add playlist</string>
+    <!-- UX360 / DR-64: adding a playlist whose login is already saved never replaces it silently. -->
+    <string name="iptv_duplicate_title">This playlist is already added</string>
+    <string name="iptv_duplicate_body_stalker">\u2018%1$s\u2019 uses the same portal and MAC address.</string>
+    <string name="iptv_duplicate_body_xtream">\u2018%1$s\u2019 uses the same server and username.</string>
+    <string name="iptv_duplicate_body_m3u">\u2018%1$s\u2019 uses the same link.</string>
+    <string name="iptv_duplicate_body_keep">Update it to keep its name, hidden channels and favourites.</string>
+    <string name="iptv_duplicate_open">Open it</string>
+    <string name="iptv_duplicate_update">Update it</string>
+    <string name="iptv_duplicate_cancel">Cancel</string>
+    <!-- UX276: the hint under the MAC address field. -->
+    <string name="iptv_form_mac_hint">Starts 00:1A:79: for most portals. Edit it if yours differs.</string>
 </resources>
