@@ -717,6 +717,20 @@ internal fun mpvNonHttpExplanationKind(fileError: String?, logLine: String?): Mp
     return MpvNonHttpExplanationKind.OpenFailed
 }
 
+/**
+ * Item 8: an explicit libmpv end-file failure as the viewer reads it — the HTTP status FFmpeg logged
+ * when there is one, else what libmpv's reason means. Closed vocabulary: no engine text, no URL.
+ * The overlay that shows it stays until the viewer acts, with Retry (DR-12/DR-46).
+ */
+internal fun PlayerRuntimeController.mpvReadableFailureMessage(failure: MpvPlaybackFailure): String {
+    mpvLastFileError = failure.fileError
+    val httpCode = mpvHttpStatusCodeFromLog()
+    playbackAnalyticsDiagnostics.recordRawEventLine(MpvPlaybackFailurePolicy.logLine(failure, httpCode))
+    if (httpCode != null) return "HTTP $httpCode" + httpStatusExplanation(context, httpCode)
+    return mpvNonHttpExplanationText(context, failure.fileError, logLine = null)
+        .ifBlank { context.getString(R.string.player_error_playback_fallback) }
+}
+
 internal fun mpvNonHttpExplanationText(
     context: android.content.Context,
     fileError: String?,

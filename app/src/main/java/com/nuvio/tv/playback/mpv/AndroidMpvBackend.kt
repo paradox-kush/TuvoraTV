@@ -1311,6 +1311,18 @@ internal fun normalizeMpvError(raw: String?, evidence: MpvLoadEvidence = MpvLoad
         )
         null -> Unit
     }
+    // Item 8: libmpv names the output that would not open; say it was the device's audio or video output,
+    // not "an unreadable stream format" (mpv_error_string values, player/client.c).
+    when (raw?.trim()?.lowercase()) {
+        "audio output initialization failed" -> return PlaybackFailure(
+            FailureCode.AUDIO_OUTPUT_FAILED, FailureDomain.AUDIO, FailurePhase.PLAYBACK,
+            Retryability.HANDOFF_ELIGIBLE,
+        )
+        "video output initialization failed" -> return PlaybackFailure(
+            FailureCode.VIDEO_RENDERER_FAILED, FailureDomain.VIDEO_RENDERER_SURFACE, FailurePhase.PLAYBACK,
+            Retryability.HANDOFF_ELIGIBLE,
+        )
+    }
     val value = raw.orEmpty().lowercase()
     val inferredStatus = inferHttpAuthorizationStatus(value)
     val (code, domain, retryability) = when {
