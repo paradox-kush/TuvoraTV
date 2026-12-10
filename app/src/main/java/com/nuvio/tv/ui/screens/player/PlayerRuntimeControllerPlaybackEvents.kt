@@ -678,6 +678,32 @@ internal fun PlayerRuntimeController.submitPlaybackIssueReport() {
     )
     val category = PlaybackReportCategoryPolicy.categoryFor(state.error, loadingStalled)
     val failureCode = lastPlaybackFailureCode
+    // The VOD player leaves no trail of its own: say what it was doing, so a stuck-load report is readable.
+    runCatching {
+        telemetry.record(
+            com.nuvio.tv.core.telemetry.DiagEntry(
+                System.currentTimeMillis(),
+                com.nuvio.tv.core.telemetry.DiagArea.PLAYBACK,
+                VodReportTrailPolicy.CODE,
+                com.nuvio.tv.core.telemetry.DiagTrailPolicy.sanitize(
+                    VodReportTrailPolicy.fields(
+                        engine = if (isUsingMpvEngine()) "libmpv" else "media3",
+                        phase = VodReportTrailPolicy.phaseOf(
+                            hasError = state.error != null,
+                            hasRenderedFirstFrame = hasRenderedFirstFrame,
+                            isBuffering = state.isBuffering,
+                            loadingPhase = currentLoadingPhase,
+                        ),
+                        loadingElapsedMs = loadingDiagnosticsStartedAtMs.takeIf { it > 0L }
+                            ?.let { android.os.SystemClock.elapsedRealtime() - it },
+                        failureCode = failureCode,
+                        httpStatus = lastPlaybackHttpStatus,
+                        container = com.nuvio.tv.core.analytics.LivePlaybackFreezeReporter.streamContainerOf(currentStreamUrl),
+                    ),
+                ),
+            ),
+        )
+    }
     scope.launch {
         playbackReportSubmitter.submit(category, failureCode) { next ->
             _uiState.update { it.copy(playbackReportState = next) }
@@ -2052,6 +2078,7 @@ fun PlayerRuntimeController.onEvent(
             resetErrorRetryState()
             torrentErrorRecovery.onUserRetry() // Fork (B296)
             lastPlaybackFailureCode = null
+            lastPlaybackHttpStatus = null
             clearPendingEngineSwitchTrackPreference()
             resetPostPlayOverlayState(clearEpisode = false)
             _uiState.update { state ->
