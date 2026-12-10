@@ -8,11 +8,14 @@ import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.text.Cue
 import androidx.media3.common.text.CueGroup
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.text.TextOutput
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.exoplayer.upstream.DefaultAllocator
 import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
@@ -22,6 +25,7 @@ import com.nuvio.tv.data.local.SubtitleStyleSettings
 import com.nuvio.tv.data.local.TrailerSettingsDataStore
 import com.nuvio.tv.data.trailer.InAppYouTubeExtractor
 import com.nuvio.tv.data.trailer.TrailerSubtitleTrack
+import com.nuvio.tv.data.trailer.TrailerUserAgentDataSource
 import com.nuvio.tv.data.trailer.pickTrailerSubtitle
 import com.nuvio.tv.ui.screens.player.SdhFilteringTextOutput
 import com.nuvio.tv.ui.screens.settings.MemoryBudget
@@ -380,7 +384,12 @@ class TrailerPlayerPool @Inject constructor(
                 )
             }
         }
+        // Trailer requests name the app (Tuvora/<version>), never to an IPTV host: TrailerUserAgentDataSource.
+        val mediaSourceFactory = DefaultMediaSourceFactory(
+            DefaultDataSource.Factory(context, TrailerUserAgentDataSource.Factory(DefaultHttpDataSource.Factory()))
+        )
         return ExoPlayer.Builder(context, renderersFactory)
+            .setMediaSourceFactory(mediaSourceFactory)
             .setLoadControl(loadControl)
             .setTrackSelector(trackSelector)
             .setBandwidthMeter(
