@@ -68,16 +68,6 @@ object AppExitReporter {
     private val processSamplerStarted = AtomicBoolean(false)
     private var previousProcessSample: ProcessInventorySample? = null
 
-    /** Abnormal exit reasons worth reporting; everything else is normal lifecycle noise. */
-    private val REPORTED_REASONS = mapOf(
-        ApplicationExitInfo.REASON_CRASH to "crash",
-        ApplicationExitInfo.REASON_CRASH_NATIVE to "native_crash",
-        ApplicationExitInfo.REASON_ANR to "anr",
-        ApplicationExitInfo.REASON_LOW_MEMORY to "low_memory_kill",
-        ApplicationExitInfo.REASON_SIGNALED to "signaled",
-        ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE to "excessive_resource_usage",
-        ApplicationExitInfo.REASON_INITIALIZATION_FAILURE to "initialization_failure",
-    )
 
     /** Call once from Application.onCreate, after PostHog setup. */
     fun reportPendingExits(context: Context) {
@@ -159,6 +149,22 @@ object AppExitReporter {
         }
     }
 
+    /**
+     * Whether a screen of this process is showing (first Activity started / last stopped), so the next launch can
+     * tell a kill the user saw from one of a job-bound process with no screen ([ExitUiState]). `apply()`: a lost
+     * write only makes that one exit HIDDEN or HEADLESS instead of VISIBLE, never the other way round for long.
+     */
+    fun recordUiVisible(context: Context, visible: Boolean) {
+        synchronized(lock) {
+            val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val runStart = prefs.getLong(KEY_CURRENT_RUN_START, 0L)
+            if (runStart <= 0L) return
+            val edit = prefs.edit().putBoolean(runKey(runStart, "ui_visible"), visible)
+            if (visible) edit.putBoolean(runKey(runStart, "ui_shown"), true)
+            edit.apply()
+        }
+    }
+
     fun recordPlaybackStopped(context: Context) {
         synchronized(lock) {
             val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -186,6 +192,7 @@ object AppExitReporter {
                 .putString(KEY_RUN_STARTS, retainedStarts.joinToString(","))
                 .putLong(KEY_CURRENT_RUN_START, runStart)
                 .putString(runKey(runStart, "version"), BuildConfig.VERSION_NAME)
+                .putBoolean(runKey(runStart, "ui_tracked"), true)
                 .putLong(runKey(runStart, "build"), BuildConfig.VERSION_CODE.toLong())
             removedStarts.forEach { removed ->
                 RUN_FIELDS.forEach { field -> edit.remove(runKey(removed, field)) }
@@ -231,7 +238,8 @@ object AppExitReporter {
             .filter { it.timestamp > lastSeen }
             .sortedBy { it.timestamp }
             .forEach { exit ->
-                val reason = REPORTED_REASONS[exit.reason] ?: return@forEach
+                // Abnormal exit reasons worth reporting (incl. Android 17's memory limiter); the rest is lifecycle noise.
+                val reason = AppExitReportPolicy.reasonName(exit.reason, exit.description) ?: return@forEach
                 val exitId = exitFingerprint(
                     timestamp = exit.timestamp,
                     reason = exit.reason,
@@ -244,7 +252,9 @@ object AppExitReporter {
                 // reclaim is dropped, everything else reports. The end-of-loop timestamp advance below still moves
                 // past the skipped records.
                 val selfTag = SelfExitMarker.tagFor(selfExitMarker, exit.pid, exit.timestamp)
-                val outcome = AppExitReportPolicy.classify(reason, exit.importance, selfTag)
+                val failedRun = findRunContext(exit.timestamp, runContexts)
+                val ui = ExitUiState.of(failedRun?.uiTracked, failedRun?.uiShown == true, failedRun?.uiVisible == true)
+                val outcome = AppExitReportPolicy.classify(reason, exit.importance, selfTag, ui)
                 if (outcome is AppExitReportPolicy.Outcome.CountOnly) {
                     PostHog.capture("app_exit", properties = mapOf("reason" to "self_exit", "kind" to outcome.tag))
                     return@forEach
@@ -254,8 +264,7 @@ object AppExitReporter {
                 }
                 val promote = (outcome as AppExitReportPolicy.Outcome.Report).promote
 
-                val failedRun = findRunContext(exit.timestamp, runContexts)
-                val properties = buildProperties(context, exit, reason, failedRun)
+                val properties = buildProperties(context, exit, reason, failedRun) + ("ui_state" to ui.wire)
                 PostHog.capture("app_exit", properties = properties)
                 if (promote) {
                     captureExitIssue(reason, properties)
@@ -490,6 +499,9 @@ object AppExitReporter {
                         .takeIf { it > 0L },
                     processSampleTrigger = prefs.getString(runKey(startedAt, "proc_trigger"), null),
                     processImportance = prefs.getString(runKey(startedAt, "proc_importance"), null),
+                    uiTracked = prefs.getBoolean(runKey(startedAt, "ui_tracked"), false),
+                    uiShown = prefs.getBoolean(runKey(startedAt, "ui_shown"), false),
+                    uiVisible = prefs.getBoolean(runKey(startedAt, "ui_visible"), false),
                     processInventory = prefs.getString(runKey(startedAt, "proc_inventory"), null),
                     processCount = prefs.getInt(runKey(startedAt, "proc_count"), -1)
                         .takeIf { it >= 0 },
@@ -782,6 +794,7 @@ object AppExitReporter {
         "fd_at", "fd_trigger", "fd_total", "fd_max", "fd_limit", "fd_pct", "fd_inventory",
         "mpv_id", "mpv_stage", "mpv_stage_at", "mpv_active", "mpv_waiting",
         "mpv_active_max", "mpv_destroy_wait", "mpv_history", "mem_ctx", "pb_tiles",
+        "ui_tracked", "ui_shown", "ui_visible",
     )
 
     private val MPV_WARNING_STAGES = setOf(
@@ -821,6 +834,9 @@ internal data class AppRunContext(
     val processSampledAtMs: Long? = null,
     val processSampleTrigger: String? = null,
     val processImportance: String? = null,
+    val uiTracked: Boolean = false,
+    val uiShown: Boolean = false,
+    val uiVisible: Boolean = false,
     val processInventory: String? = null,
     val processCount: Int? = null,
     val topCpuProcess: String? = null,

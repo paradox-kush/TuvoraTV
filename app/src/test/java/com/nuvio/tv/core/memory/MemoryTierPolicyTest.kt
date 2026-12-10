@@ -115,4 +115,15 @@ class MemoryTierPolicyTest {
         assertEquals(MemoryTier.MID, governor.effectiveTier(nowMs = 1_000L + hold + 1))
         assertEquals(MemoryTier.HIGH, governor.effectiveTier(nowMs = 3_000L + hold + 1))
     }
+
+    @Test
+    fun `a 2 GB box with heap class 256 is LOW not MID`() {
+        // 12-10: Mi TV Stick / onn 4K / generic Google TV boxes, 1.5–1.9 GB RAM, heap class 256.
+        assertEquals("1.7 GB", MemoryTier.LOW, MemoryTierPolicy.androidTier(isLowRamDevice = false, memoryClassMb = 256, totalRamMb = 1_740))
+        assertEquals("just under the line", MemoryTier.LOW, MemoryTierPolicy.androidTier(false, 256, MemoryTierPolicy.LOW_TOTAL_RAM_MB - 1))
+        assertEquals("at the line", MemoryTier.MID, MemoryTierPolicy.androidTier(false, 256, MemoryTierPolicy.LOW_TOTAL_RAM_MB))
+        assertEquals("3 GB stays MID", MemoryTier.MID, MemoryTierPolicy.androidTier(false, 256, 3_000))
+        assertEquals("unknown RAM never degrades", MemoryTier.MID, MemoryTierPolicy.androidTier(false, 256, 0))
+        assertEquals("8 GB HIGH", MemoryTier.HIGH, MemoryTierPolicy.androidTier(false, 512, 8_000))
+    }
 }

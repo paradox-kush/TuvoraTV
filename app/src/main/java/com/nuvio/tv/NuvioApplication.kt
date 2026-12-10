@@ -321,12 +321,13 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory, Configurat
         registerActivityLifecycleCallbacks(object : android.app.Application.ActivityLifecycleCallbacks {
             private var started = 0
             override fun onActivityStarted(activity: android.app.Activity) {
-                started++
+                if (started++ == 0) com.nuvio.tv.core.analytics.AppExitReporter.recordUiVisible(this@NuvioApplication, true)
                 com.nuvio.tv.core.telemetry.playback.PlaybackTelemetry.multiviewForegrounded()
             }
             override fun onActivityStopped(activity: android.app.Activity) {
                 if (--started <= 0) {
                     started = 0
+                    com.nuvio.tv.core.analytics.AppExitReporter.recordUiVisible(this@NuvioApplication, false)
                     // A multiview session still open now ends because the app left the screen.
                     com.nuvio.tv.core.telemetry.playback.PlaybackTelemetry.multiviewBackgrounded()
                     telemetry.flushHealth()
