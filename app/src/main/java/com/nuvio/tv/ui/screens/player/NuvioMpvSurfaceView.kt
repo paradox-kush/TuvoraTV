@@ -37,7 +37,7 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
 
     /** Held by off-Main reads ([readTickSample], [readTrackSnapshot]) and by [releasePlayer]'s destroy. */
     private val coreLock = Any()
-    private val playbackFailure = AtomicReference<String?>(null)
+    private val playbackFailure = AtomicReference<MpvPlaybackFailure?>(null)
     private val failureObserver = object : MPV.EventObserver {
         override fun event(eventId: Int, data: MPVNode) {
             if (eventId == MPV.mpvEvent.MPV_EVENT_END_FILE) {
@@ -52,7 +52,7 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
         override fun eventProperty(property: String, value: MPVNode) = Unit
     }
 
-    fun consumePlaybackFailure(): String? = playbackFailure.getAndSet(null)
+    fun consumePlaybackFailure(): MpvPlaybackFailure? = playbackFailure.getAndSet(null)
     private var hasQueuedInitialMedia = false
     private var lastMediaRequestKey: String? = null
     private var pendingInitialMediaUrl: String? = null
@@ -1221,11 +1221,12 @@ internal fun mpvPlaybackPositionSec(
 /**
  * Upstream (sync 17): only explicit libmpv errors trigger fallback; EOF, stop and playlist redirects do not.
  * Kept in this shell file: it names libmpv (`MPVNode`), and only the mpv boundary may (ArchitectureTest rule A).
+ * The decision itself is [MpvPlaybackFailurePolicy].
  */
-internal fun mpvPlaybackFailure(event: MPVNode): String? {
-    if (event["reason"]?.asString() != "error") return null
-    return event["error"]?.asString()?.takeIf { it.isNotBlank() } ?: "libmpv playback failed"
-}
+internal fun mpvPlaybackFailure(event: MPVNode): MpvPlaybackFailure? =
+    // mpv player/client.c mpv_event_to_node: END_FILE puts mpv_error_string() under "file_error" (upstream read
+    // "error", which END_FILE never carries, so every failure read "libmpv playback failed").
+    MpvPlaybackFailurePolicy.fromEndFile(event["reason"]?.asString(), event["file_error"]?.asString())
 
 /** [NuvioMpvSurfaceView.applyClearKeys]'s `demuxer-lavf-o` value for `kid:key,kid:key` pairs. */
 internal fun clearKeyLavfOptions(clearKeys: String): String {

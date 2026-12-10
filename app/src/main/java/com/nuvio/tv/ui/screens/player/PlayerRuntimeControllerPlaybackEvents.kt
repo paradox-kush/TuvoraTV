@@ -367,12 +367,14 @@ internal fun PlayerRuntimeController.startProgressUpdates() {
                     lastMpvTickSample = sample
                     // Upstream: an mpv end-file failure (recorded by its event observer, no core read)
                     // moves an auto-selected source on to the next stream.
-                    val failure = view.consumePlaybackFailure()
-                    if (failure != null && streamFallbackSession?.ownsPlayback(currentStreamUrl) == true) {
+                    val engineFailure = view.consumePlaybackFailure()
+                    if (engineFailure != null && streamFallbackSession?.ownsPlayback(currentStreamUrl) == true) {
                         if (tryMpvFallbackUserAgentRetry()) {
                             delay(150L)
                             continue
                         }
+                        // Fork (item 8): the viewer reads what happened, never libmpv's raw text or a URL.
+                        val failure = mpvReadableFailureMessage(engineFailure)
                         if (!maybeAutoSwitchInternalPlayerOnStartupError(failure, allowEngineFailover = true) &&
                             !tryNextStream(failure)
                         ) {

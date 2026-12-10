@@ -79,6 +79,36 @@ class AndroidMpvBackendTest {
         assertTrue("bundled family: ${core.options}", core.options.contains("sub-font" to "Droid Sans Fallback"))
     }
 
+    /**
+     * Item 8: libmpv names an output that would not open; the viewer is told it was the device's
+     * audio or video output, not "an unreadable stream format".
+     */
+    @Test
+    fun `mpv output initialization failures name the output`() {
+        val audio = normalizeMpvError("audio output initialization failed")
+        assertEquals("audio code", com.nuvio.tv.playback.core.FailureCode.AUDIO_OUTPUT_FAILED, audio.code)
+        assertEquals("audio domain", com.nuvio.tv.playback.core.FailureDomain.AUDIO, audio.domain)
+        assertEquals("audio hands off", com.nuvio.tv.playback.core.Retryability.HANDOFF_ELIGIBLE, audio.retryability)
+        val video = normalizeMpvError("video output initialization failed")
+        assertEquals("video code", com.nuvio.tv.playback.core.FailureCode.VIDEO_RENDERER_FAILED, video.code)
+        assertEquals(
+            "video domain",
+            com.nuvio.tv.playback.core.FailureDomain.VIDEO_RENDERER_SURFACE,
+            video.domain,
+        )
+        assertEquals("video hands off", com.nuvio.tv.playback.core.Retryability.HANDOFF_ELIGIBLE, video.retryability)
+        assertEquals(
+            "a logged HTTP status still wins",
+            com.nuvio.tv.playback.core.FailureCode.SOURCE_NOT_FOUND,
+            normalizeMpvError("video output initialization failed", MpvLoadEvidence(httpStatus = 404)).code,
+        )
+        assertEquals(
+            "format failures stay demux",
+            com.nuvio.tv.playback.core.FailureCode.DEMUX_FAILED,
+            normalizeMpvError("unrecognized file format").code,
+        )
+    }
+
     /** T10: mpv's "HTTP error 404 Not Found" is a missing stream, not an unreachable network. */
     @Test
     fun `mpv 404 is a missing stream`() {
