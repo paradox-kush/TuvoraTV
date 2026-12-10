@@ -525,8 +525,10 @@ fun LiveGuide(
     // B256: a wait the session never ended (the outcome backstop) reads as failed, with Retry.
     val playbackStalled by playbackViewModel.stalled.collectAsStateWithLifecycle()
     val playbackError = playbackErrorText(playbackState, playbackUi?.bottomErrorCode, playbackStalled)
-    val errorChannelId = if (pendingContentId != null && pendingContentId != playingContentId) null
-        else playingContentId ?: requestedContentId
+    val errorChannelId = GuidePlaybackInteractionPolicy.errorChannelId(
+        playingId = playingContentId, pendingId = pendingContentId, requestedId = requestedContentId,
+        backupId = uiState.playingBackup?.contentId, pickedId = uiState.backupFor,
+    )
     val context = LocalContext.current
     val activity = context.findActivity()
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -582,6 +584,15 @@ fun LiveGuide(
             viewModel.onTerminalFailure(failure.contentId.value, failure.code)?.let { backup ->
                 requestedContentId = backup.value
                 playbackViewModel.requestTune(backup)
+            }
+        }
+    }
+    // F2: a switch the player refused (it could not select that copy) moves on to the next copy or ends in the error.
+    LaunchedEffect(playbackViewModel, viewModel) {
+        playbackViewModel.refusedTunes.collect { refused ->
+            viewModel.onTuneRefused(refused.value)?.let { next ->
+                requestedContentId = next.value
+                playbackViewModel.requestTune(next)
             }
         }
     }
@@ -1560,7 +1571,9 @@ fun LiveGuide(
                 )
             }
             // F2: after an automatic switch, say which playlist's copy is on screen (preview and full screen alike).
-            uiState.playingBackup?.takeIf { it.contentId == playingContentId }?.let { backup ->
+            uiState.playingBackup?.takeIf {
+                GuidePlaybackInteractionPolicy.showBackupNotice(it.contentId, playingContentId, pendingContentId, playbackError != null)
+            }?.let { backup ->
                 LiveRetryStatus(
                     message = stringResource(R.string.iptv_backup_playing, backup.playlistName),
                     modifier = Modifier.align(Alignment.TopEnd).padding(NuvioTheme.spacing.sm),

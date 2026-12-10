@@ -95,7 +95,15 @@ class SourceFailoverSession {
     var pickedContentId: String? = null
         private set
     private val tried = LinkedHashSet<String>()
+    private val refused = HashSet<String>()
     private var switches = 0
+
+    /**
+     * The copy an automatic switch asked the player for, until the player takes it ([onTargetChanged]) or refuses it
+     * ([onSwitchRefused]). Bounded-load rule: a switch always gets one of those two answers, so the walk always ends.
+     */
+    var switching: String? = null
+        private set
 
     /** A tune the viewer made: [contentId] is what they picked; [sources] are its copies (primary first). */
     fun start(contentId: String, sources: List<SourceFailoverPolicy.Source>) {
@@ -103,7 +111,9 @@ class SourceFailoverSession {
         this.sources = sources
         tried.clear()
         tried += contentId
+        refused.clear()
         switches = 0
+        switching = null
     }
 
     /** Copies resolved later (the cross-playlist lookup) join the session without resetting what was tried. */
@@ -126,13 +136,44 @@ class SourceFailoverSession {
             ),
         )
         tried += failedContentId
-        val target = (decision as? SourceFailoverPolicy.Decision.SwitchTo)?.source ?: return null
+        val target = (decision as? SourceFailoverPolicy.Decision.SwitchTo)?.source
+        if (target == null) {
+            switching = null
+            return null
+        }
         tried += target.contentId
         switches++
+        switching = target.contentId
         return target
+    }
+
+    /** The answer to a refused tune: not a switch (the viewer's own tune), the next copy, or the end of the walk. */
+    sealed interface Refusal {
+        data object NotASwitch : Refusal
+        data class SwitchTo(val source: SourceFailoverPolicy.Source) : Refusal
+        data object Exhausted : Refusal
+    }
+
+    /**
+     * The player refused to tune [contentId] (it could not even select it). When that was the switch, the copy counts as
+     * failed: the walk moves on to the next copy, or ends ([Refusal.Exhausted]) so the error and Retry show.
+     */
+    fun onSwitchRefused(contentId: String): Refusal {
+        if (contentId != switching) return Refusal.NotASwitch
+        switching = null
+        refused += contentId
+        val next = onTerminalFailure(contentId, offline = false, replay = false, playlistWide = false)
+        return if (next != null) Refusal.SwitchTo(next) else Refusal.Exhausted
+    }
+
+    /** The player's target became [contentId]: true when that is the switch arriving (the walk continues). */
+    fun onTargetChanged(contentId: String): Boolean {
+        if (contentId != switching) return false
+        switching = null
+        return true
     }
 
     /** The source on screen when it is NOT the one the viewer picked (shown as "Backup: …"); null otherwise. */
     fun backupShown(playingContentId: String): SourceFailoverPolicy.Source? =
-        if (switches > 0 && playingContentId != pickedContentId) sources.firstOrNull { it.contentId == playingContentId } else null
+        if (switches > 0 && playingContentId != pickedContentId && playingContentId !in refused) sources.firstOrNull { it.contentId == playingContentId } else null
 }

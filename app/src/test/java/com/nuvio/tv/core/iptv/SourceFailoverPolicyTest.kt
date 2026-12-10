@@ -106,4 +106,49 @@ class SourceFailoverPolicyTest {
         assertEquals("no duplicate a1", listOf(a1, b1), session.sources)
         assertEquals("the late copy is used", b1, session.onTerminalFailure("a:1", offline = false, replay = false, playlistWide = false))
     }
+
+    /**
+     * Regression (12-09 TV device pass): the guide asked the player for the backup copy on another playlist, the player
+     * refused it (that playlist's channel could not be selected), and nothing ever answered the switch: the preview kept
+     * "Backup · <playlist>" with its spinner and never reached the error with Retry. A refused switch is a failure of
+     * that copy: the walk moves on, and with nothing left it ends.
+     */
+    @Test
+    fun `a switch the player refuses moves on to the next copy`() {
+        val session = SourceFailoverSession()
+        session.start("a:1", listOf(a1, b1, c1))
+        session.onTerminalFailure("a:1", offline = false, replay = false, playlistWide = false)
+        assertEquals("b1 is on its way", "b:1", session.switching)
+        assertEquals("refused b1 -> c1", SourceFailoverSession.Refusal.SwitchTo(c1), session.onSwitchRefused("b:1"))
+        assertEquals("c1 is on its way", "c:1", session.switching)
+    }
+
+    @Test
+    fun `a refused switch with nothing left ends the walk`() {
+        val session = SourceFailoverSession()
+        session.start("a:1", listOf(a1, b1))
+        session.onTerminalFailure("a:1", offline = false, replay = false, playlistWide = false)
+        assertEquals("the walk ends", SourceFailoverSession.Refusal.Exhausted, session.onSwitchRefused("b:1"))
+        assertNull("nothing is on its way", session.switching)
+        assertNull("no backup is named", session.backupShown("b:1"))
+    }
+
+    @Test
+    fun `a refused tune the viewer made is not a switch`() {
+        val session = SourceFailoverSession()
+        session.start("a:1", listOf(a1, b1))
+        assertEquals("not ours", SourceFailoverSession.Refusal.NotASwitch, session.onSwitchRefused("a:1"))
+        assertEquals("the walk is untouched", b1, session.onTerminalFailure("a:1", offline = false, replay = false, playlistWide = false))
+    }
+
+    @Test
+    fun `the switch arriving continues the walk and a viewer tune does not`() {
+        val session = SourceFailoverSession()
+        session.start("a:1", listOf(a1, b1))
+        session.onTerminalFailure("a:1", offline = false, replay = false, playlistWide = false)
+        assertFalse("another target is a viewer tune", session.onTargetChanged("c:9"))
+        assertTrue("the backup arriving is the switch", session.onTargetChanged("b:1"))
+        assertNull("it arrived", session.switching)
+        assertFalse("a second arrival is the viewer's", session.onTargetChanged("b:1"))
+    }
 }

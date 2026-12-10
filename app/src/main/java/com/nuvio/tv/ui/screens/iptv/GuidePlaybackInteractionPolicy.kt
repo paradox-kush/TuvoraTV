@@ -23,6 +23,24 @@ internal object GuidePlaybackInteractionPolicy {
     fun showFocusedError(focusedId: String?, errorChannelId: String?): Boolean =
         focusedId != null && focusedId == errorChannelId
 
+    /**
+     * The guide row a playback error belongs to (null: none, a new pick is on its way). F2: after an automatic switch
+     * the copy on screen ([backupId]) is often another playlist's row, which this guide does not list; its failure
+     * belongs to the channel the viewer picked ([pickedId]), so the focused channel says what happened.
+     */
+    fun errorChannelId(playingId: String?, pendingId: String?, requestedId: String?, backupId: String?, pickedId: String?): String? {
+        if (pendingId != null && pendingId != playingId) return null
+        val shown = playingId ?: requestedId
+        return if (backupId != null && pickedId != null && shown == backupId) pickedId else shown
+    }
+
+    /**
+     * F2: "Backup · <playlist>" (a status line with its own spinner) shows while the switch is on its way and while the
+     * backup plays, never over a failure: a failed or refused backup ends in the error with Retry (bounded-load rule).
+     */
+    fun showBackupNotice(backupId: String?, playingId: String?, pendingId: String?, hasPlaybackError: Boolean): Boolean =
+        backupId != null && (pendingId == backupId || (pendingId == null && playingId == backupId && !hasPlaybackError))
+
     fun coverFailedFrame(hasPlaybackError: Boolean): Boolean = hasPlaybackError
 
     /** B301: see [com.nuvio.tv.playback.ui.PreviousFrameDimPolicy]. */

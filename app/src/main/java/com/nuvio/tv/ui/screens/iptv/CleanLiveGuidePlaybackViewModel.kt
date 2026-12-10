@@ -322,6 +322,13 @@ internal class CleanLiveGuidePlaybackViewModel private constructor(
     private val mutableTerminalFailures = kotlinx.coroutines.flow.MutableSharedFlow<TerminalFailure>(extraBufferCapacity = 4)
     val terminalFailures: kotlinx.coroutines.flow.SharedFlow<TerminalFailure> = mutableTerminalFailures
 
+    /**
+     * F2 / bounded-load rule: a tune that never reached the player (the selection refused it, or the zap threw) used to
+     * vanish, so a guide waiting on it (the backup failover) never ended. Each such tune is announced once.
+     */
+    private val mutableRefusedTunes = kotlinx.coroutines.flow.MutableSharedFlow<ProviderSelectionId>(extraBufferCapacity = 4)
+    val refusedTunes: kotlinx.coroutines.flow.SharedFlow<ProviderSelectionId> = mutableRefusedTunes
+
     private val tuneWorker = ownerScope.launch {
         for (contentId in tuneRequests) {
             try {
@@ -552,6 +559,8 @@ internal class CleanLiveGuidePlaybackViewModel private constructor(
                 is LiveInitialResult.Rejected -> {
                     if (selected.reason == LiveInitialFailure.PROFILE_CHANGED) {
                         rejectAfterRelease(basis.host, CleanLiveGuideFailure.PROFILE_CHANGED)
+                    } else {
+                        mutableRefusedTunes.tryEmit(contentId)
                     }
                     return@withLock
                 }
@@ -560,7 +569,10 @@ internal class CleanLiveGuidePlaybackViewModel private constructor(
                 rejectAfterRelease(basis.host, CleanLiveGuideFailure.PROFILE_CHANGED)
                 return@withLock
             }
-            if (!validTarget(target, basis.profile)) return@withLock
+            if (!validTarget(target, basis.profile)) {
+                mutableRefusedTunes.tryEmit(contentId)
+                return@withLock
+            }
             // Every channel change after the initial tune uses the session's zap release barrier.
             acceptTarget(basis.host, target, basis.profile)
         }
@@ -835,6 +847,7 @@ internal class CleanLiveGuidePlaybackViewModel private constructor(
             throw cancelled
         } catch (_: Exception) {
             activeTarget = previous
+            mutableRefusedTunes.tryEmit(target.contentId)
             if (hadBuffer) {
                 // The host may still be on the buffer that was just deleted: put the channel being left back
                 // on its live source, or fail visibly. Never leave a black screen.
