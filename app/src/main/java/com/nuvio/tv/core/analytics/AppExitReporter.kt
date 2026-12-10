@@ -721,10 +721,30 @@ object AppExitReporter {
         )
     }
 
+    /**
+     * The foreground pressure source on API 34+, where RUNNING_* trims no longer arrive: this 30 s
+     * sampler's MemoryInfo reading goes to AppMemory (policy decides; below 34 it only relaxes).
+     */
+    private fun feedSystemMemory(activityManager: ActivityManager) {
+        runCatching {
+            val info = ActivityManager.MemoryInfo().also(activityManager::getMemoryInfo)
+            com.nuvio.tv.core.memory.AppMemory.onSystemMemory(
+                com.nuvio.tv.core.memory.MemoryPressureSignalPolicy.SystemMemory(
+                    lowMemory = info.lowMemory,
+                    availBytes = info.availMem,
+                    thresholdBytes = info.threshold,
+                    totalBytes = info.totalMem,
+                ),
+                Build.VERSION.SDK_INT,
+            )
+        }
+    }
+
     private fun recordProcessSnapshot(context: Context, trigger: String) {
         val now = System.currentTimeMillis()
         val fdSnapshot = readFileDescriptorSnapshot()
         val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        feedSystemMemory(activityManager)
         val processes = activityManager.runningAppProcesses.orEmpty()
             .asSequence()
             .filter { it.uid == android.os.Process.myUid() }
