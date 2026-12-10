@@ -226,8 +226,10 @@ internal fun PlayerRuntimeController.followCatchUpPlayhead(positionMs: Long) {
         val pos = currentPlaybackPositionMs() ?: positionMs
         when (val action = catchUpReplay.onPlayhead(pos, now, next)) {
             CatchUpReplayAdapter.ContinuationAction.None -> Unit
-            is CatchUpReplayAdapter.ContinuationAction.MoveTo ->
-                _uiState.update { it.copy(title = action.programme.title) }
+            is CatchUpReplayAdapter.ContinuationAction.MoveTo -> {
+                _uiState.update { it.copy(title = CatchUpTitlePolicy.retitled(it.title, action.programme.title)) }
+                refreshCatchUpMediaSession()
+            }
             is CatchUpReplayAdapter.ContinuationAction.Restart -> {
                 val restart = port.restartAt(contentId, action.atMs)
                 if (restart == null) {
@@ -245,13 +247,20 @@ internal fun PlayerRuntimeController.followCatchUpPlayhead(positionMs: Long) {
                 } else {
                     Log.i(PlayerRuntimeController.TAG, "CATCHUP_CONTINUE: reached the live edge; rejoining live")
                     // Back to the channel's name: the programme the title carried is over.
-                    _uiState.update { it.copy(title = it.title.substringBefore(" · ")) }
+                    _uiState.update { it.copy(title = CatchUpTitlePolicy.retitled(it.title, null)) }
+                    refreshCatchUpMediaSession()
                     retuneCatchUp(live)
                 }
             }
             CatchUpReplayAdapter.ContinuationAction.Ended -> showCatchUpEnded()
         }
     }
+}
+
+/** UX279: the system now-playing card follows the retitle (Exo via the item, mpv via its facade). */
+private fun PlayerRuntimeController.refreshCatchUpMediaSession() {
+    updateMediaSessionMetadata() // also refreshes the mpv facade
+    refreshMpvMediaSession()
 }
 
 /** Same headers, new URL, from the start of it: a plain re-initialise, nothing persisted as a source. */
