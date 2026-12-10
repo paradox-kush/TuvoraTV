@@ -159,6 +159,25 @@ object AppExitReporter {
         }
     }
 
+    /**
+     * Persist which entry point started this process (`start_kind` on the next `app_exit`). First claimant
+     * within [StartKindPolicy.WINDOW_MS] of process start wins, so a job
+     * running inside a process the user opened is never named as its cause. Never throws.
+     */
+    fun recordStartKind(context: Context, kind: StartKind) {
+        runCatching {
+            val processAgeMs = android.os.SystemClock.uptimeMillis() - Process.getStartUptimeMillis()
+            synchronized(lock) {
+                val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                val runStart = prefs.getLong(KEY_CURRENT_RUN_START, 0L)
+                if (runStart <= 0L) return
+                val key = runKey(runStart, "start_kind")
+                if (!StartKindPolicy.shouldRecord(prefs.getString(key, null), processAgeMs)) return
+                prefs.edit().putString(key, kind.wire).apply()
+            }
+        }
+    }
+
     fun recordPlaybackStopped(context: Context) {
         synchronized(lock) {
             val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -316,6 +335,7 @@ object AppExitReporter {
             put("failed_run_started_at_ms", run.startedAtMs)
             run.lastRoute?.let { put("last_route", it) }
             run.lastAction?.let { put("last_action", it) }
+            run.startKind?.let { put("start_kind", it) }
             put("was_playing", run.wasPlaying)
             if (run.wasPlaying) {
                 run.playbackKind?.let { put("playback_kind", it) }
@@ -531,6 +551,7 @@ object AppExitReporter {
                     mpvLifecycleHistory = prefs.getString(runKey(startedAt, "mpv_history"), null),
                     memoryContext = prefs.getString(runKey(startedAt, "mem_ctx"), null),
                     multiviewTiles = prefs.getInt(runKey(startedAt, "pb_tiles"), 0),
+                    startKind = prefs.getString(runKey(startedAt, "start_kind"), null),
                 )
             }
         }
@@ -782,6 +803,7 @@ object AppExitReporter {
         "fd_at", "fd_trigger", "fd_total", "fd_max", "fd_limit", "fd_pct", "fd_inventory",
         "mpv_id", "mpv_stage", "mpv_stage_at", "mpv_active", "mpv_waiting",
         "mpv_active_max", "mpv_destroy_wait", "mpv_history", "mem_ctx", "pb_tiles",
+        "start_kind",
     )
 
     private val MPV_WARNING_STAGES = setOf(
@@ -847,6 +869,8 @@ internal data class AppRunContext(
     val memoryContext: String? = null,
     /** Tiles open in multiview when the run last reported; 0 outside multiview. */
     val multiviewTiles: Int = 0,
+    /** Entry point that started the process (`StartKind.wire`); null for runs before this field existed. */
+    val startKind: String? = null,
 )
 
 private object LogMpvLifecycle {

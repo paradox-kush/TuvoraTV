@@ -47,6 +47,9 @@ class IptvRefreshWorker @AssistedInject constructor(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
+        com.nuvio.tv.core.analytics.AppExitReporter.recordStartKind(
+            applicationContext, com.nuvio.tv.core.analytics.StartKind.IPTV_REFRESH_WORKER,
+        )
         // Don't re-ingest (atomic catalog swap) while a stream is playing — try again later.
         if (playbackActivity.isPlaybackActive()) {
             Log.i(TAG, "playback active — deferring IPTV refresh")
