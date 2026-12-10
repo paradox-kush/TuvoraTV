@@ -383,6 +383,51 @@ class AndroidMpvBackendTest {
         assertEquals(com.nuvio.tv.playback.core.FailureCode.DEMUX_FAILED, failed.await().failure.code)
     }
 
+    /** B299: a dead single-use link is failed after a few refusals, once; mpv's own end-file does not repeat it. */
+    @Test
+    fun `a single-use link the provider keeps refusing fails the load once after three refusals`() = runTest {
+        val core = FakeCore()
+        val backend = backend(core, plan = testPlan().copy(singleUseLink = true))
+        assertSuccess(backend.attachSurface(FakeLease()))
+        assertSuccess(backend.start())
+        val failures = mutableListOf<MpvBackendEvent.Failed>()
+        val collector = launch(start = CoroutineStart.UNDISPATCHED) {
+            backend.events.collect { if (it is MpvBackendEvent.Failed) failures += it }
+        }
+
+        core.observer?.event(6, MPVNode.None) // START_FILE
+        repeat(2) { core.observer?.logMessage("ffmpeg", 30, "https: HTTP error 403 Forbidden") }
+        runCurrent()
+        assertEquals("two refusals are tolerated", 0, failures.size)
+
+        repeat(40) { core.observer?.logMessage("ffmpeg", 30, "https: HTTP error 403 Forbidden") }
+        core.observer?.event(7, endFileError("loading failed"))
+        runCurrent()
+
+        assertEquals("one failure, not one per refused request", 1, failures.size)
+        assertEquals(com.nuvio.tv.playback.core.FailureCode.AUTHORIZATION_REJECTED, failures.single().failure.code)
+        collector.cancel()
+    }
+
+    @Test
+    fun `a re-openable link is never failed by refusal lines`() = runTest {
+        val core = FakeCore()
+        val backend = backend(core)
+        assertSuccess(backend.attachSurface(FakeLease()))
+        assertSuccess(backend.start())
+        val failures = mutableListOf<MpvBackendEvent.Failed>()
+        val collector = launch(start = CoroutineStart.UNDISPATCHED) {
+            backend.events.collect { if (it is MpvBackendEvent.Failed) failures += it }
+        }
+
+        core.observer?.event(6, MPVNode.None)
+        repeat(10) { core.observer?.logMessage("ffmpeg", 30, "https: HTTP error 403 Forbidden") }
+        runCurrent()
+
+        assertEquals(0, failures.size)
+        collector.cancel()
+    }
+
     private fun endFileError(fileError: String) = MPVNode.MapNode(
         mapOf("reason" to MPVNode.StringNode("error"), "file_error" to MPVNode.StringNode(fileError)),
     )

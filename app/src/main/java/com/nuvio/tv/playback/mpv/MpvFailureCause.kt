@@ -54,6 +54,13 @@ internal object MpvFailureCause {
         RegexOption.IGNORE_CASE,
     )
 
+    /** The HTTP status of one FFmpeg "HTTP error NNN" line, or null for any other line. */
+    fun httpStatusOf(prefix: String, level: Int, text: String): Int? {
+        if (level > LOG_LEVEL_WARN) return null
+        if (prefix != "ffmpeg" && !prefix.startsWith("ffmpeg/") && prefix != "curl") return null
+        return HTTP_ERROR.find(text)?.groupValues?.get(1)?.toInt()
+    }
+
     fun observe(current: MpvLoadEvidence, prefix: String, level: Int, text: String): MpvLoadEvidence {
         if (level > LOG_LEVEL_WARN) return current
         if (prefix != "ffmpeg" && !prefix.startsWith("ffmpeg/") && prefix != "curl") return current

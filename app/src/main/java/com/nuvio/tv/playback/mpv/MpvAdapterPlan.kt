@@ -36,6 +36,8 @@ internal data class MpvAdapterPlan(
     val restorationCheckpoint: VodRestorationCheckpoint? = null,
     /** mpv per-file options for this loadfile only (never globals: a reused core would keep them). */
     val fileOptions: List<String> = emptyList(),
+    /** B299: the link is single-use (a Stalker mint): the backend stops the load once the provider keeps refusing it. */
+    val singleUseLink: Boolean = false,
 ) {
     override fun toString(): String =
         "MpvAdapterPlan(scheme=${url.substringBefore(':', "unknown")}, " +
@@ -230,6 +232,7 @@ internal object MpvAdapterPlanFactory {
                 playbackRate = input.playbackRate,
                 restorationCheckpoint = input.restorationCheckpoint,
                 fileOptions = fileOptions(input),
+                singleUseLink = request.network.transientLoadRetryPolicy == TransientLoadRetryPolicy.SESSION_ONLY,
             ),
         )
     }

@@ -265,6 +265,27 @@ internal class AndroidMpvBackend(
     /** What FFmpeg logged during the current load (B189); written on mpv's event thread. */
     @Volatile private var loadEvidence = MpvLoadEvidence.NONE
 
+    /** B299: refusals of this load's single-use link so far, and whether the dead-link failure was already sent. Event thread only. */
+    private var refusedRequests = 0
+    @Volatile private var deadLinkReported = false
+
+    /**
+     * B299: FFmpeg's HLS demuxer keeps requesting a dead token's playlist and segments (52-156 requests on
+     * real boxes). A single-use link that the provider refuses [SingleUseDeadLinkPolicy.MAX_REFUSED_REQUESTS]
+     * times is dead: report the load's failure now (classified like its end-file would be) so the session
+     * releases the graph and mints a fresh link, instead of waiting for mpv to give up. Reads a log line
+     * only; no mpv call is made from mpv's event thread.
+     */
+    private fun observeSingleUseRefusal(prefix: String, level: Int, text: String) {
+        if (!plan.singleUseLink || deadLinkReported || terminalEventsSuppressed) return
+        val status = MpvFailureCause.httpStatusOf(prefix, level, text) ?: return
+        val decision = SingleUseDeadLinkPolicy.onHttpStatus(refusedRequests, status)
+        refusedRequests = decision.refusedRequests
+        if (!decision.linkDead) return
+        deadLinkReported = true
+        _events.tryEmit(MpvBackendEvent.Failed(normalizeMpvError("loading failed", loadEvidence)))
+    }
+
     private suspend fun <T> onNativeLane(phase: FailurePhase, action: suspend () -> PlaybackResult<T>): PlaybackResult<T> {
         fun failure() = PlaybackResult.Failure(PlaybackFailure(
             code = FailureCode.NO_PROGRESS, domain = FailureDomain.DEVICE_RESOURCE,
@@ -757,6 +778,7 @@ internal class AndroidMpvBackend(
 
     override fun logMessage(prefix: String, level: Int, text: String) {
         loadEvidence = MpvFailureCause.observe(loadEvidence, prefix, level, text)
+        observeSingleUseRefusal(prefix, level, text)
         // Decode health: only the module and level are read; the text is never kept.
         if (terminalEventsSuppressed || !MpvDecodeHealth.isDecodeModule(prefix)) return
         if (MpvDecodeHealth.logSignal(prefix, level, 1) == null) return
@@ -771,6 +793,8 @@ internal class AndroidMpvBackend(
         // launched handler runs, and a previous load's cause must never classify this one.
         if (id == MPV_EVENT_START_FILE) {
             loadEvidence = MpvLoadEvidence.NONE
+            refusedRequests = 0
+            deadLinkReported = false
             awaitingNewFile = false
         }
         val evidence = if (id == MPV_EVENT_END_FILE) loadEvidence else MpvLoadEvidence.NONE
@@ -821,7 +845,10 @@ internal class AndroidMpvBackend(
         if (end.reason == MpvEndReason.STOP) stopAcknowledgement?.complete(true)
         when (end.reason) {
             MpvEndReason.EOF -> _events.tryEmit(MpvBackendEvent.Ended(PlaybackEndReason.EOF))
-            MpvEndReason.ERROR -> _events.tryEmit(MpvBackendEvent.Failed(normalizeMpvError(end.fileError, evidence)))
+            // B299: the dead-link failure was already reported; a second one would double-count the incident.
+            MpvEndReason.ERROR -> if (!deadLinkReported) {
+                _events.tryEmit(MpvBackendEvent.Failed(normalizeMpvError(end.fileError, evidence)))
+            }
             MpvEndReason.STOP -> _events.tryEmit(MpvBackendEvent.Ended(PlaybackEndReason.STOPPED))
             MpvEndReason.QUIT -> _events.tryEmit(MpvBackendEvent.Ended(PlaybackEndReason.SHUTDOWN))
             MpvEndReason.REDIRECT -> Unit // Internal redirect transition, not a terminal playback fact.

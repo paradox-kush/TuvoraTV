@@ -154,6 +154,21 @@ class MpvAdapterPlanTest {
     }
 
     @Test
+    fun `plan marks a single-use link so the backend can bound refusals (B299)`() {
+        fun singleUse(policy: TransientLoadRetryPolicy) = plan(
+            start(
+                request = PlaybackRequest(
+                    "https://example.test/live",
+                    contentType = ContentType.LIVE,
+                    network = PlaybackNetworkRequest(transientLoadRetryPolicy = policy),
+                ),
+            ),
+        ).singleUseLink
+        assertEquals(true, singleUse(TransientLoadRetryPolicy.SESSION_ONLY))
+        assertEquals(false, singleUse(TransientLoadRetryPolicy.ENGINE_DEFAULT))
+    }
+
+    @Test
     fun `request material is mapped but never exposed by plan string`() {
         val secretUrl = "https://secret.test/live/token"
         val secret = "Bearer private"
