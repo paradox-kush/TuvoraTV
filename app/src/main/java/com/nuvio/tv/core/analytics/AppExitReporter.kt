@@ -548,6 +548,16 @@ object AppExitReporter {
         }
     }
 
+    /** Peak PSS and java-heap (KB) sampled so far in the CURRENT run; zeros when nothing was sampled. */
+    fun currentRunMemoryPeaks(context: Context): Pair<Long, Long> = runCatching {
+        synchronized(lock) {
+            val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val runStart = prefs.getLong(KEY_CURRENT_RUN_START, 0L)
+            if (runStart <= 0L) 0L to 0L
+            else prefs.getLong(runKey(runStart, "mem_pss_max"), 0L) to prefs.getLong(runKey(runStart, "mem_java_max"), 0L)
+        }
+    }.getOrDefault(0L to 0L)
+
     /** Samples off the main thread and keeps only the latest and peak values for this run. */
     fun recordMemorySnapshot(context: Context, trigger: String, trimLevel: Int? = null) {
         val appContext = context.applicationContext

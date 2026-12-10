@@ -226,10 +226,22 @@ class TelemetryService @Inject constructor(
     /** One compact event per app session; call when the app goes to the background. */
     fun flushHealth() {
         val counts = health.drain()
-        if (counts.isEmpty()) return
+        // Peak memory of this run (every session, not only ones that died): coarse buckets from the existing sampler.
+        val (peakPssKb, peakJavaKb) = AppExitReporter.currentRunMemoryPeaks(context)
+        val memory = SessionMemoryPeakPolicy.properties(
+            peakPssKb = peakPssKb,
+            peakJavaKb = peakJavaKb,
+            javaMaxKb = Runtime.getRuntime().maxMemory() / 1_024L,
+            tier = runCatching { com.nuvio.tv.core.memory.AndroidMemoryTierProbe.tier(context).name }.getOrNull(),
+        )
+        if (counts.isEmpty() && memory.isEmpty()) return
         PostHog.capture(
             event = SessionHealth.EVENT,
-            properties = mapOf("schema_version" to 1, "counts" to counts),
+            properties = buildMap {
+                put("schema_version", 1)
+                put("counts", counts)
+                putAll(memory)
+            },
         )
     }
 
