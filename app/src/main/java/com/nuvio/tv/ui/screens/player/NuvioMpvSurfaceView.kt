@@ -52,7 +52,7 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
         override fun eventProperty(property: String, value: MPVNode) = Unit
     }
 
-    fun consumePlaybackFailure(): MpvPlaybackFailure? = playbackFailure.getAndSet(null)
+    internal fun consumePlaybackFailure(): MpvPlaybackFailure? = playbackFailure.getAndSet(null)
     private var hasQueuedInitialMedia = false
     private var lastMediaRequestKey: String? = null
     private var pendingInitialMediaUrl: String? = null
