@@ -49,6 +49,7 @@ class ArchitectureTest {
         "/ui/screens/iptv/", "/ui/screens/radar/", "/ui/screens/livetv/", "/ui/screens/gamedetail/",
         "/ui/screens/multiview/", // multiview screen: upstream-absent; it reuses the guide's playlist, group and channel lists
         "/core/assistant/", "/ui/screens/assistant/", // Ask (2026-12): upstream-absent; the shell reaches it via core/contracts/AssistantPanel
+        "/core/devices/", "/ui/screens/devices/", // Signed-in devices (2026-12): upstream-absent; the Account screen reaches it via core/contracts/SignedInDevices
     )
     private fun isForkFile(path: String) = forkPaths.any { path.contains(it) }
 
@@ -59,8 +60,8 @@ class ArchitectureTest {
     // Fork-feature references. core.analytics is fork-only but DELIBERATELY EXEMPT (cross-cutting
     // telemetry), so it is not part of this pattern.
     private val forkRef = Regex(
-        """\bcom\.nuvio\.tv\.core\.(iptv|epg|radar|rec|recordings|memory|livepause|sports|assistant)\.""" +
-            """|\bcom\.nuvio\.tv\.ui\.screens\.(iptv|radar|livetv|gamedetail|multiview|assistant)\.""",
+        """\bcom\.nuvio\.tv\.core\.(iptv|epg|radar|rec|recordings|memory|livepause|sports|assistant|devices)\.""" +
+            """|\bcom\.nuvio\.tv\.ui\.screens\.(iptv|radar|livetv|gamedetail|multiview|assistant|devices)\.""",
     )
 
     // Strip block + WHOLE-LINE // comments only. A naive //.* eats the // in "https://…" literals and

@@ -1,12 +1,11 @@
 @file:OptIn(ExperimentalTvMaterial3Api::class)
 
-package com.nuvio.tv.ui.screens.account
+package com.nuvio.tv.ui.screens.devices
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.HourglassEmpty
@@ -22,13 +21,13 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import com.nuvio.tv.core.contracts.SignedInDevicesSection
 import com.nuvio.tv.core.devices.SignedInDevice
 import com.nuvio.tv.core.devices.SignedInDevicesController
 import com.nuvio.tv.core.devices.SignedInDevicesCopy
@@ -39,16 +38,12 @@ import com.nuvio.tv.ui.screens.settings.SettingsActionRow
 import com.nuvio.tv.ui.screens.settings.SettingsGroupCard
 import com.nuvio.tv.ui.theme.NuvioPrimitives
 import com.nuvio.tv.ui.theme.NuvioTheme
+import javax.inject.Inject
 import kotlinx.coroutines.delay
 
-@dagger.hilt.EntryPoint
-@dagger.hilt.InstallIn(dagger.hilt.components.SingletonComponent::class)
-internal interface SignedInDevicesEntryPoint {
-    fun signedInDevicesController(): SignedInDevicesController
-}
-
 /**
- * Settings › Account › Signed-in devices (fork). The one slot the upstream Account screen calls: a settings group
+ * Settings › Account › Signed-in devices (fork). Bound to the neutral
+ * [com.nuvio.tv.core.contracts.SignedInDevicesSection] the upstream Account screen calls: a settings group
  * (D2) of action rows (D3, min height 62-64, one action per row: OK = Sign out), the TV confirm dialog (E2, Cancel
  * pre-focused, signing a device out cannot be undone), and Failed with Retry (F5). This device's row opens the
  * Account screen's own sign-out confirm.
@@ -56,17 +51,11 @@ internal interface SignedInDevicesEntryPoint {
  * Focus (tuvora-compose-ui): the section never drops focus when its content swaps (loading -> rows -> one row
  * fewer after a sign-out, or rows -> Failed): when the section held focus, its first focusable takes it back.
  */
-internal fun LazyListScope.signedInDevicesSection(onSignOutThisDevice: () -> Unit) {
-    item(key = "account_signed_in_devices") {
-        val context = LocalContext.current
-        val controller = remember {
-            dagger.hilt.android.EntryPointAccessors.fromApplication(
-                context.applicationContext,
-                SignedInDevicesEntryPoint::class.java,
-            ).signedInDevicesController()
-        }
-        SignedInDevicesGroup(controller, onSignOutThisDevice)
-    }
+class SignedInDevicesSectionImpl @Inject constructor(
+    private val controller: SignedInDevicesController,
+) : SignedInDevicesSection {
+    @Composable
+    override fun Group(onSignOutThisDevice: () -> Unit) = SignedInDevicesGroup(controller, onSignOutThisDevice)
 }
 
 @Composable

@@ -59,6 +59,7 @@ import com.nuvio.tv.domain.model.AuthState
 import androidx.compose.ui.res.stringResource
 import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.R
+import com.nuvio.tv.core.contracts.signedInDevicesSection
 import com.nuvio.tv.core.util.firstGraphemeOrNull
 
 @Composable
@@ -167,7 +168,7 @@ private fun SignedInAccountSettingsContent(
                 item(key = "account_sync_overview_loading") { SyncOverviewLoadingCard() }
             }
 
-            // Fork slot: this account's signed-in devices, each with Sign out (SignedInDevicesSection.kt).
+            // Fork slot: this account's signed-in devices, each with Sign out (core/contracts/SignedInDevices.kt).
             signedInDevicesSection(onSignOutThisDevice = { showSignOutConfirmation = true })
         }
 
