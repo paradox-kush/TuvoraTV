@@ -155,8 +155,8 @@ data class ReplayLaunch(
 
 /** The guide's replay notices. */
 internal object GuideReplayMessages {
-    fun noRecording(title: String) = "This provider has no recording of \"$title\""
-    fun openFailed(title: String) = "Couldn't open \"$title\""
+    fun noRecording(title: String) = GuideReplayMessage.NoRecording(title).english()
+    fun openFailed(title: String) = GuideReplayMessage.Failed(title).english()
 }
 
 internal fun XtreamAccount.isM3uPlaylist(): Boolean = sourceType == XtreamAccount.SOURCE_URL || sourceType == XtreamAccount.SOURCE_FILE
@@ -195,6 +195,10 @@ data class LiveGuideUiState(
     val actionError: String? = null,
     /** The replay [actionError] can re-run (Retry); null when the notice has nothing to retry. */
     val replayRetry: GuideReplayRetry? = null,
+    /** UX281: the structured form of [actionError] for a replay notice; the screen resolves it from the string table. */
+    val replayMessage: GuideReplayMessage? = null,
+    /** UX277: the replay open in flight (BoundedLoad on LIVE_RESOLVE); Idle when none. */
+    val replayOpen: LoadStatus = LoadStatus.Idle,
     /**
      * Start of the visible two hours. Travels backward with LEFT past the window's edge; the minute
      * tick only rolls it forward while it is still anchored at live, so a viewer reading yesterday
@@ -2208,7 +2212,15 @@ class XtreamLiveGuideViewModel @Inject constructor(
         // single-use link, and a second launch would navigate twice).
         if (replayOpenJob?.isActive == true) return
         // Suspends only for the panel's clock pair (B117), memoized per session — usually free.
-        replayOpenJob = viewModelScope.launch { startReplayFor(acc, channel, programme) }
+        _uiState.update { it.copy(replayOpen = BoundedLoad.begin(LoadSurface.LIVE_RESOLVE)) }
+        replayOpenJob = viewModelScope.launch {
+            try {
+                startReplayFor(acc, channel, programme)
+            } finally {
+                // Cancelled before an outcome: never leave a Loading status behind.
+                _uiState.update { if (it.replayOpen is LoadStatus.Loading) it.copy(replayOpen = LoadStatus.Idle) else it }
+            }
+        }
     }
 
     private suspend fun startReplayFor(acc: XtreamAccount, channel: GuideChannel, programme: XtreamProgram) {
@@ -2232,19 +2244,31 @@ class XtreamLiveGuideViewModel @Inject constructor(
             stalkerProgrammeId = programme.programmeId,
         )
         val session = when (outcome) {
-            is com.nuvio.tv.core.iptv.CatchUpPlaybackCoordinator.OpenOutcome.Opened -> outcome.session
+            is com.nuvio.tv.core.iptv.CatchUpPlaybackCoordinator.OpenOutcome.Opened -> {
+                _uiState.update { it.copy(replayOpen = LoadStatus.Loaded) }
+                outcome.session
+            }
             com.nuvio.tv.core.iptv.CatchUpPlaybackCoordinator.OpenOutcome.Unavailable -> {
-                _uiState.update { GuideReplayNoticePolicy.noRecording(it, GuideReplayMessages.noRecording(programme.title)) }
+                _uiState.update {
+                    GuideReplayNoticePolicy.show(it, GuideReplayMessage.NoRecording(programme.title), channel, programme)
+                        .copy(replayOpen = LoadStatus.Empty)
+                }
                 return
             }
             is com.nuvio.tv.core.iptv.CatchUpPlaybackCoordinator.OpenOutcome.Failed -> {
-                _uiState.update { GuideReplayNoticePolicy.refused(it, GuideReplayMessages.openFailed(programme.title), channel, programme) }
+                _uiState.update {
+                    GuideReplayNoticePolicy.show(it, GuideReplayMessage.Failed(programme.title), channel, programme)
+                        .copy(replayOpen = LoadStatus.Failed(timedOut = outcome.timedOut))
+                }
                 return
             }
             // The portal said something specific (session cap, no recording, link fault): say exactly
             // that, with Retry: a fresh create_link for the same programme.
             is com.nuvio.tv.core.iptv.CatchUpPlaybackCoordinator.OpenOutcome.Refused -> {
-                _uiState.update { GuideReplayNoticePolicy.refused(it, outcome.failure.message, channel, programme) }
+                _uiState.update {
+                    GuideReplayNoticePolicy.show(it, GuideReplayMessage.from(outcome.failure, programme.title), channel, programme)
+                        .copy(replayOpen = LoadStatus.Failed(timedOut = false))
+                }
                 return
             }
         }
@@ -2266,7 +2290,16 @@ class XtreamLiveGuideViewModel @Inject constructor(
 
     /** OK on an aired programme the channel kept no recording of: say so instead of doing nothing. */
     fun explainNoRecording(programme: XtreamProgram) {
-        _uiState.update { GuideReplayNoticePolicy.noRecording(it, GuideReplayMessages.noRecording(programme.title)) }
+        _uiState.update {
+            // No Retry on this one, so the channel/programme are not kept.
+            it.copy(actionError = GuideReplayMessage.NoRecording(programme.title).english(), replayRetry = null,
+                replayMessage = GuideReplayMessage.NoRecording(programme.title))
+        }
+    }
+
+    /** UX281: the no-recording line clears when the inspected programme changes or focus leaves the lane. */
+    fun clearNoRecordingNotice() {
+        if (_uiState.value.replayMessage is GuideReplayMessage.NoRecording) _uiState.update { GuideReplayNoticePolicy.clearNoRecording(it) }
     }
 
     /** Retry on the replay notice: the same programme again, which mints a fresh link. */

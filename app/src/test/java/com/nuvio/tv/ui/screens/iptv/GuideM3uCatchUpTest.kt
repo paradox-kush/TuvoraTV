@@ -96,7 +96,7 @@ class GuideM3uCatchUpTest {
 
     @Test
     fun `replay notices read plainly`() {
-        assertEquals("This provider has no recording of \"Show\"", GuideReplayMessages.noRecording("Show"))
-        assertEquals("Couldn't open \"Show\"", GuideReplayMessages.openFailed("Show"))
+        assertEquals("The provider has no recording of ‘Show’", GuideReplayMessages.noRecording("Show"))
+        assertEquals("Couldn’t open ‘Show’. The provider didn’t answer in time.", GuideReplayMessages.openFailed("Show"))
     }
 }

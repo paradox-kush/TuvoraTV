@@ -9,7 +9,7 @@ internal object GuidePlaybackInteractionPolicy {
      */
     fun focus(state: LiveGuideUiState, channelId: String): LiveGuideUiState =
         if (state.channels.none { it.contentId == channelId }) state
-        else state.copy(focusedChannelId = channelId, actionError = null, replayRetry = null)
+        else state.copy(focusedChannelId = channelId, actionError = null, replayRetry = null, replayMessage = null)
 
     enum class Click { TUNE, FULLSCREEN, RETRY }
 

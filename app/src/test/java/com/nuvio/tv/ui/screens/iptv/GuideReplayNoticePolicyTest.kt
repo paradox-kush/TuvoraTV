@@ -5,6 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
+import com.nuvio.tv.core.iptv.stalker.StalkerReplayOutcome.Kind
 
 class GuideReplayNoticePolicyTest {
     private val channel = GuideChannel("xtream:list:live:5", "BBC", null, "", 5)
@@ -59,5 +60,52 @@ class GuideReplayNoticePolicyTest {
             "a notice that lets go lets OK fall through to the row (UX278); it stays until dismissed or at least 60 s",
             GuideReplayNoticePolicy.RETRY_NOTICE_MS >= 60_000L,
         )
+    }
+
+    // UX281 / UX277 (TV) -------------------------------------------------------------------------------------
+
+    @Test fun `Failed and Refused carry Retry and NoRecording does not`() {
+        val failed = GuideReplayNoticePolicy.show(idle, GuideReplayMessage.Failed("Show"), channel, programme)
+        val refused = GuideReplayNoticePolicy.show(idle, GuideReplayMessage.Refused("Show", "Session limit"), channel, programme)
+        val none = GuideReplayNoticePolicy.show(idle, GuideReplayMessage.NoRecording("Show"), channel, programme)
+        assertNotNull("Failed retries", failed.replayRetry)
+        assertNotNull("Refused retries", refused.replayRetry)
+        assertNull("no recording has nothing to retry", none.replayRetry)
+    }
+
+    @Test fun `neighbouring programmes of one channel differ only in the title`() {
+        val a = GuideReplayMessage.Failed("News at Ten").english()
+        val b = GuideReplayMessage.Failed("Weather").english()
+        assertEquals("same shape", a.replace("News at Ten", "X"), b.replace("Weather", "X"))
+        assertEquals("sentence", "Couldn’t open ‘Weather’. The provider didn’t answer in time.", b)
+    }
+
+    @Test fun `a refusal with a blank reason reads as the plain failure`() {
+        assertEquals("blank", GuideReplayMessage.Failed("Show"), GuideReplayMessage.refused("Show", "  "))
+        assertEquals("reason", GuideReplayMessage.Refused("Show", "x"), GuideReplayMessage.refused("Show", "x"))
+    }
+
+    @Test fun `a portal failure maps to the one message shape`() {
+        fun f(kind: Kind) =
+            GuideReplayMessage.from(com.nuvio.tv.core.iptv.stalker.StalkerReplayOutcome.Failure(kind, "reason text"), "Show")
+        assertEquals("no recording", GuideReplayMessage.NoRecording("Show"), f(Kind.NOTHING_TO_PLAY))
+        assertEquals("no answer", GuideReplayMessage.Failed("Show"), f(Kind.NO_ANSWER))
+        assertEquals("session limit", GuideReplayMessage.Refused("Show", "reason text"), f(Kind.SESSION_LIMIT))
+    }
+
+    @Test fun `the no-recording line clears but a Retry notice stays`() {
+        val none = GuideReplayNoticePolicy.show(idle, GuideReplayMessage.NoRecording("Show"), channel, programme)
+        assertNull("cleared", GuideReplayNoticePolicy.clearNoRecording(none).actionError)
+        val retry = GuideReplayNoticePolicy.show(idle, GuideReplayMessage.Failed("Show"), channel, programme)
+        assertEquals("kept", retry, GuideReplayNoticePolicy.clearNoRecording(retry))
+    }
+
+    @Test fun `the opening line waits one second and ends at the deadline`() {
+        val loading = com.nuvio.tv.core.iptv.BoundedLoad.begin(com.nuvio.tv.core.iptv.LoadSurface.LIVE_RESOLVE, nowMs = 10_000L)
+        assertEquals("too early", false, GuideReplayOpenPolicy.showsOpening(loading, 10_500L))
+        assertEquals("after 1 s", true, GuideReplayOpenPolicy.showsOpening(loading, 11_000L))
+        assertEquals("deadline", false, GuideReplayOpenPolicy.showsOpening(loading, loading.deadlineAtMs))
+        assertEquals("not loading", false, GuideReplayOpenPolicy.showsOpening(com.nuvio.tv.core.iptv.LoadStatus.Loaded, 11_000L))
+        assertEquals("delay", 400L, GuideReplayOpenPolicy.showDelayMs(loading, 10_600L))
     }
 }

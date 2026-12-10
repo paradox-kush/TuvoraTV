@@ -60,4 +60,62 @@ class GuideEmptyMessagePolicyTest {
         assertEquals("default", GuideEmptyMessagePolicy.Kind.DATA_UNAVAILABLE, kind(false, "7"))
         assertEquals("favorites with channels", GuideEmptyMessagePolicy.Kind.DATA_UNAVAILABLE, kind(false, "__fav", empty = false))
     }
+
+    // UX274 --------------------------------------------------------------------------------------------------
+
+    private fun full(
+        id: String? = "7",
+        away: Boolean = false,
+        noChannelFocused: Boolean = false,
+        answered: Boolean = true,
+        groupNoGuide: Boolean = false,
+        queryBlank: Boolean = true,
+        empty: Boolean = false,
+    ) = GuideEmptyMessagePolicy.kind(
+        awayFromNow = away, selectedCategoryId = id, channelsEmpty = empty,
+        searchQueryBlank = queryBlank, noChannelFocused = noChannelFocused,
+        guideAnswered = answered, groupHasNoGuide = groupNoGuide,
+    )
+
+    @Test
+    fun `a channel with no programmes in a playlist that has a guide never claims the playlist sent none`() {
+        assertEquals(
+            "UX274: the playlist has a guide, this channel has a gap",
+            GuideEmptyMessagePolicy.Kind.CHANNEL_NO_GUIDE,
+            full(answered = true, groupNoGuide = false),
+        )
+    }
+
+    @Test
+    fun `no guide is claimed only when the group verdict says so`() {
+        assertEquals("verdict", GuideEmptyMessagePolicy.Kind.DATA_UNAVAILABLE, full(answered = true, groupNoGuide = true))
+    }
+
+    @Test
+    fun `the group column holding focus says nothing about a channel`() {
+        assertEquals(
+            "no channel focused",
+            GuideEmptyMessagePolicy.Kind.NONE,
+            full(noChannelFocused = true, answered = false, groupNoGuide = true),
+        )
+    }
+
+    @Test
+    fun `a guide that has not answered yet reads as loading not as missing`() {
+        assertEquals("unanswered", GuideEmptyMessagePolicy.Kind.GUIDE_LOADING, full(answered = false, groupNoGuide = true))
+    }
+
+    @Test
+    fun `a blank search reads as the hint even while old results are listed`() {
+        assertEquals(
+            "blank query, results still listed",
+            GuideEmptyMessagePolicy.Kind.SEARCH_HINT,
+            full(id = search, empty = false, queryBlank = true),
+        )
+    }
+
+    @Test
+    fun `the loading line waits two seconds`() {
+        assertEquals("show-after", 2_000L, GuideEmptyMessagePolicy.LOADING_SHOW_AFTER_MS)
+    }
 }
