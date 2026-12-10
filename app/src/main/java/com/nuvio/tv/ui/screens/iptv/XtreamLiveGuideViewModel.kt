@@ -217,6 +217,8 @@ data class LiveGuideUiState(
     val switchAccountRequest: String? = null,
     /** F2: the backup copy now playing after an automatic failover (its playlist is named on screen); null otherwise. */
     val playingBackup: com.nuvio.tv.core.iptv.SourceFailoverPolicy.Source? = null,
+    /** F2: the copy the viewer picked when [playingBackup] took over; the backup's error shows on its row. */
+    val backupFor: String? = null,
     /** F03: tune this channel once it is in the list (after such a switch). */
     val pendingTune: String? = null,
     /** The answer to "Add to Multiview" for the screen to say aloud; null when none is showing. */
@@ -1551,8 +1553,6 @@ class XtreamLiveGuideViewModel @Inject constructor(
         }
     }
     private val failover = com.nuvio.tv.core.iptv.SourceFailoverSession()
-    /** The copy the last automatic switch tuned; its arrival is not a viewer tune. */
-    private var failoverTarget: String? = null
     private var copiesJob: Job? = null
 
     /** Every copy of [channel] across enabled playlists (the sources panel); the channel itself first. */
@@ -1565,10 +1565,9 @@ class XtreamLiveGuideViewModel @Inject constructor(
      */
     fun onPlaybackTarget(contentId: String?) {
         if (contentId == null) return
-        if (contentId == failoverTarget) { failoverTarget = null; return }
-        failoverTarget = null
+        if (failover.onTargetChanged(contentId)) return
         failover.start(contentId, emptyList())
-        _uiState.update { if (it.playingBackup == null) it else it.copy(playingBackup = null) }
+        _uiState.update { if (it.playingBackup == null) it else it.copy(playingBackup = null, backupFor = null) }
         val row = _uiState.value.channels.firstOrNull { r -> r.contentId == contentId || r.alternates.any { it.contentId == contentId } }
             ?.let { r -> if (r.contentId == contentId) r else r.alternates.first { it.contentId == contentId } }
         copiesJob?.cancel()
@@ -1589,10 +1588,26 @@ class XtreamLiveGuideViewModel @Inject constructor(
             replay = false,
             playlistWide = com.nuvio.tv.core.iptv.SourceFailoverPolicy.isPlaylistWide(code),
         ) ?: return null
-        failoverTarget = backup.contentId
-        _uiState.update { it.copy(playingBackup = backup) }
+        _uiState.update { it.copy(playingBackup = backup, backupFor = failover.pickedContentId) }
         return ProviderSelectionId(backup.contentId)
     }
+
+    /**
+     * F2: the player refused to tune [contentId] (it could not select it). When that was the backup switch, the next copy
+     * is returned to tune; with none left the backup notice goes and the error with Retry stays (bounded-load rule).
+     */
+    fun onTuneRefused(contentId: String): ProviderSelectionId? =
+        when (val refusal = failover.onSwitchRefused(contentId)) {
+            com.nuvio.tv.core.iptv.SourceFailoverSession.Refusal.NotASwitch -> null
+            is com.nuvio.tv.core.iptv.SourceFailoverSession.Refusal.SwitchTo -> {
+                _uiState.update { it.copy(playingBackup = refusal.source, backupFor = failover.pickedContentId) }
+                ProviderSelectionId(refusal.source.contentId)
+            }
+            com.nuvio.tv.core.iptv.SourceFailoverSession.Refusal.Exhausted -> {
+                _uiState.update { it.copy(playingBackup = null, backupFor = null) }
+                null
+            }
+        }
 
     /**
      * Actions for the focused channel. Opening the menu never modifies personalization.

@@ -77,6 +77,26 @@ class CleanLiveGuidePlaybackViewModelTest {
     }
 
     /**
+     * Regression (12-09 TV device pass, F2): the guide's backup switch to a copy on another playlist was refused by the
+     * selection (Rejected UNAVAILABLE) and vanished: no event, no state change, so the guide's failover never ended.
+     * A refused tune is announced so whoever asked for it can end its wait.
+     */
+    @Test
+    fun `a tune the selection refuses is announced`() = runTest {
+        val fixture = fixture(ownerDispatcher = StandardTestDispatcher(testScheduler))
+        fixture.viewModel.attach(fixture.initial.contentId, fixture.activity, fixture.lifecycle, fixture.owner)
+        val refused = mutableListOf<ProviderSelectionId>()
+        val collector = launch { fixture.viewModel.refusedTunes.collect { refused += it } }
+        runCurrent()
+        val missing = ProviderSelectionId("missing-channel")
+        fixture.viewModel.requestTune(missing)
+        advanceUntilIdle()
+        assertEquals("the refused selection is announced once", listOf(missing), refused)
+        collector.cancel()
+        fixture.viewModel.releaseBeforeExit()
+    }
+
+    /**
      * Regression (B256, 2026-11-12): a channel that played and then lost its provider (one reconnect,
      * create_link refused, release barrier FAILURE) ended FAILED with no `iptv_load` outcome at all: the
      * bounded-load rule says the terminal outcome is reported, so a regression shows up in PostHog.
