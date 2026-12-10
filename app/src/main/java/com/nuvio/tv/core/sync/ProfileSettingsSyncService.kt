@@ -270,8 +270,16 @@ class ProfileSettingsSyncService @Inject constructor(
                 if (base != null) {
                     val remote = runCatching { pullProfileFromRemote(profileId) }.getOrNull()
                     val merged = remote?.let { SettingsBlobMerge.merge(base, blob, it) as? JsonObject }
-                    val mergedFeatures = merged?.get("features")?.jsonObject
-                    if (merged != null && merged != blob && mergedFeatures != null) {
+                    // B325: the dismissed Next Up set is one leaf to the generic merge; merge what is in it.
+                    val mergedFeatures = merged?.get("features")?.jsonObject?.let { features ->
+                        val baseFeatures = base["features"] as? JsonObject
+                        val remoteFeatures = remote?.get("features") as? JsonObject
+                        val localFeatures = blob["features"] as? JsonObject
+                        if (baseFeatures != null && remoteFeatures != null && localFeatures != null) {
+                            ContinueWatchingSettingsMerge.mergeForPush(baseFeatures, localFeatures, remoteFeatures, features)
+                        } else features
+                    }
+                    if (merged != null && mergedFeatures != null && mergedFeatures != blob["features"]) {
                         applySettingsBlob(profileId, mergedFeatures, buildSettingsSignature(mergedFeatures))
                         blob = exportSettingsBlob(profileId)
                     }
@@ -316,8 +324,28 @@ class ProfileSettingsSyncService @Inject constructor(
                     return@withLock Result.success(inheritedPluginSettingsApplied)
                 }
 
-                applySettingsBlob(profileId, featuresJson, remoteSignature)
-                saveBase(profileId, exportSettingsBlob(profileId))
+                // B325: a Next Up dismissal made here and not pushed yet must survive a pull carrying the older blob.
+                val localBlob = exportSettingsBlob(profileId)
+                val base = loadBase(profileId)
+                val localFeatures = localBlob["features"]?.jsonObject
+                val adoptedFeatures = if (localFeatures != null) {
+                    ContinueWatchingSettingsMerge.holdLocalDismissals(
+                        base = base?.get("features") as? JsonObject,
+                        local = localFeatures,
+                        remote = featuresJson,
+                    )
+                } else featuresJson
+                val heldLocalEdits = localFeatures != null && ContinueWatchingSettingsMerge.hasUnpushedDismissals(
+                    base = base?.get("features") as? JsonObject,
+                    local = localFeatures,
+                    remote = featuresJson,
+                )
+                applySettingsBlob(profileId, adoptedFeatures, buildSettingsSignature(adoptedFeatures))
+                // While edits are held the base stays the server's blob, so the push below still sees them as edits.
+                saveBase(profileId, if (heldLocalEdits) blob else exportSettingsBlob(profileId))
+                if (heldLocalEdits) {
+                    scope.launch { pushProfileSettingsToRemote(profileId) }
+                }
                 Log.d(TAG, "Applied remote profile settings blob for profile $profileId")
                 Result.success(true)
             } catch (e: Exception) {
