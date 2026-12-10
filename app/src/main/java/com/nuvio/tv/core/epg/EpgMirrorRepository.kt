@@ -3,7 +3,7 @@ package com.nuvio.tv.core.epg
 import com.nuvio.tv.core.analytics.TelemetryErrorName
 import com.nuvio.tv.core.diagnostics.LogRedaction
 import android.util.Log
-import com.nuvio.tv.core.iptv.IptvClientFactory
+import com.nuvio.tv.core.iptv.IptvStoredLineup
 import com.nuvio.tv.core.iptv.content.EpgProgramme
 import com.nuvio.tv.core.iptv.epg.XmltvParser
 import com.nuvio.tv.core.iptv.isXtream
@@ -46,7 +46,7 @@ class EpgMirrorRepository @Inject constructor(
     private val db: EpgMirrorDb,
     private val supabaseProvider: SyncBackendSupabaseProvider,
     private val accountStore: XtreamAccountStore,
-    private val clientFactory: IptvClientFactory,
+    private val storedLineup: IptvStoredLineup,
 ) {
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -329,25 +329,28 @@ class EpgMirrorRepository @Inject constructor(
         for (acc in due) {
             val matchStartedMs = System.currentTimeMillis()
             db.setMeta(attemptAtKey(acc.id), nowMs.toString())
-            val channels = runCatching { clientFactory.clientFor(acc).liveChannels(acc) }
-                .getOrNull()?.getOrNull()
-            // Failed or empty fetch: attempt stamped, mappedAt not — the cooldown owns the retry.
-            if (channels.isNullOrEmpty()) continue
-            val mappings = channels.mapNotNull { ch ->
-                index.match(ch.name, ch.epgChannelId)?.let { hit ->
-                    EpgMappingRow(ch.streamId, hit.epgId, hit.tier)
+            // The STORED lineup, streamed a row at a time (IptvStoredLineup): this used to fetch the whole lineup
+            // into RAM twice over (DTOs + channels; p90 ~57k rows) on a background run, next to the transient
+            // index above. Only the matched rows are kept.
+            val mappings = ArrayList<EpgMappingRow>()
+            val channelCount = runCatching {
+                storedLineup.forEach(acc) { sid, name, epgId ->
+                    index.match(name, epgId)?.let { hit -> mappings.add(EpgMappingRow(sid, hit.epgId, hit.tier)) }
                 }
-            }
+            }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
+            // No stored lineup yet, a failed read, or an empty one: attempt stamped, mappedAt not — the cooldown
+            // owns the retry (the lineup lands with the next index build / ingest / foreground browse).
+            if (channelCount == null || channelCount == 0) continue
             db.replaceMapping(acc.id, mappings)
             // Stamped even at zero hits: the run COMPLETED against this index.
             db.setMeta(mappedGenKey(acc.id), generation.ifEmpty { NO_GENERATION })
-            Log.i(TAG, "mapped ${mappings.size}/${channels.size} channels for ${acc.name}")
+            Log.i(TAG, "mapped ${mappings.size}/$channelCount channels for ${acc.name}")
             // The match rate is what "my EPG stopped working" almost always turns out to be — it
             // collapses when a provider renumbers its catalog, and we have never been able to see
             // it. No account name or host here: counts only.
             EpgTelemetry.mappingFinished(
                 matched = mappings.size,
-                channels = channels.size,
+                channels = channelCount,
                 durationMs = System.currentTimeMillis() - matchStartedMs,
             )
         }

@@ -460,6 +460,24 @@ class XtreamMatchIndex @Inject constructor(@ApplicationContext context: Context)
         }
     }
 
+    /**
+     * The live lineup a cursor row at a time, in panel order: [sink] gets (sid, name, epg_channel_id, tv_archive)
+     * and the row is garbage after it — the lineup never exists in heap as one list. Returns the delivered count.
+     */
+    suspend fun forEachLiveRow(provider: String, sink: (sid: Int, name: String, epgId: String?, hasArchive: Boolean) -> Unit): Int = withContext(Dispatchers.IO) {
+        var n = 0
+        db.rawQuery(
+            "SELECT sid, name, epg_id, tv_archive FROM items WHERE provider = ? AND kind = ? ORDER BY pos, sid",
+            arrayOf(provider, MatchKind.LIVE.slug),
+        ).use { c ->
+            while (c.moveToNext()) {
+                sink(c.getInt(0), c.getString(1), if (c.isNull(2)) null else c.getString(2), c.getLong(3) > 0)
+                n++
+            }
+        }
+        n
+    }
+
     /** One live channel's canon-v1 entity id (the key a manual guide pick is stored under, F14). */
     suspend fun liveEntityIdFor(provider: String, sid: Int): String? = withContext(Dispatchers.IO) {
         db.rawQuery(
