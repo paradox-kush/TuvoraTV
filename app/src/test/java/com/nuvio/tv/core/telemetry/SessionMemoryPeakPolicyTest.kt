@@ -11,12 +11,12 @@ class SessionMemoryPeakPolicyTest {
     @Test
     fun pssBucketsAtTheirEdges() {
         assertNull("no sample", SessionMemoryPeakPolicy.pssBucket(0))
-        assertEquals("99 MB", "lt100", SessionMemoryPeakPolicy.pssBucket(mb(99)))
-        assertEquals("100 MB", "100_200", SessionMemoryPeakPolicy.pssBucket(mb(100)))
-        assertEquals("299 MB", "200_300", SessionMemoryPeakPolicy.pssBucket(mb(299)))
-        assertEquals("300 MB", "300_400", SessionMemoryPeakPolicy.pssBucket(mb(300)))
-        assertEquals("599 MB", "400_600", SessionMemoryPeakPolicy.pssBucket(mb(599)))
-        assertEquals("600 MB", "600p", SessionMemoryPeakPolicy.pssBucket(mb(600)))
+        assertEquals("99 MB", 0, SessionMemoryPeakPolicy.pssBucket(mb(99)))
+        assertEquals("100 MB", 100, SessionMemoryPeakPolicy.pssBucket(mb(100)))
+        assertEquals("299 MB", 200, SessionMemoryPeakPolicy.pssBucket(mb(299)))
+        assertEquals("300 MB", 300, SessionMemoryPeakPolicy.pssBucket(mb(300)))
+        assertEquals("599 MB", 400, SessionMemoryPeakPolicy.pssBucket(mb(599)))
+        assertEquals("600 MB", 600, SessionMemoryPeakPolicy.pssBucket(mb(600)))
     }
 
     @Test
@@ -32,7 +32,7 @@ class SessionMemoryPeakPolicyTest {
     fun propertiesAreEmptyWithoutSamplesAndTierNeverStandsAlone() {
         assertTrue("nothing sampled", SessionMemoryPeakPolicy.properties(0, 0, 0, "LOW").isEmpty())
         val p = SessionMemoryPeakPolicy.properties(mb(250), mb(40), mb(256), "MID")
-        assertEquals("pss", "200_300", p["mem_peak_pss_mb_bucket"])
+        assertEquals("pss", 200, p["mem_peak_pss_mb_bucket"])
         assertEquals("java", 10, p["mem_peak_java_pct"])
         assertEquals("tier", "MID", p["mem_tier"])
     }

@@ -6,17 +6,17 @@ package com.nuvio.tv.core.telemetry
  * peak can be judged against a 2 GB box. Buckets only; never a raw byte count.
  */
 object SessionMemoryPeakPolicy {
-    /** Bucket label of the peak process PSS, e.g. `lt100`, `100_200`, `600p`. Null when no sample exists. */
-    fun pssBucket(peakPssKb: Long): String? {
+    /** Lower bound in MB of the peak-PSS bucket: 0, 100, 200, 300, 400 or 600 (600+); numeric, as on Mobile/Desktop. Null when no sample exists. */
+    fun pssBucket(peakPssKb: Long): Int? {
         if (peakPssKb <= 0L) return null
         val mb = peakPssKb / 1_024L
         return when {
-            mb < 100 -> "lt100"
-            mb < 200 -> "100_200"
-            mb < 300 -> "200_300"
-            mb < 400 -> "300_400"
-            mb < 600 -> "400_600"
-            else -> "600p"
+            mb < 100 -> 0
+            mb < 200 -> 100
+            mb < 300 -> 200
+            mb < 400 -> 300
+            mb < 600 -> 400
+            else -> 600
         }
     }
 
