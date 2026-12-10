@@ -48,6 +48,9 @@ import kotlinx.coroutines.launch
 /** A channel chosen in the picker. [key] is the stable channel id; [name] is its display name from the guide data. */
 internal data class ChannelPick(val key: String, val name: String)
 
+/** Which playlist a channel key belongs to: its label (null when none worth showing) and its 1-based position. */
+internal data class TilePlaylist(val label: String?, val position: Int)
+
 internal data class MultiviewTileUi(
     val slot: Int,
     /** Identifies this tile's video surface. It follows the tile when a removal shifts the slots down. */
@@ -66,6 +69,10 @@ internal data class MultiviewTileUi(
     val pinned: Boolean,
     /** Focused, but silent because the sound is kept on another tile: the muted badge says why. */
     val mutedByPin: Boolean = false,
+    /** The playlist the tile's channel comes from, for failure text; null when it has no name worth showing (never a host). */
+    val playlistName: String? = null,
+    /** 1-based position of that playlist, for "Playlist N" when [playlistName] is null. */
+    val playlistPosition: Int = 1,
 ) {
     /** The failed tile's actions in menu order, first = what OK does; empty while the tile is not failed. */
     val failureActions: List<TileAction> get() = if (status == TileStatus.FAILED) failure?.actions.orEmpty() else emptyList()
@@ -125,6 +132,8 @@ internal class MultiviewController(
     private val nameLookup: suspend (key: String) -> String? = { null },
     /** The channel's programmes from the guide data already stored on the device, no network. */
     private val programmeLookup: suspend (key: String, fromMs: Long, toMs: Long) -> List<TileProgramme> = { _, _, _ -> emptyList() },
+    /** The playlist of a channel key, from accounts already held; null when unknown. No network. */
+    private val playlistLookup: (key: String) -> TilePlaylist? = { null },
     private val nowMs: () -> Long = System::currentTimeMillis,
 ) {
     private val mutableState = MutableStateFlow(MultiviewUiState())
@@ -585,6 +594,7 @@ internal class MultiviewController(
             val status = statusOf(channel != null, c.playerAt(slot) != null, playback.failure, playback.isPlaying, playback.isReconnecting)
             val playerTitle = (c.playerAt(slot) as? AudibleTileSource)?.metadata?.title
                 ?.takeIf { it.isNotBlank() && it != PLACEHOLDER_TITLE }
+            val playlist = channel?.let { playlistLookup(it.key) }
             MultiviewTileUi(
                 slot = slot,
                 tileId = tileIds[slot],
@@ -600,6 +610,8 @@ internal class MultiviewController(
                 audible = c.audibleNow == slot,
                 pinned = pinned == slot,
                 mutedByPin = pinned != null && pinned != slot && c.focusedPane == slot,
+                playlistName = playlist?.label,
+                playlistPosition = playlist?.position ?: 1,
             )
         }
         mutableState.value = MultiviewUiState(
@@ -665,7 +677,7 @@ internal class MultiviewController(
                 tile.status == TileStatus.FAILED -> {
                     pickWatch.remove(id)
                     if (nowMs() - at <= PICK_NOTICE_WINDOW_MS) {
-                        notice = MultiviewNotice.PickFailed(name, tile.failure?.shortTitle.orEmpty())
+                        notice = MultiviewNotice.PickFailed(name, (tile.failure ?: TileFailure.Other).titleRes)
                         noticeSerial++
                         mutableState.value = mutableState.value.copy(notice = notice, noticeSerial = noticeSerial)
                     }

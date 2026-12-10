@@ -55,6 +55,7 @@ import com.nuvio.tv.core.multiview.MultiviewLayout
 import com.nuvio.tv.core.multiview.MultiviewLayoutChoices
 import com.nuvio.tv.core.multiview.MultiviewLayoutPolicy
 import com.nuvio.tv.core.multiview.TileMenuItem
+import com.nuvio.tv.core.multiview.TileMenuLabels
 import com.nuvio.tv.ui.screens.iptv.GuideFocusRequestLoop
 import com.nuvio.tv.ui.screens.iptv.requestFocusOrFalse
 import com.nuvio.tv.ui.theme.NuvioTheme
@@ -230,7 +231,7 @@ internal fun BoxScope.MultiviewTileMenu(
 ) {
     val entry = remember { FocusRequester() }
     LaunchedEffect(Unit) { GuideFocusRequestLoop.requestUntilLanded { entry.requestFocusOrFalse() } }
-    val entryTarget = entryItem?.takeIf { it in items } ?: items.first()
+    val entryTarget = entryItem?.takeIf { it in items && it.focusable } ?: items.first { it.focusable }
     MultiviewSidePanel(title = title, caption = caption, width = MENU_PANEL_WIDTH, onLeft = onClose) {
         var sectionShown = false
         items.forEach { item ->
@@ -238,14 +239,19 @@ internal fun BoxScope.MultiviewTileMenu(
                 sectionShown = true
                 MultiviewSectionLabel(stringResource(R.string.multiview_menu_section))
             }
+            if (!item.focusable) {
+                // A caption: text only, no row, so the D-pad passes over it.
+                MultiviewSectionLabel(stringResource(item.labelRes(), tileCount))
+                return@forEach
+            }
             MultiviewPanelRow(
                 label = stringResource(item.labelRes()),
-                sub = when (item) {
-                    TileMenuItem.KEEP_SOUND -> stringResource(R.string.multiview_menu_keep_sound_sub)
-                    TileMenuItem.WATCH_IN_PLAYER -> stringResource(R.string.multiview_menu_watch_in_player_sub)
-                    TileMenuItem.ADD_ANOTHER ->
-                        stringResource(R.string.multiview_menu_add_another_sub, tileCount + 1, MultiviewLayoutPolicy.MAX_TILES)
-                    else -> null
+                sub = TileMenuLabels.subRes(item)?.let { res ->
+                    if (item == TileMenuItem.ADD_ANOTHER) {
+                        stringResource(res, tileCount + 1, MultiviewLayoutPolicy.MAX_TILES)
+                    } else {
+                        stringResource(res)
+                    }
                 },
                 trailing = if (item == TileMenuItem.CHANGE_LAYOUT) layoutLabel else null,
                 focusRequester = if (item == entryTarget) entry else null,
@@ -255,22 +261,7 @@ internal fun BoxScope.MultiviewTileMenu(
     }
 }
 
-private fun TileMenuItem.labelRes(): Int = when (this) {
-    TileMenuItem.BACK_TO_GRID -> R.string.multiview_menu_back_to_grid
-    TileMenuItem.WATCH_IN_PLAYER -> R.string.multiview_menu_watch_in_player
-    TileMenuItem.OPEN_IN_PLAYER -> R.string.multiview_menu_open_in_player
-    TileMenuItem.RETRY -> R.string.multiview_menu_retry
-    TileMenuItem.KEEP_SOUND -> R.string.multiview_menu_keep_sound
-    TileMenuItem.FOLLOW_FOCUS -> R.string.multiview_menu_follow_focus
-    TileMenuItem.ADD_CHANNEL -> R.string.multiview_menu_add_channel
-    TileMenuItem.REPLACE_CHANNEL -> R.string.multiview_menu_replace
-    TileMenuItem.REMOVE -> R.string.multiview_menu_remove
-    TileMenuItem.CLEAR_CHANNEL -> R.string.multiview_menu_clear
-    TileMenuItem.REMOVE_TILE -> R.string.multiview_menu_remove_tile
-    TileMenuItem.ADD_ANOTHER -> R.string.multiview_menu_add_another
-    TileMenuItem.CHANGE_LAYOUT -> R.string.multiview_menu_layout
-    TileMenuItem.EXIT -> R.string.multiview_menu_exit
-}
+private fun TileMenuItem.labelRes(): Int = TileMenuLabels.labelRes(this)
 
 /** The layout's name as the menu's trailing text and the panel's cells show it. */
 @Composable

@@ -114,7 +114,9 @@ internal fun MultiviewTile(
             else -> Unit
         }
         if (tile.status != TileStatus.EMPTY && !spinnerBeforeFirstFrame) {
-            TileLabel(tile, small, Modifier.align(Alignment.BottomStart).graphicsLayer { alpha = chromeAlpha })
+            // A failed tile keeps its channel name whether focused or not (UX-54): the label does not fade with the chrome.
+            val labelAlpha = if (tile.status == TileStatus.FAILED) 1f else chromeAlpha
+            TileLabel(tile, small, Modifier.align(Alignment.BottomStart).graphicsLayer { alpha = labelAlpha })
         }
         if (tile.reconnecting && tile.status != TileStatus.FAILED) {
             ReconnectingPill(Modifier.align(Alignment.TopStart).padding(NuvioTheme.spacing.sm))
@@ -226,12 +228,12 @@ private fun BoxScope.FailedTileBody(tile: MultiviewTileUi, small: Boolean) {
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black.copy(alpha = 0.84f))
-            .padding(NuvioTheme.spacing.md),
+            .padding(start = NuvioTheme.spacing.md, end = NuvioTheme.spacing.md, top = NuvioTheme.spacing.md, bottom = 44.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         Text(
-            text = failure.shortTitle,
+            text = stringResource(failure.titleRes),
             fontSize = if (small) 14.sp else 17.sp,
             fontWeight = FontWeight.Bold,
             color = NuvioTheme.colors.Error,
@@ -239,9 +241,10 @@ private fun BoxScope.FailedTileBody(tile: MultiviewTileUi, small: Boolean) {
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-        if (!small) {
+        // A focused or large tile shows the fact (it names the playlist); a small unfocused tile shows the title only.
+        if (!small || tile.focused) {
             Text(
-                text = failure.text,
+                text = failureBodyText(tile),
                 fontSize = 13.sp,
                 color = NuvioTheme.colors.TextSecondary,
                 textAlign = TextAlign.Center,
@@ -268,6 +271,15 @@ private fun BoxScope.FailedTileBody(tile: MultiviewTileUi, small: Boolean) {
             }
         }
     }
+}
+
+/** The failed tile's fact in one sentence, naming its playlist where the failure is the playlist's. */
+@Composable
+internal fun failureBodyText(tile: MultiviewTileUi): String {
+    val failure = tile.failure ?: return ""
+    if (!failure.namesPlaylist) return stringResource(failure.bodyRes)
+    val playlist = tile.playlistName ?: stringResource(R.string.multiview_picker_playlist_fallback, tile.playlistPosition)
+    return stringResource(failure.bodyRes, playlist)
 }
 
 internal fun TileAction.labelRes(): Int = when (this) {

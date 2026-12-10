@@ -1,5 +1,6 @@
 package com.nuvio.tv.core.multiview
 
+import com.nuvio.tv.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -68,7 +69,7 @@ class MultiviewScreenPolicyTest {
     @Test
     fun `notices last as long as the design says and the leave guard matches its window`() {
         assertEquals(8_000L, MultiviewNotice.Capacity(2).durationMs)
-        assertEquals(4_000L, MultiviewNotice.PickFailed("A", "No data").durationMs)
+        assertEquals(4_000L, MultiviewNotice.PickFailed("A", R.string.multiview_fail_nodata_title).durationMs)
         assertEquals(4_000L, MultiviewNotice.CannotAdd("A").durationMs)
         assertEquals(3_500L, MultiviewNotice.AlreadyOnScreen("A").durationMs)
         assertEquals(MultiviewLeaveGuard.WINDOW_MS, MultiviewNotice.LeaveGuard.durationMs)
@@ -204,8 +205,35 @@ class MultiviewScreenPolicyTest {
     fun `add another channel is offered below four tiles only and layout is always there`() {
         assertTrue(TileMenuItem.ADD_ANOTHER in items(TileStatus.PLAYING, count = 3))
         assertFalse(TileMenuItem.ADD_ANOTHER in items(TileStatus.PLAYING, count = 4))
+        assertFalse(TileMenuItem.GRID_FULL in items(TileStatus.PLAYING, count = 3))
         assertTrue(TileMenuItem.CHANGE_LAYOUT in items(TileStatus.PLAYING, count = 4))
         assertTrue("the Multiview group is last", items(TileStatus.PLAYING, count = 3).takeLast(3).all { it.inMultiviewGroup })
+    }
+
+    @Test
+    fun `at the maximum a grid full caption stands in for add another and is never a focus target`() {
+        for (status in listOf(TileStatus.PLAYING, TileStatus.EMPTY, TileStatus.FAILED)) {
+            val menu = items(status, if (status == TileStatus.FAILED) TileFailure.NoData else null, count = MultiviewLayoutPolicy.MAX_TILES)
+            assertTrue("$status: caption shown", TileMenuItem.GRID_FULL in menu)
+            assertFalse("$status: no add another", TileMenuItem.ADD_ANOTHER in menu)
+            assertFalse("$status: caption is not focusable", TileMenuItem.GRID_FULL.focusable)
+            assertTrue("$status: first row is a focus target", menu.first().focusable)
+        }
+        assertTrue("every other item is focusable", TileMenuItem.entries.filter { it != TileMenuItem.GRID_FULL }.all { it.focusable })
+        assertTrue("the caption sits in the Multiview group", TileMenuItem.GRID_FULL.inMultiviewGroup)
+    }
+
+    @Test
+    fun `menu labels say remove channel at every size and the sub line says what happens`() {
+        assertEquals(R.string.multiview_menu_remove, TileMenuLabels.labelRes(TileMenuItem.REMOVE))
+        assertEquals(R.string.multiview_menu_clear, TileMenuLabels.labelRes(TileMenuItem.CLEAR_CHANNEL))
+        assertEquals("closes the tile", R.string.multiview_menu_remove_sub, TileMenuLabels.subRes(TileMenuItem.REMOVE))
+        assertEquals("leaves it empty", R.string.multiview_menu_clear_sub, TileMenuLabels.subRes(TileMenuItem.CLEAR_CHANNEL))
+        assertEquals(R.string.multiview_menu_add_another_sub, TileMenuLabels.subRes(TileMenuItem.ADD_ANOTHER))
+        assertEquals(R.string.multiview_menu_grid_full, TileMenuLabels.labelRes(TileMenuItem.GRID_FULL))
+        assertNull(TileMenuLabels.subRes(TileMenuItem.GRID_FULL))
+        // The remove row on an empty tile is a different object and keeps its own words.
+        assertEquals(R.string.multiview_menu_remove_tile, TileMenuLabels.labelRes(TileMenuItem.REMOVE_TILE))
     }
 
     @Test

@@ -82,7 +82,7 @@ private fun HintKey(keyRes: Int, label: String) {
 internal fun NoticeLine(notice: MultiviewNotice, modifier: Modifier = Modifier) {
     val text = when (notice) {
         is MultiviewNotice.Capacity -> stringResource(R.string.multiview_capacity_notice, notice.about)
-        is MultiviewNotice.PickFailed -> stringResource(R.string.multiview_notice_pick_failed, notice.name, notice.reason)
+        is MultiviewNotice.PickFailed -> stringResource(R.string.multiview_notice_pick_failed, notice.name, stringResource(notice.reasonRes))
         is MultiviewNotice.CannotAdd -> stringResource(R.string.multiview_notice_cannot_add, notice.name)
         is MultiviewNotice.AlreadyOnScreen -> stringResource(R.string.multiview_notice_on_screen, notice.name)
         MultiviewNotice.LeaveGuard -> stringResource(R.string.multiview_notice_leave_guard)
