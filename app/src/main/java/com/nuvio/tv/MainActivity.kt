@@ -150,7 +150,6 @@ import androidx.tv.material3.contentColorFor
 import androidx.tv.material3.rememberDrawerState
 import com.nuvio.tv.R
 import com.nuvio.tv.core.auth.AuthManager
-import com.nuvio.tv.core.auth.DeviceSessionRegistration
 import com.nuvio.tv.core.deeplink.DeepLinkHandler
 import com.nuvio.tv.core.deeplink.DeepLinkInstallResult
 import com.nuvio.tv.data.repository.TrackingAddonConsentController
@@ -332,9 +331,6 @@ open class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var authManager: AuthManager
-
-    @Inject
-    lateinit var deviceSessionRegistration: DeviceSessionRegistration
 
     @Inject
     lateinit var authSessionNoticeDataStore: AuthSessionNoticeDataStore
@@ -1580,8 +1576,11 @@ open class MainActivity : ComponentActivity() {
         ambientIdleController.dismiss()
         if (::jankStats.isInitialized) jankStats.isTrackingEnabled = true
         memberAccessRepository.refreshIfStale()
+        // The device row's single writer is the fork's SyncDeviceReporter (report_device): on sign-in,
+        // and here via requestForegroundSync at most every 15 min (DeviceReportPolicy). Upstream's
+        // DeviceSessionRegistration (register_current_device) is deliberately not injected: on our
+        // backend that RPC only forwards to report_device, so it wrote the same row a second time.
         lifecycleScope.launch {
-            deviceSessionRegistration.requestForegroundRegistration()
             startupSyncService.requestForegroundSync()
         }
         lifecycleScope.launch {
