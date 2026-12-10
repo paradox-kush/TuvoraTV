@@ -6,7 +6,8 @@ import org.junit.Test
 
 /**
  * The account's device row has one writer on TV: the fork's [SyncDeviceReporter] (`report_device`),
- * driven by [StartupSyncService] on every FullAccount emission (cold start and sign-in).
+ * driven by [StartupSyncService] on every FullAccount emission (cold start and sign-in) and on every
+ * resume, throttled by [DeviceReportPolicy] (tested in DeviceReportPolicyTest).
  *
  * Upstream's `DeviceSessionRegistration` (`register_current_device`) stays in the tree to keep
  * upstream merges cheap, but must never be wired: on our backend that RPC only forwards to
@@ -46,7 +47,7 @@ class SingleDeviceWriterArchitectureTest {
     }
 
     @Test
-    fun `fork reporter runs on every FullAccount emission and resets on sign-out`() {
+    fun `fork reporter runs on FullAccount and on resume and resets on sign-out`() {
         val source = codeOnly(
             File(mainRoot, "com/nuvio/tv/core/sync/StartupSyncService.kt").readText()
         )
@@ -57,7 +58,20 @@ class SingleDeviceWriterArchitectureTest {
 
         assertTrue(
             "StartupSyncService must report the device when the account becomes FullAccount",
-            fullAccount.contains("syncDeviceReporter.reportOnce()"),
+            fullAccount.contains("syncDeviceReporter.reportIfDue()"),
+        )
+        val foreground = source.substringAfter("fun requestForegroundSync() {")
+            .substringBefore("fun requestNavigationSync(")
+        assertTrue(
+            "requestForegroundSync must re-report the device (last_seen for a TV left in memory)",
+            foreground.contains("syncDeviceReporter.reportIfDue()"),
+        )
+        val onResume = codeOnly(File(mainRoot, "com/nuvio/tv/MainActivity.kt").readText())
+            .substringAfter("override fun onResume() {")
+            .substringBefore("override fun ")
+        assertTrue(
+            "MainActivity.onResume must call startupSyncService.requestForegroundSync()",
+            onResume.contains("startupSyncService.requestForegroundSync()"),
         )
         assertTrue(
             "StartupSyncService must reset the reporter on sign-out so the next sign-in reports again",

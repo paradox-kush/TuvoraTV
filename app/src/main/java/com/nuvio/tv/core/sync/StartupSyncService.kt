@@ -127,8 +127,8 @@ class StartupSyncService @Inject constructor(
             authManager.authState.collect { state ->
                 when (state) {
                     is AuthState.FullAccount -> {
-                        // Rides the sign-in we already react to; a no-op after the first call.
-                        syncDeviceReporter.reportOnce()
+                        // Rides the sign-in we already react to; DeviceReportPolicy makes repeats no-ops.
+                        syncDeviceReporter.reportIfDue()
                         val force = forceSyncRequested
                         val includeProfileSettings = if (force) forceSyncIncludesProfileSettings else true
                         val started = scheduleStartupPull(
@@ -197,6 +197,9 @@ class StartupSyncService @Inject constructor(
     }
 
     fun requestForegroundSync() {
+        // Keeps account_devices.last_seen fresh for a TV that stays in memory (at most every 15 min, see
+        // DeviceReportPolicy), and retries a report skipped at launch for lack of a token.
+        scope.launch { syncDeviceReporter.reportIfDue() }
         scheduleActivityPull(
             reason = "foreground",
             delayMs = FOREGROUND_ACTIVITY_PULL_DELAY_MS,

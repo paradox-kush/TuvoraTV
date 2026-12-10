@@ -2,6 +2,7 @@ package com.nuvio.tv.core.sync
 
 import android.content.Context
 import android.os.Build
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import com.nuvio.tv.BuildConfig
@@ -21,8 +22,10 @@ private const val TAG = "SyncDeviceReporter"
  * Tells the account which TV this is, so the Devices list in the web dashboard can say
  * "Living room" instead of "Android TV".
  *
- * The server already learns the device exists from the origin client id on every push; this only
- * adds the human name. Best-effort by design: once per launch, failures swallowed, nothing waits.
+ * The server already learns the device exists from the origin client id on every push; this adds the
+ * human name and keeps `last_seen` fresh for a TV that stays in memory without pushing. It is the device
+ * row's single writer (upstream's register_current_device is not wired). Best-effort: when
+ * [DeviceReportPolicy] says it is due (sign-in, then at most every 15 min on resume), failures swallowed.
  */
 @Singleton
 class SyncDeviceReporter @Inject constructor(
@@ -31,18 +34,31 @@ class SyncDeviceReporter @Inject constructor(
     private val syncClientIdentity: SyncClientIdentity,
     private val authManager: AuthManager,
 ) {
-    @Volatile
-    private var reportedForClientId: String? = null
+    private class LastReport(val clientId: String, val atMs: Long)
 
-    suspend fun reportOnce() {
+    private val stateLock = Any()
+    private var lastReport: LastReport? = null
+
+    /**
+     * Sends `report_device` when [DeviceReportPolicy] says it is due. Called on FullAccount and on every
+     * resume; repeat calls inside the window are no-ops.
+     */
+    suspend fun reportIfDue(nowMs: Long = SystemClock.elapsedRealtime()) {
         // report_device is `revoke all … from public, anon`, so without a live session this is not
-        // a no-op that fails quietly — it is a 42501 on every launch. Callers react to
-        // AuthState.FullAccount, which outlives the session across a refresh failure.
-        if (!authManager.canSync) return
-
-        val clientId = syncClientIdentity.currentClientId()
-        if (reportedForClientId == clientId) return
-        reportedForClientId = clientId
+        // a no-op that fails quietly — it is a 42501. AuthState.FullAccount outlives the session across
+        // a refresh failure, hence the separate token check; a token-less skip records nothing, so the
+        // next resume reports.
+        val signedIn = authManager.isAuthenticated
+        val hasToken = authManager.currentAccessToken() != null
+        val clientId = if (signedIn && hasToken) syncClientIdentity.currentClientId() else null
+        val claim = synchronized(stateLock) {
+            val last = lastReport?.takeIf { it.clientId == clientId }?.atMs
+            if (clientId != null && DeviceReportPolicy.shouldReport(last, nowMs, signedIn, hasToken)) {
+                LastReport(clientId, nowMs).also { lastReport = it }
+            } else {
+                null
+            }
+        } ?: return
 
         try {
             postgrest.rpc(
@@ -51,15 +67,15 @@ class SyncDeviceReporter @Inject constructor(
             )
             Log.d(TAG, "Reported device name")
         } catch (e: Exception) {
-            // An older backend without the RPC, or no network. Not worth retrying — the device is
-            // already listed by its sync traffic, just without a name.
-            reportedForClientId = null
+            // An older backend without the RPC, or no network. The device is already listed by its sync
+            // traffic; forget the claim so the next resume tries again (not a retry loop).
+            synchronized(stateLock) { if (lastReport === claim) lastReport = null }
             Log.d(TAG, "Device name report failed (harmless): ${e.message}")
         }
     }
 
     fun clearAccountState() {
-        reportedForClientId = null
+        synchronized(stateLock) { lastReport = null }
     }
 
     /**

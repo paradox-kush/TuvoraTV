@@ -1576,10 +1576,10 @@ open class MainActivity : ComponentActivity() {
         ambientIdleController.dismiss()
         if (::jankStats.isInitialized) jankStats.isTrackingEnabled = true
         memberAccessRepository.refreshIfStale()
-        // The device row is written once per sign-in by the fork's SyncDeviceReporter (report_device,
-        // via StartupSyncService). Upstream's DeviceSessionRegistration (register_current_device) is
-        // deliberately not injected: on our backend that RPC only forwards to report_device, so it
-        // wrote the same row a second time on every launch and foreground.
+        // The device row's single writer is the fork's SyncDeviceReporter (report_device): on sign-in,
+        // and here via requestForegroundSync at most every 15 min (DeviceReportPolicy). Upstream's
+        // DeviceSessionRegistration (register_current_device) is deliberately not injected: on our
+        // backend that RPC only forwards to report_device, so it wrote the same row a second time.
         lifecycleScope.launch {
             startupSyncService.requestForegroundSync()
         }
