@@ -92,6 +92,9 @@ data class LayoutSettingsUiState(
     val showFullReleaseDate: Boolean = true,
     val nextUpFromFurthestEpisode: Boolean = true,
     val showUnairedNextUp: Boolean = true,
+    val showPremieresInCw: Boolean = true,
+    val showLibraryBadge: Boolean = true,
+    val hideCalendar: Boolean = false,
     val continueWatchingEnabled: Boolean = true,
     val tvHomePublishEnabled: Boolean = true,
     val tvHomeIncludeNextUp: Boolean = true,
@@ -164,6 +167,9 @@ sealed class LayoutSettingsEvent {
     data class SetShowFullReleaseDate(val enabled: Boolean) : LayoutSettingsEvent()
     data class SetNextUpFromFurthestEpisode(val enabled: Boolean) : LayoutSettingsEvent()
     data class SetShowUnairedNextUp(val enabled: Boolean) : LayoutSettingsEvent()
+    data class SetShowPremieresInCw(val enabled: Boolean) : LayoutSettingsEvent()
+    data class SetShowLibraryBadge(val enabled: Boolean) : LayoutSettingsEvent()
+    data class SetHideCalendar(val hidden: Boolean) : LayoutSettingsEvent()
     data class SetContinueWatchingEnabled(val enabled: Boolean) : LayoutSettingsEvent()
     data class SetTvHomePublishEnabled(val enabled: Boolean) : LayoutSettingsEvent()
     data class SetTvHomeIncludeNextUp(val enabled: Boolean) : LayoutSettingsEvent()
@@ -432,6 +438,21 @@ class LayoutSettingsViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
+            layoutPreferenceDataStore.showPremieresInCw.distinctUntilChanged().collectLatest { enabled ->
+                updateUiStateIfChanged { it.copy(showPremieresInCw = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.showLibraryBadge.distinctUntilChanged().collectLatest { enabled ->
+                updateUiStateIfChanged { it.copy(showLibraryBadge = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.hideCalendar.distinctUntilChanged().collectLatest { hidden ->
+                updateUiStateIfChanged { it.copy(hideCalendar = hidden) }
+            }
+        }
+        viewModelScope.launch {
             layoutPreferenceDataStore.continueWatchingEnabled
                 .distinctUntilChanged()
                 .collect { enabled ->
@@ -555,6 +576,9 @@ class LayoutSettingsViewModel @Inject constructor(
             is LayoutSettingsEvent.SetShowFullReleaseDate -> setShowFullReleaseDate(event.enabled)
             is LayoutSettingsEvent.SetNextUpFromFurthestEpisode -> setNextUpFromFurthestEpisode(event.enabled)
             is LayoutSettingsEvent.SetShowUnairedNextUp -> setShowUnairedNextUp(event.enabled)
+            is LayoutSettingsEvent.SetShowPremieresInCw -> setShowPremieresInCw(event.enabled)
+            is LayoutSettingsEvent.SetShowLibraryBadge -> setShowLibraryBadge(event.enabled)
+            is LayoutSettingsEvent.SetHideCalendar -> setHideCalendar(event.hidden)
             is LayoutSettingsEvent.SetContinueWatchingEnabled -> setContinueWatchingEnabled(event.enabled)
             is LayoutSettingsEvent.SetTvHomePublishEnabled -> viewModelScope.launch {
                 layoutPreferenceDataStore.setTvHomePublishEnabled(event.enabled)
@@ -987,6 +1011,27 @@ class LayoutSettingsViewModel @Inject constructor(
         if (_uiState.value.showUnairedNextUp == enabled) return
         viewModelScope.launch {
             layoutPreferenceDataStore.setShowUnairedNextUp(enabled)
+        }
+    }
+
+    private fun setShowPremieresInCw(enabled: Boolean) {
+        if (_uiState.value.showPremieresInCw == enabled) return
+        viewModelScope.launch {
+            layoutPreferenceDataStore.setShowPremieresInCw(enabled)
+        }
+    }
+
+    private fun setShowLibraryBadge(enabled: Boolean) {
+        if (_uiState.value.showLibraryBadge == enabled) return
+        viewModelScope.launch {
+            layoutPreferenceDataStore.setShowLibraryBadge(enabled)
+        }
+    }
+
+    private fun setHideCalendar(hidden: Boolean) {
+        if (_uiState.value.hideCalendar == hidden) return
+        viewModelScope.launch {
+            layoutPreferenceDataStore.setHideCalendar(hidden)
         }
     }
 

@@ -1467,6 +1467,8 @@ fun PlayerScreen(
         if (uiState.error != null) {
             ErrorOverlay(
                 message = uiState.error!!,
+                showPlayWithoutAudioAction = uiState.canPlayWithoutAudio,
+                onPlayWithoutAudio = { viewModel.onEvent(PlayerEvent.OnPlayWithoutAudio) },
                 showSwitchToMpvAction = uiState.showSwitchToMpvErrorAction &&
                     uiState.internalPlayerEngine != InternalPlayerEngine.MVP_PLAYER,
                 onSwitchToMpv = { viewModel.onEvent(PlayerEvent.OnSwitchToMpvPlayer) },
@@ -4093,6 +4095,8 @@ private fun LoadingIssueReportAction(
 @Composable
 private fun ErrorOverlay(
     message: String,
+    showPlayWithoutAudioAction: Boolean = false,
+    onPlayWithoutAudio: (() -> Unit)? = null,
     showSwitchToMpvAction: Boolean = false,
     onSwitchToMpv: (() -> Unit)? = null,
     onRetry: (() -> Unit)? = null,
@@ -4104,22 +4108,28 @@ private fun ErrorOverlay(
     val exitFocusRequester = remember { FocusRequester() }
     val reportFocusRequester = remember { FocusRequester() }
     val mpvFocusRequester = remember { FocusRequester() }
+    val playWithoutAudioFocusRequester = remember { FocusRequester() }
     val onSwitchMpvAction = onSwitchToMpv.takeIf { showSwitchToMpvAction }
+    val onPlayWithoutAudioAction = onPlayWithoutAudio.takeIf { showPlayWithoutAudioAction }
     val retryFocusRequester = remember { FocusRequester() }
     val targetFocusRequester = when {
         onRetry != null -> retryFocusRequester
+        onPlayWithoutAudioAction != null -> playWithoutAudioFocusRequester
         onSwitchMpvAction != null -> mpvFocusRequester
         else -> exitFocusRequester
     }
 
-    var targetButtonPlaced by remember(onSwitchMpvAction != null, onRetry != null) { mutableStateOf(false) }
+    var targetButtonPlaced by remember(onSwitchMpvAction != null, onRetry != null, onPlayWithoutAudioAction != null) {
+        mutableStateOf(false)
+    }
     var retryFocused by remember { mutableStateOf(false) }
     var mpvFocused by remember(onSwitchMpvAction != null) { mutableStateOf(false) }
     var reportFocused by remember(onSwitchMpvAction != null) { mutableStateOf(false) }
+    var playWithoutAudioFocused by remember(onPlayWithoutAudioAction != null) { mutableStateOf(false) }
     var exitFocused by remember(onSwitchMpvAction != null) { mutableStateOf(false) }
-    val hasOverlayFocus = retryFocused || mpvFocused || reportFocused || exitFocused
+    val hasOverlayFocus = retryFocused || mpvFocused || reportFocused || playWithoutAudioFocused || exitFocused
 
-    LaunchedEffect(targetButtonPlaced, onSwitchMpvAction != null, onRetry != null) {
+    LaunchedEffect(targetButtonPlaced, onSwitchMpvAction != null, onRetry != null, onPlayWithoutAudioAction != null) {
         if (!targetButtonPlaced) return@LaunchedEffect
         val focused = targetFocusRequester.requestFocusAfterFrames(frames = 0)
         if (!focused) {
@@ -4201,6 +4211,26 @@ private fun ErrorOverlay(
                             .onFocusChanged { retryFocused = it.isFocused }
                             .focusProperties {
                                 right = when {
+                                    onPlayWithoutAudioAction != null -> playWithoutAudioFocusRequester
+                                    onSwitchMpvAction != null -> mpvFocusRequester
+                                    showReportAction -> reportFocusRequester
+                                    else -> exitFocusRequester
+                                }
+                            }
+                    )
+                }
+                if (onPlayWithoutAudioAction != null) {
+                    PlayerOverlayButton(
+                        text = stringResource(R.string.player_play_without_audio),
+                        onClick = onPlayWithoutAudioAction,
+                        primary = onSwitchMpvAction == null && onRetry == null,
+                        modifier = Modifier
+                            .focusRequester(playWithoutAudioFocusRequester)
+                            .onPlaced { targetButtonPlaced = true }
+                            .onFocusChanged { playWithoutAudioFocused = it.isFocused }
+                            .focusProperties {
+                                if (onRetry != null) start = retryFocusRequester
+                                end = when {
                                     onSwitchMpvAction != null -> mpvFocusRequester
                                     showReportAction -> reportFocusRequester
                                     else -> exitFocusRequester
@@ -4236,7 +4266,11 @@ private fun ErrorOverlay(
                             .focusRequester(reportFocusRequester)
                             .onFocusChanged { reportFocused = it.isFocused }
                             .focusProperties {
-                                if (onSwitchMpvAction != null) start = mpvFocusRequester
+                                start = when {
+                                    onSwitchMpvAction != null -> mpvFocusRequester
+                                    onPlayWithoutAudioAction != null -> playWithoutAudioFocusRequester
+                                    else -> FocusRequester.Default
+                                }
                                 end = exitFocusRequester
                             }
                     )
@@ -4244,20 +4278,21 @@ private fun ErrorOverlay(
                 PlayerOverlayButton(
                     text = stringResource(R.string.player_go_back),
                     onClick = onBack,
-                    primary = onSwitchMpvAction == null && onRetry == null,
+                    primary = onSwitchMpvAction == null && onRetry == null && onPlayWithoutAudioAction == null,
                     modifier = Modifier
                         .focusRequester(exitFocusRequester)
                         .onPlaced {
-                            if (onSwitchMpvAction == null) targetButtonPlaced = true
+                            if (onSwitchMpvAction == null && onPlayWithoutAudioAction == null) {
+                                targetButtonPlaced = true
+                            }
                         }
                         .onFocusChanged { exitFocused = it.isFocused }
                         .focusProperties {
-                            start = if (showReportAction) {
-                                reportFocusRequester
-                            } else if (onSwitchMpvAction != null) {
-                                mpvFocusRequester
-                            } else {
-                                FocusRequester.Default
+                            start = when {
+                                showReportAction -> reportFocusRequester
+                                onSwitchMpvAction != null -> mpvFocusRequester
+                                onPlayWithoutAudioAction != null -> playWithoutAudioFocusRequester
+                                else -> FocusRequester.Default
                             }
                         }
                 )

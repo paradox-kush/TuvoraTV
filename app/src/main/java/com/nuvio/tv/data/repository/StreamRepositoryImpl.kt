@@ -117,6 +117,14 @@ class StreamRepositoryImpl @Inject constructor(
         val detail: String
     )
 
+    private sealed interface StreamSourceUpdate {
+        data class Addon(val group: AddonStreams) : StreamSourceUpdate
+        data class Usenet(val groups: List<AddonStreams>) : StreamSourceUpdate
+    }
+
+    private suspend fun Channel<StreamSourceUpdate>.sendGroup(group: AddonStreams) =
+        send(StreamSourceUpdate.Addon(group))
+
     private data class StreamSourceConfigurationSnapshot(
         val profileId: Int,
         val addons: List<Addon>,
@@ -316,7 +324,8 @@ class StreamRepositoryImpl @Inject constructor(
                 serverSources = if (continuePluginOnly) {
                     emptyList()
                 } else {
-                    serverStreams.sources(type, videoId, season, episode, forceRefresh)
+                    serverStreams.sources(type, videoId, season, episode, forceRefresh,
+                        sourceConfiguration.debridSettings)
                 },
                 priorityBingeGroup = priorityBingeGroup,
                 preferredPluginOnly = preferredPluginOnly,
@@ -463,15 +472,27 @@ class StreamRepositoryImpl @Inject constructor(
             // Upstream 8e58b554f (restored in sync 17): the plugin lane resolves its TMDB id INSIDE its own
             // job, so add-on results never wait for that lookup.
             val pluginLaneEnabled = hasCompatiblePlugins
+            val usenetAddonName = usenetSources.customAddonName.ifBlank { BuiltInUsenetService.GROUP_NAME }
             val attemptedAddonNames = (streamAddons.map { it.displayName } + serverSources.map { it.name } +
                 pendingAddonUrls.map { context.getString(R.string.stream_discovering_source) } +
-                (if (usenetSources.ready) listOf(BuiltInUsenetService.GROUP_NAME) else emptyList())).toMutableList()
+                (if (usenetSources.ready) listOf(usenetAddonName) else emptyList())).toMutableList()
             val attemptedFailures = java.util.Collections.synchronizedList(
                 mutableListOf<StreamAttemptFailure>()
             )
 
             // Accumulate results as they arrive
             val accumulatedResults = mutableListOf<AddonStreams>()
+            // Built-in Usenet sends whole snapshots: sorting, deduplication or the result limit can
+            // remove releases from a group it emitted before, so each update replaces the last one.
+            var usenetResults = emptyList<AddonStreams>()
+            fun presentedGroups(): List<AddonStreams> {
+                val groups = accumulatedResults.associateByTo(linkedMapOf()) { it.addonName }
+                usenetResults.forEach { group ->
+                    val existing = groups[group.addonName]
+                    groups[group.addonName] = existing?.copy(streams = existing.streams + group.streams) ?: group
+                }
+                return groups.values.toList()
+            }
 
             // Xtream IPTV as a stream source for TMDB content: each enabled account gets
             // its own group via the TMDB->stream matcher (index + verify + synced cache).
@@ -496,7 +517,7 @@ class StreamRepositoryImpl @Inject constructor(
             if (pluginLaneEnabled) attemptedAddonNames += context.getString(R.string.stream_plugins_lane_label)
             coroutineScope {
                 // Channel to receive results as they complete
-                val resultChannel = Channel<AddonStreams>(Channel.UNLIMITED)
+                val resultChannel = Channel<StreamSourceUpdate>(Channel.UNLIMITED)
 
                 // Track number of pending jobs
                 val totalJobs = streamAddons.size + pendingAddonUrls.size +
@@ -520,10 +541,11 @@ class StreamRepositoryImpl @Inject constructor(
                 launch {
                     try {
                         if (!usenetSources.ready) return@launch
-                        builtInUsenetService.search(usenetSources, type, videoId, season, episode, contentId).collect { result ->
-                            result.group?.let { resultChannel.send(it) }
+                        builtInUsenetService.search(usenetSources, type, videoId, season, episode, contentId,
+                            debridSettings).collect { result ->
+                            result.groups?.let { resultChannel.send(StreamSourceUpdate.Usenet(it)) }
                             result.failure?.let {
-                                attemptedFailures += StreamAttemptFailure(BuiltInUsenetService.GROUP_NAME,
+                                attemptedFailures += StreamAttemptFailure(usenetAddonName,
                                     StreamFailureKind.REQUEST_FAILED, it)
                             }
                         }
@@ -531,7 +553,7 @@ class StreamRepositoryImpl @Inject constructor(
                         // Like addon jobs: a failure here must not cancel the sibling searches.
                         if (e is CancellationException) throw e
                         Log.e(TAG, "Built-in Usenet search failed: ${e.javaClass.simpleName}")
-                        attemptedFailures += StreamAttemptFailure(BuiltInUsenetService.GROUP_NAME,
+                        attemptedFailures += StreamAttemptFailure(usenetAddonName,
                             StreamFailureKind.REQUEST_FAILED,
                             context.getString(com.nuvio.tv.R.string.stream_error_detail_addon_request_failed))
                     } finally {
@@ -554,7 +576,7 @@ class StreamRepositoryImpl @Inject constructor(
                                         val namedStreams = playableStreams.map {
                                             it.copy(addonName = addon.displayName, addonLogo = addon.logo, deviceSourceKind = "addon", deviceSourceRef = addon.baseUrl)
                                         }
-                                        resultChannel.send(
+                                        resultChannel.sendGroup(
                                             AddonStreams(
                                                 addonName = addon.displayName,
                                                 addonLogo = addon.logo,
@@ -568,7 +590,7 @@ class StreamRepositoryImpl @Inject constructor(
                                             addon, type, videoId
                                         )
                                         if (inlineStreams.isNotEmpty()) {
-                                            resultChannel.send(
+                                            resultChannel.sendGroup(
                                                 AddonStreams(
                                                     addonName = addon.displayName,
                                                     addonLogo = addon.logo,
@@ -578,7 +600,7 @@ class StreamRepositoryImpl @Inject constructor(
                                         } else {
                                             attemptedFailures += buildMissingStreamFailure(addon)
                                             // F38: the add-on answered with no links: a lane with no streams, named on screen.
-                                            resultChannel.send(
+                                            resultChannel.sendGroup(
                                                 AddonStreams(addon.displayName, addon.logo, emptyList(), noLinkNote = noLinkNote)
                                             )
                                         }
@@ -615,7 +637,7 @@ class StreamRepositoryImpl @Inject constructor(
                             SourceLaneGuard.bounded {
                             val streams = source.load()
                             if (streams.isNotEmpty()) {
-                                resultChannel.send(AddonStreams(addonName = source.name, addonLogo = null, streams = streams))
+                                resultChannel.sendGroup(AddonStreams(addonName = source.name, addonLogo = null, streams = streams))
                             } else {
                                 attemptedFailures += StreamAttemptFailure(
                                     addonName = source.name,
@@ -660,7 +682,7 @@ class StreamRepositoryImpl @Inject constructor(
                                 when (val result = getStreamsFromAddon(addon, type, videoId)) {
                                     is NetworkResult.Success -> {
                                         val (playableStreams, noLinkNote) = NoLinkSourcePolicy.split(result.data)
-                                        resultChannel.send(AddonStreams(addon.displayName, addon.logo,
+                                        resultChannel.sendGroup(AddonStreams(addon.displayName, addon.logo,
                                             playableStreams.map { it.copy(addonName = addon.displayName, addonLogo = addon.logo, deviceSourceKind = "addon", deviceSourceRef = addon.baseUrl) },
                                             noLinkNote = noLinkNote.takeIf { playableStreams.isEmpty() }))
                                     }
@@ -706,7 +728,7 @@ class StreamRepositoryImpl @Inject constructor(
                             }
                             streams.forEach { com.nuvio.tv.core.iptv.IptvPanelHosts.note(it.url) }
                             if (streams.isNotEmpty()) {
-                                resultChannel.send(
+                                resultChannel.sendGroup(
                                     AddonStreams(
                                         addonName = acc.name,
                                         addonLogo = null,
@@ -755,7 +777,7 @@ class StreamRepositoryImpl @Inject constructor(
                                     context.getString(R.string.stream_source_query_timed_out))
                             }
                             if (streams.isNotEmpty()) {
-                                resultChannel.send(
+                                resultChannel.sendGroup(
                                     AddonStreams(
                                         addonName = group.addonName,
                                         addonLogo = null,
@@ -833,18 +855,25 @@ class StreamRepositoryImpl @Inject constructor(
                 }
 
                 // Emit results as they arrive
-                for (result in resultChannel) {
-                    val checkingResult = localDebridAvailabilityService.markChecking(listOf(result)).firstOrNull() ?: result
-                    val checkedResult = localDebridAvailabilityService.annotateCachedAvailability(listOf(checkingResult)).firstOrNull() ?: checkingResult
-                    mergePresentedResult(accumulatedResults, checkedResult, debridSettings)
-                    emit(NetworkResult.Success(accumulatedResults.toList()))
-                    Log.d(TAG, "Emitted ${accumulatedResults.size} addon(s), latest: ${checkedResult.addonName} with ${checkedResult.streams.size} streams")
+                for (update in resultChannel) {
+                    when (update) {
+                        is StreamSourceUpdate.Addon -> {
+                            val result = update.group
+                            val checkingResult = localDebridAvailabilityService.markChecking(listOf(result)).firstOrNull() ?: result
+                            val checkedResult = localDebridAvailabilityService.annotateCachedAvailability(listOf(checkingResult)).firstOrNull() ?: checkingResult
+                            mergePresentedResult(accumulatedResults, checkedResult, debridSettings)
+                        }
+                        is StreamSourceUpdate.Usenet -> usenetResults = update.groups
+                    }
+                    val groups = presentedGroups()
+                    emit(NetworkResult.Success(groups))
+                    Log.d(TAG, "Emitted ${groups.size} addon(s)")
                 }
             }
 
             // Emit final result (even if empty). Lanes that answered with no links (F38) do not count as results:
             // a failure elsewhere still ends as Failed with Retry, never as "no links".
-            if (accumulatedResults.all { NoLinkSourcePolicy.isNoLinkLane(it) }) {
+            if (accumulatedResults.all { NoLinkSourcePolicy.isNoLinkLane(it) } && usenetResults.isEmpty()) {
                 val errorMessage = buildAggregateFailureMessage(
                     attemptedAddonNames = attemptedAddonNames,
                     failures = attemptedFailures.toList()
@@ -852,7 +881,7 @@ class StreamRepositoryImpl @Inject constructor(
                 if (errorMessage != null) {
                     emit(NetworkResult.Error(errorMessage))
                 } else {
-                    emit(NetworkResult.Success(accumulatedResults.toList()))
+                    emit(NetworkResult.Success(presentedGroups()))
                 }
             }
         } catch (e: Exception) {
@@ -957,8 +986,7 @@ class StreamRepositoryImpl @Inject constructor(
         if (existingIndex >= 0) {
             val existing = accumulatedResults[existingIndex]
             val merged = existing.copy(
-                streams = if (result.addonName == BuiltInUsenetService.GROUP_NAME && result.streams.all { it.isUsenet() }) result.streams
-                    else mergeStreams(existing.streams, result.streams)
+                streams = mergeStreams(existing.streams, result.streams)
             )
             accumulatedResults[existingIndex] = presentStreams(merged, debridSettings)
         } else {
@@ -999,7 +1027,7 @@ class StreamRepositoryImpl @Inject constructor(
         priorityBingeGroup: String?,
         preferredPluginOnly: Boolean,
         continuePluginOnly: Boolean,
-        resultChannel: Channel<AddonStreams>,
+        resultChannel: Channel<StreamSourceUpdate>,
         onFailure: (String) -> Unit,
         onComplete: () -> Unit
     ) {
@@ -1049,7 +1077,7 @@ class StreamRepositoryImpl @Inject constructor(
                         addonLogo = null,
                         streams = results.map { result -> result.toPluginStream(scraper, addonName) }
                     )
-                    resultChannel.send(addonStreams)
+                    resultChannel.sendGroup(addonStreams)
                     Log.d(TAG, "Streamed ${results.size} results from ${scraper.name}")
                 }
             }

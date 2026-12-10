@@ -10,10 +10,11 @@ object AppFeaturePolicy {
     // sources, so the listing is a pure BYO-IPTV player (Play 4.2.2 / Apple 5.2.3).
     val addonsEnabled: Boolean = false
     val inAppUpdatesEnabled: Boolean = false
-    val inAppTrailerPlaybackEnabled: Boolean = false
+    val inAppTrailerPlaybackEnabled: Boolean = true
+    val youTubeTrailerPlaybackEnabled: Boolean = false
     val externalTrailerPlaybackEnabled: Boolean = true
     val supportNuvioEnabled: Boolean = false
-    val trailerPlaybackMode: TrailerPlaybackMode = TrailerPlaybackMode.EXTERNAL
+    val trailerPlaybackMode: TrailerPlaybackMode = TrailerPlaybackMode.IN_APP
     val imdbRatingLogoEnabled: Boolean = false
     // Store builds ship without torrent streaming, same posture as addons above.
     val p2pEnabled: Boolean = false

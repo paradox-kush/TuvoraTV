@@ -47,6 +47,10 @@ class TraktLibraryRefreshQueueTest {
             traktApi = mockk<TraktApi>(relaxed = true),
             traktAuthService = auth,
             profileManager = profileManager,
+            storage = FakeTraktLibraryStorage(),
+            syncRepository = mockk(relaxed = true) {
+                every { state } returns MutableStateFlow(com.nuvio.tv.data.trakt.TraktSyncState())
+            },
         )
         // The profile collector's forced refresh is in flight and stuck on the network.
         withTimeout(TIMEOUT_MS) { firstCall.await() }
