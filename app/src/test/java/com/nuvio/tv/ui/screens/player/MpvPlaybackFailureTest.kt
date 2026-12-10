@@ -52,7 +52,11 @@ class MpvPlaybackFailurePolicyTest {
             "failed http://panel.example.test:8080/live/user/pass/123.ts?token=abc",
         )
         assertEquals("still a failure", MpvPlaybackFailure(null), leaked)
-        assertFalse("no URL in the log line", MpvPlaybackFailurePolicy.logLine(leaked!!, httpStatus = null).contains("http"))
+        val line = MpvPlaybackFailurePolicy.logLine(leaked!!, httpStatus = null)
+        // The line's own "httpStatus=" key contains "http"; check for the leaked URL, host and token instead.
+        for (secret in listOf("://", "panel.example.test", "token=abc", "/pass/")) {
+            assertFalse("no $secret in the log line", line.contains(secret))
+        }
     }
 
     @Test fun `only reason error is a failure`() {
