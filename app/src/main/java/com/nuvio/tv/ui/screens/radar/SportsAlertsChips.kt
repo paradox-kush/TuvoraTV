@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -17,6 +16,7 @@ import com.nuvio.tv.core.auth.AuthManager
 import com.nuvio.tv.core.radar.RadarRepository
 import com.nuvio.tv.core.radar.RadarStore
 import com.nuvio.tv.core.radar.alerts.GameAlertChoice
+import com.nuvio.tv.core.radar.alerts.ChipPress
 import com.nuvio.tv.core.radar.alerts.SportsAlertLabels
 import com.nuvio.tv.core.radar.alerts.SportsAlertSettings
 import com.nuvio.tv.domain.model.AuthState
@@ -65,26 +65,36 @@ class SportsAlertsChipViewModel @Inject constructor(
 }
 
 /**
- * Sports hub header, beside the Scores chip: "Alerts on" / "Alerts off". Signed out: "Sign in for alerts" (shown,
- * not focusable: alerts need an account, and a dead control must not catch the D-pad).
+ * Sports hub header, beside the Scores chip: "Alerts on" / "Alerts off". Signed out: "Sign in for alerts", which
+ * opens sign-in (UX447: it used to be shown but unreachable, with no way to turn alerts on).
  */
 @Composable
-internal fun SportsAlertsHubChip(modifier: Modifier = Modifier, viewModel: SportsAlertsChipViewModel = hiltViewModel()) {
+internal fun SportsAlertsHubChip(
+    onSignIn: () -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: SportsAlertsChipViewModel = hiltViewModel(),
+) {
     val ui by viewModel.state.collectAsStateWithLifecycle()
     CalendarChip(
         label = if (ui.signedIn) SportsAlertLabels.hubChip(ui.settings.enabled) else SportsAlertLabels.SIGN_IN_CHIP,
         selected = ui.signedIn && ui.settings.enabled,
-        onClick = { if (ui.signedIn) viewModel.toggleEnabled() },
-        modifier = if (ui.signedIn) modifier else modifier.focusProperties { canFocus = false },
+        onClick = {
+            when (SportsAlertLabels.chipPress(ui.signedIn)) {
+                ChipPress.SignIn -> onSignIn()
+                ChipPress.ChangeAlerts -> viewModel.toggleEnabled()
+            }
+        },
+        modifier = modifier,
     )
 }
 
 /**
  * Game page chip "Alerts: Default / All / Off", only for a game in a followed league or with a followed team.
- * Signed out: "Sign in for alerts", not focusable. Null when the game is not followed (nothing to override).
+ * Signed out: "Sign in for alerts", which opens sign-in (UX447). Nothing when the game is not followed.
  */
 @Composable
 internal fun GameAlertsChip(
+    onSignIn: () -> Unit,
     eventId: String,
     leagueId: String?,
     homeId: String?,
@@ -101,8 +111,13 @@ internal fun GameAlertsChip(
     CalendarChip(
         label = if (ui.signedIn) SportsAlertLabels.gameChip(choice) else SportsAlertLabels.SIGN_IN_CHIP,
         selected = ui.signedIn && choice != GameAlertChoice.Default,
-        onClick = { if (ui.signedIn) viewModel.cycleGame(eventId, kickoffMs, choice) },
-        modifier = if (ui.signedIn) modifier else modifier.focusProperties { canFocus = false },
+        onClick = {
+            when (SportsAlertLabels.chipPress(ui.signedIn)) {
+                ChipPress.SignIn -> onSignIn()
+                ChipPress.ChangeAlerts -> viewModel.cycleGame(eventId, kickoffMs, choice)
+            }
+        },
+        modifier = modifier,
     )
     Spacer(Modifier.width(12.dp))
 }

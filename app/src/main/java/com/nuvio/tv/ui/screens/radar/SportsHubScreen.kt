@@ -129,6 +129,8 @@ fun SportsHubScreen(
     /** A catch-up replay launch — the guide's route shape, so the player gets the flag + bounds. */
     onPlayCatchUp: (url: String, title: String, contentId: String, startMs: Long, endMs: Long) -> Unit =
         { _, _, _, _, _ -> },
+    /** The signed-out alerts chip opens sign-in (UX447). */
+    onSignIn: () -> Unit = {},
     viewModel: SportsHubViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -361,7 +363,7 @@ fun SportsHubScreen(
                 },
             )
             Spacer(Modifier.width(NuvioTheme.spacing.sm))
-            SportsAlertsHubChip()
+            SportsAlertsHubChip(onSignIn = onSignIn)
         }
         NuvioTextField(
             value = searchQuery,

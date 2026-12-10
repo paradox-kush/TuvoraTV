@@ -44,7 +44,12 @@ object SportsAlertLabels {
     fun gameChip(choice: GameAlertChoice): String = "Alerts: ${choice.label}"
 
     const val SIGN_IN_CHIP = "Sign in for alerts"
+
+    /** What an alerts chip press does (UX447): signed out it opens sign-in; signed in it changes alerts. */
+    fun chipPress(signedIn: Boolean): ChipPress = if (signedIn) ChipPress.ChangeAlerts else ChipPress.SignIn
 }
+
+enum class ChipPress { SignIn, ChangeAlerts }
 
 /** The bundled (no network) catalog's league names and sports, for follows that carry neither. */
 object BundledLeagues {

@@ -29,4 +29,12 @@ class SportsAlertLabelsTest {
         assertEquals("batch 5", "5 minutes", SportsAlertLabels.batch(300))
         assertEquals("playback", "Live TV only", SportsAlertLabels.duringPlayback(DuringPlayback.LiveTvOnly))
     }
+
+    // UX447 (12-10): signed out the chip was shown but not focusable, with no way to turn alerts on. It is now a
+    // focusable chip whose press opens sign-in.
+    @Test
+    fun `signed out the chip opens sign-in, signed in it changes alerts`() {
+        assertEquals("signed out", ChipPress.SignIn, SportsAlertLabels.chipPress(signedIn = false))
+        assertEquals("signed in", ChipPress.ChangeAlerts, SportsAlertLabels.chipPress(signedIn = true))
+    }
 }

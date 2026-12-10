@@ -1849,6 +1849,7 @@ private fun PlaybackNavHost(
                     )
                 },
                 onAddProvider = { navController.navigate(Screen.IptvSettings.route + "?add=true") },
+                onSignIn = { navController.navigate(Screen.AuthQrSignIn.route) },
                 onOpenGameDetail = { gameId -> navController.navigate(Screen.GameDetail.createRoute(gameId)) },
                 // Recordings are registry-registered VOD ids — native detail pipeline.
                 onOpenDetail = { contentId, type ->
@@ -1891,6 +1892,7 @@ private fun PlaybackNavHost(
                     )
                 },
                 onAddProvider = { navController.navigate(Screen.IptvSettings.route + "?add=true") },
+                onSignIn = { navController.navigate(Screen.AuthQrSignIn.route) },
                 // No data (or the viewer wants the full channel list): the existing channel match sheet
                 // lives in Sports and opens for the pending game id the screen just published.
                 onOpenMatchSheet = {

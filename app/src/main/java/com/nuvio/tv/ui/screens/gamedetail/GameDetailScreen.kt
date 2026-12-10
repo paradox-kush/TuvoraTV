@@ -114,6 +114,8 @@ fun GameDetailScreen(
     onPlayCatchUp: (url: String, title: String, contentId: String, startMs: Long, endMs: Long) -> Unit = { _, _, _, _, _ -> },
     /** S4: plays a highlights media file in the app's player (VOD, no channel identity). */
     onPlayHighlights: (url: String, title: String) -> Unit = { _, _ -> },
+    /** The signed-out alerts chip opens sign-in (UX447). */
+    onSignIn: () -> Unit = {},
     viewModel: GameDetailViewModel = hiltViewModel(),
 ) {
     val ui by viewModel.ui.collectAsStateWithLifecycle()
@@ -334,6 +336,7 @@ fun GameDetailScreen(
                             alertsChip = {
                                 gameFixture?.let { fx ->
                                     com.nuvio.tv.ui.screens.radar.GameAlertsChip(
+                                        onSignIn = onSignIn,
                                         eventId = com.nuvio.tv.core.radar.RadarCalendarGames.gameId(fx),
                                         leagueId = fx.leagueId,
                                         homeId = fx.homeId,
