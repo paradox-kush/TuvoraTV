@@ -39,17 +39,46 @@ class AppUserAgentPolicyTest {
     }
 
     @Test
-    fun `youtube and add-on trailers name the app`() {
-        assertEquals(
-            "youtube",
-            "Tuvora/1.29.0",
-            AppUserAgentPolicy.trailerUserAgent("https://rr1---sn-abc.googlevideo.com/videoplayback?id=1", null, "1.29.0", noPanels),
-        )
+    fun `an add-on direct-url trailer names the app`() {
         assertEquals(
             "add-on direct url",
             "Tuvora/1.29.0",
             AppUserAgentPolicy.trailerUserAgent("https://cdn.example.com/trailers/x.mp4", null, "1.29.0", noPanels),
         )
+    }
+
+    @Test
+    fun `a googlevideo trailer request gets no app agent`() {
+        assertNull(
+            AppUserAgentPolicy.trailerUserAgent("https://rr1---sn-abc.googlevideo.com/videoplayback?id=1&itag=137", null, "1.29.0", noPanels),
+        )
+    }
+
+    @Test
+    fun `a youtube-extracted source gets no app agent`() {
+        // The shapes InAppYouTubeExtractor hands the player: split adaptive streams and an HLS manifest.
+        listOf(
+            "https://rr1---sn-abc.googlevideo.com/videoplayback?id=1&itag=137",
+            "https://rr1---sn-abc.googlevideo.com/videoplayback?id=1&itag=140",
+            "https://manifest.googlevideo.com/api/manifest/hls_variant/id/1/file/index.m3u8",
+        ).forEach { url -> assertNull(url, AppUserAgentPolicy.trailerUserAgent(url, null, "1.29.0", noPanels)) }
+    }
+
+    @Test
+    fun `youtube hosts and their subdomains get no app agent`() {
+        listOf(
+            "https://googlevideo.com/v.mp4",
+            "https://www.youtube.com/watch?v=abc",
+            "https://YOUTUBE.COM./x",
+            "https://i.ytimg.com/vi/abc/hq.jpg",
+            "https://www.youtube-nocookie.com/embed/abc",
+        ).forEach { url -> assertNull(url, AppUserAgentPolicy.trailerUserAgent(url, null, "1", noPanels)) }
+    }
+
+    @Test
+    fun `a lookalike host is not youtube`() {
+        assertEquals("Tuvora/1", AppUserAgentPolicy.trailerUserAgent("https://notyoutube.com/t.mp4", null, "1", noPanels))
+        assertEquals("Tuvora/1", AppUserAgentPolicy.trailerUserAgent("https://youtube.com.example.net/t.mp4", null, "1", noPanels))
     }
 
     @Test

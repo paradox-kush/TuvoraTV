@@ -32,7 +32,10 @@ internal object AppUserAgentPolicy {
 
     /**
      * The User-Agent a trailer request to [url] should carry, or null to leave the request as it was (it already names
-     * an agent, it is not http(s), or it goes to an IPTV / own-source host). Trailers are YouTube or add-on direct URLs.
+     * an agent, it is not http(s), it goes to an IPTV / own-source host, or it is YouTube media). Trailers are YouTube
+     * or add-on direct URLs; only the add-on ones name the app. YouTube media keeps exactly what it sent before:
+     * [com.nuvio.tv.data.trailer.InAppYouTubeExtractor] impersonates YouTube's own clients, googlevideo is known to
+     * reject some agents with a 403, and its URLs are only proven to play with the stock agent.
      */
     fun trailerUserAgent(
         url: String,
@@ -44,7 +47,16 @@ internal object AppUserAgentPolicy {
         val scheme = uri.scheme?.lowercase()
         if (scheme != "http" && scheme != "https") return null
         val host = uri.host?.trim('[', ']')?.trimEnd('.')?.lowercase()?.takeIf { it.isNotEmpty() } ?: return null
+        if (isYouTubeHost(host)) return null
         val path = uri.rawPath.orEmpty()
         return if (shouldNameApp(existingUserAgent, host, path, isPanelHost)) appUserAgent(versionName) else null
+    }
+
+    /** YouTube's media and page hosts, and their subdomains: what the YouTube extractor hands the player. */
+    private val YOUTUBE_HOSTS = listOf("googlevideo.com", "youtube.com", "ytimg.com", "youtube-nocookie.com")
+
+    fun isYouTubeHost(host: String): Boolean {
+        val h = host.trim().trimEnd('.').lowercase()
+        return YOUTUBE_HOSTS.any { h == it || h.endsWith(".$it") }
     }
 }

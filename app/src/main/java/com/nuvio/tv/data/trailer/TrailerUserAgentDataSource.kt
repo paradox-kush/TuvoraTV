@@ -10,9 +10,10 @@ import com.nuvio.tv.core.contracts.PlaybackTrustHosts
 import com.nuvio.tv.core.network.AppUserAgentPolicy
 
 /**
- * Names the app ("Tuvora/<version>") on every trailer request (YouTube and add-on direct-URL trailers), except to an
- * IPTV / own-source host ([AppUserAgentPolicy]). The header rides on the [DataSpec], so the upstream factory must NOT set
- * its own User-Agent: DefaultHttpDataSource's factory agent would overwrite it, OkHttpDataSource's would add a second.
+ * Names the app ("Tuvora/<version>") on add-on direct-URL trailer requests. YouTube media and an IPTV / own-source
+ * host get nothing and keep exactly what they sent before ([AppUserAgentPolicy.trailerUserAgent]). The header rides on
+ * the [DataSpec], so the upstream factory must NOT set its own User-Agent: DefaultHttpDataSource's factory agent would
+ * overwrite it, OkHttpDataSource's would add a second.
  */
 @UnstableApi
 internal class TrailerUserAgentDataSource(private val upstream: DataSource) : DataSource {

@@ -384,7 +384,7 @@ class TrailerPlayerPool @Inject constructor(
                 )
             }
         }
-        // Trailer requests name the app (Tuvora/<version>), never to an IPTV host: TrailerUserAgentDataSource.
+        // Trailer requests name the app (Tuvora/<version>), never to an IPTV host or YouTube media: TrailerUserAgentDataSource.
         val mediaSourceFactory = DefaultMediaSourceFactory(
             DefaultDataSource.Factory(context, TrailerUserAgentDataSource.Factory(DefaultHttpDataSource.Factory()))
         )
