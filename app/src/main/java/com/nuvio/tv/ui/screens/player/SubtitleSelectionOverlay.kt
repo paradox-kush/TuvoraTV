@@ -2,6 +2,7 @@
 
 package com.nuvio.tv.ui.screens.player
 
+import com.nuvio.tv.ui.components.uniqueForLazyKey
 import com.nuvio.tv.ui.util.isRtlLayout
 import com.nuvio.tv.ui.theme.NuvioTheme
 
@@ -795,7 +796,7 @@ private fun SubtitleOptionsRail(
                         // starves frames: the list freezes, then jumps on release.
                         .dpadRepeatThrottle()
                 ) {
-                    items(items = options, key = { option -> option.id }) { option ->
+                    items(items = options.uniqueForLazyKey { it.id }, key = { option -> option.id }) { option ->
                         SubtitleOptionCard(
                             item = option,
                             focusRequester = itemFocusRequesters[option.id],
