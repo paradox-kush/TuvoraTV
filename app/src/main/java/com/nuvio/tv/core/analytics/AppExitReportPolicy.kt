@@ -88,6 +88,9 @@ object AppExitReportPolicy {
     ): Outcome {
         // Only a SIGKILL record can be our own kill; a tag never excuses a crash, ANR or OS reclaim.
         if (reason == "signaled" && selfExitTag != null) return Outcome.CountOnly(selfExitTag)
+        // 12-10 ANR study: ~74% of ANRs were background starts (a job or service missed its start deadline with no
+        // screen). Still reported for the start-up work, never filed as an issue; an ANR on screen always is.
+        if (reason == "anr" && (ui == ExitUiState.HEADLESS || ui == ExitUiState.HIDDEN)) return Outcome.Report(promote = false)
         if (reason in OS_RECLAIM && ui != ExitUiState.UNKNOWN) {
             // 12-10: importance alone over-counts. JobScheduler binds jobs BIND_NOT_FOREGROUND, which reads as
             // PERCEPTIBLE (230) with no screen at all; ~88% of TV "user-visible" kills were such headless job

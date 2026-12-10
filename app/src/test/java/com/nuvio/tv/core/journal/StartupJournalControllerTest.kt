@@ -138,4 +138,20 @@ class StartupJournalControllerTest {
         assertTrue("op a survived", r.shouldDefer(idx, "a"))
         assertTrue("op b survived", r.shouldDefer(idx, "b"))
     }
+
+    @Test
+    fun `a reader that asks before the startup decision still sees safe mode`() {
+        // 12-10: the decision now runs on a background thread, so a reader can arrive first. It must get the
+        // decided answer, never the not-yet-decided default (false), or risky work runs in a crash loop.
+        val store = FakeStore()
+        val clock = FakeClock()
+        repeat(2) {
+            clock.now += 1_000L
+            restart(store, clock).markUiLaunchStarted()
+        }
+        clock.now += 1_000L
+        val c = restart(store, clock)
+        assertTrue("isSafeMode before decideStartupMode", c.isSafeMode)
+        assertTrue("decision agrees", c.decideStartupMode())
+    }
 }

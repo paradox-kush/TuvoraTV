@@ -216,7 +216,12 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory, Configurat
         // starts too, so opening a UI attempt here would falsely accumulate startup failures). This
         // only sweeps + decides safe mode; the UI-launch attempt is opened in MainActivity. In safe
         // mode the resolver warm-up + IPTV refresh worker + channel sync withhold their heavy work.
-        com.nuvio.tv.core.journal.StartupJournal.decideStartupMode()
+        // Off Main (12-10 ANR study: the journal's fsync + rename on Main timed out headless starts on slow
+        // flash). Ordering still holds: every reader (isSafeMode, beginAttempt, markUiLaunchStarted) goes
+        // through ensureInitialized(), which waits on the same lock until this decision is persisted.
+        Thread({ com.nuvio.tv.core.journal.StartupJournal.decideStartupMode() }, "startup-journal")
+            .apply { isDaemon = true }
+            .start()
         telemetry.start(BuildConfig.VERSION_NAME)
         val consent = com.nuvio.tv.core.startup.StartupConsentPolicy.initial(
             consentPrefetch.await(com.nuvio.tv.core.startup.StartupConsentPolicy.CONSENT_WAIT_MS)

@@ -138,4 +138,13 @@ class AppExitReportPolicyTest {
             AppExitReportPolicy.classify("memory_limiter", 100, null, ExitUiState.VISIBLE),
         )
     }
+
+    @Test
+    fun `a background anr is reported but only an anr on screen is filed as an issue`() {
+        assertEquals("headless", AppExitReportPolicy.Outcome.Report(promote = false), AppExitReportPolicy.classify("anr", 230, null, ExitUiState.HEADLESS))
+        assertEquals("hidden", AppExitReportPolicy.Outcome.Report(promote = false), AppExitReportPolicy.classify("anr", 400, null, ExitUiState.HIDDEN))
+        assertEquals("visible", AppExitReportPolicy.Outcome.Report(promote = true), AppExitReportPolicy.classify("anr", 100, null, ExitUiState.VISIBLE))
+        assertEquals("older build", AppExitReportPolicy.Outcome.Report(promote = true), AppExitReportPolicy.classify("anr", 400, null, ExitUiState.UNKNOWN))
+        assertEquals("crash unaffected", AppExitReportPolicy.Outcome.Report(promote = true), AppExitReportPolicy.classify("crash", 400, null, ExitUiState.HEADLESS))
+    }
 }
