@@ -4,6 +4,7 @@ import com.nuvio.tv.core.assistant.connection.api.ChatGptHandoverRecord
 import com.nuvio.tv.core.assistant.connection.api.ConnectionError
 import com.nuvio.tv.core.assistant.connection.api.ConnectionResult
 import com.nuvio.tv.core.assistant.connection.api.ConnectionStatus
+import com.nuvio.tv.core.assistant.connection.api.ConnectMethod
 import com.nuvio.tv.core.assistant.connection.api.SignOutOutcome
 import com.nuvio.tv.core.assistant.connection.api.SiwcInstallRecord
 import com.nuvio.tv.core.assistant.connection.internal.ConnectionPlatform
@@ -48,9 +49,11 @@ class ChatGptConnectionTest {
         auth: Auth,
         store: MemoryCredentialStore = MemoryCredentialStore(),
         install: MemoryInstallStore = MemoryInstallStore(),
+        connected: MutableList<ConnectMethod> = mutableListOf(),
     ) = DefaultChatGptConnection(
         ConnectionPlatform(HttpClient(engine(auth)), store, install, FakeCrypto(), FakeJws) { now },
         revokeBackoffMillis = listOf(1, 1),
+        onConnected = { connected += it },
     )
 
     /** What a signer hands over: its NEW authorization's tokens, an ID token minted for its own attempt's nonce. */
@@ -174,5 +177,31 @@ class ChatGptConnectionTest {
     fun theRecordNeverPrintsItsTokens() {
         assertFalse(record().toString().contains("refresh-1"))
         assertFalse(record().toString().contains("access-1"))
+    }
+
+    // assistant_connected (12-10): one report per stored record, none for a refused one.
+    @Test
+    fun aTakenRecordReportsOneTvPairingConnection() = runTest {
+        val connected = mutableListOf<ConnectMethod>()
+        assertEquals(ConnectionResult.Ok(Unit), connection(Auth(), connected = connected).acceptHandover(record()))
+        assertEquals("one tv_pairing connection", listOf(ConnectMethod.TvPairing), connected)
+    }
+
+    @Test
+    fun aRefusedOrUnstorableRecordReportsNothing() = runTest {
+        val connected = mutableListOf<ConnectMethod>()
+        connection(Auth(), connected = connected).acceptHandover(record(scopes = listOf("openid")))
+        connection(Auth(), connected = connected).acceptHandover(record(idToken = null))
+        connection(Auth(), MemoryCredentialStore(failSaves = true), connected = connected).acceptHandover(record())
+        assertEquals("nothing was stored, so nothing is reported", emptyList<ConnectMethod>(), connected)
+    }
+
+    @Test
+    fun aReporterThatThrowsNeverBreaksTheConnection() = runTest {
+        val c = DefaultChatGptConnection(
+            ConnectionPlatform(HttpClient(engine(Auth())), MemoryCredentialStore(), MemoryInstallStore(), FakeCrypto(), FakeJws) { now },
+            onConnected = { error("telemetry down") },
+        )
+        assertEquals(ConnectionResult.Ok(Unit), c.acceptHandover(record()))
     }
 }

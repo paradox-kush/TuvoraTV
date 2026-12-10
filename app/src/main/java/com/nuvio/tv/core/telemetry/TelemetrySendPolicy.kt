@@ -32,7 +32,10 @@ object TelemetrySendPolicy {
     )
 
     /** One-time funnel events: sent on purpose (a handful per install), never an error, never counted, never a trail. */
-    val explicitSendEvents: Set<String> = setOf(FirstRunFunnel.EVENT)
+    val explicitSendEvents: Set<String> = setOf(FirstRunFunnel.EVENT, ASSISTANT_CONNECTED)
+
+    /** A device stored a ChatGPT connection (`AssistantConnectedTelemetry.EVENT`): a handful per person, always sent. */
+    private const val ASSISTANT_CONNECTED = "assistant_connected"
 
     private const val STUCK_PICTURE = "LIVE_PICTURE_STUCK"
     private const val DECODE_HEALTH = "DECODE_HEALTH_ISSUE"
