@@ -216,7 +216,12 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory, Configurat
         // starts too, so opening a UI attempt here would falsely accumulate startup failures). This
         // only sweeps + decides safe mode; the UI-launch attempt is opened in MainActivity. In safe
         // mode the resolver warm-up + IPTV refresh worker + channel sync withhold their heavy work.
-        com.nuvio.tv.core.journal.StartupJournal.decideStartupMode()
+        // Off Main (12-10 ANR study: the journal's fsync + rename on Main timed out headless starts on slow
+        // flash). Ordering still holds: every reader (isSafeMode, beginAttempt, markUiLaunchStarted) goes
+        // through ensureInitialized(), which waits on the same lock until this decision is persisted.
+        Thread({ com.nuvio.tv.core.journal.StartupJournal.decideStartupMode() }, "startup-journal")
+            .apply { isDaemon = true }
+            .start()
         telemetry.start(BuildConfig.VERSION_NAME)
         val consent = com.nuvio.tv.core.startup.StartupConsentPolicy.initial(
             consentPrefetch.await(com.nuvio.tv.core.startup.StartupConsentPolicy.CONSENT_WAIT_MS)
@@ -321,12 +326,13 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory, Configurat
         registerActivityLifecycleCallbacks(object : android.app.Application.ActivityLifecycleCallbacks {
             private var started = 0
             override fun onActivityStarted(activity: android.app.Activity) {
-                started++
+                if (started++ == 0) com.nuvio.tv.core.analytics.AppExitReporter.recordUiVisible(this@NuvioApplication, true)
                 com.nuvio.tv.core.telemetry.playback.PlaybackTelemetry.multiviewForegrounded()
             }
             override fun onActivityStopped(activity: android.app.Activity) {
                 if (--started <= 0) {
                     started = 0
+                    com.nuvio.tv.core.analytics.AppExitReporter.recordUiVisible(this@NuvioApplication, false)
                     // A multiview session still open now ends because the app left the screen.
                     com.nuvio.tv.core.telemetry.playback.PlaybackTelemetry.multiviewBackgrounded()
                     telemetry.flushHealth()
@@ -491,6 +497,8 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory, Configurat
         ) {
             com.nuvio.tv.core.memory.AppMemory.trimCaches()
         }
+        // Foreground pressure: RUNNING_* trims (delivered below API 34 only) shed caches while on screen.
+        com.nuvio.tv.core.memory.AppMemory.onTrimLevel(level, android.os.Build.VERSION.SDK_INT)
         // Foreground pressure (the RUNNING_* levels, which Android 14+ no longer sends) ends a multiview session as `memory`;
         // UI_HIDDEN / BACKGROUND only mean the app left the screen.
         if (level in android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE..android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL) {

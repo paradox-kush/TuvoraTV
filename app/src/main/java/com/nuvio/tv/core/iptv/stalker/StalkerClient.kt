@@ -257,6 +257,27 @@ class StalkerClient @Inject constructor(
     }
 
     /**
+     * Live channels whose name contains [probe], at most [limit] rows, read from the stored lineup: search never
+     * holds the whole lineup in RAM (IptvLiveSearchSourcePolicy). Throws when the portal's lineup is unavailable,
+     * so a caller can tell a failure from "no matches".
+     */
+    suspend fun searchLiveChannels(acc: XtreamAccount, probe: String, limit: Int): List<XtreamChannel> {
+        if (!ensureLineup(acc)) throw StalkerLineupUnavailableException()   // a failure, never "empty"
+        return contentDb.searchChannels(acc.id, probe, limit).map { r ->
+            XtreamChannel(
+                streamId = r.sid,
+                name = r.name,
+                logo = r.logo?.takeIf { it.isNotBlank() }?.let { absolutize(acc, it) },
+                epgChannelId = r.tvgId,
+                categoryId = r.categoryId,
+                hasArchive = r.hasArchive,
+                catchUpDays = r.archiveDays,
+                streamUrl = ""   // create_link resolves the real single-use URL at play time
+            )
+        }
+    }
+
+    /**
      * Ensures a fresh (<=[LINEUP_TTL_MS]) live lineup for [acc] is stored in [contentDb],
      * mirroring it when stale: genres + the WHOLE lineup in ONE `get_all_channels` (what every real
      * MAG client uses; TiviMate's playlist add does exactly this — research/iptv-catalog-loading.md).

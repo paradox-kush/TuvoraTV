@@ -676,6 +676,23 @@ class IptvContentDb internal constructor(
         }
     }
 
+    /**
+     * Every channel of the playlist, a cursor row at a time, in playlist order: [sink] gets (sid, name, tvg-id,
+     * has-archive) and the row is garbage after it — the lineup never exists in heap as one list (a p90 lineup is
+     * ~57k channels). Returns how many rows were delivered.
+     */
+    suspend fun forEachChannelRow(playlistId: String, sink: (sid: Int, name: String, tvgId: String?, hasArchive: Boolean) -> Unit): Int = withContext(Dispatchers.IO) {
+        val (where, args) = catFilter(playlistId, null)
+        var n = 0
+        db.rawQuery("SELECT sid, name, tvg_id, tv_archive FROM channels WHERE $where ORDER BY ord, sid", args).use { c ->
+            while (c.moveToNext()) {
+                sink(c.getInt(0), c.getString(1), c.getStringOrNull(2), c.getInt(3) > 0)
+                n++
+            }
+        }
+        n
+    }
+
     /** [categoryId] null = every channel in the playlist. */
     suspend fun channelsFor(playlistId: String, categoryId: String?): List<ContentChannel> = withContext(Dispatchers.IO) {
         val (where, args) = catFilter(playlistId, categoryId)

@@ -41,7 +41,8 @@ internal class StartupJournalController(
 
     val isHealthy: Boolean get() { ensureInitialized(); return healthy }
     val currentRunId: Long get() { ensureInitialized(); return runId }
-    val isSafeMode: Boolean get() { ensureInitialized(); return safeMode }
+    /** Decides on first ask (idempotent), so a reader racing the off-Main startup decision never sees the default. */
+    val isSafeMode: Boolean get() = decideStartupMode()
 
     fun ensureInitialized() {
         if (initialized) return
