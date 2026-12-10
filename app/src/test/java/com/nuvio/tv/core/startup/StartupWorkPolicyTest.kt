@@ -24,7 +24,7 @@ class StartupWorkPolicyTest {
             StartupTask.STARTUP_SYNC, StartupTask.REALTIME_SYNC, StartupTask.DEVICE_CLAIM,
             StartupTask.XTREAM_MATCH_WARMUP, StartupTask.REC_EVENT_LOGGER, StartupTask.M3U_REKEY,
             StartupTask.SERVER_USER_STATE, StartupTask.TV_CHANNEL_SYNC, StartupTask.CALENDAR_HOME_ROW,
-            StartupTask.DOWNLOADS_RESUME,
+            StartupTask.DOWNLOADS_RESUME, StartupTask.TRACKER_SIGN_INS,
         ).forEach { assertTrue("$it must wait for a UI start", it in firstUi) }
     }
 

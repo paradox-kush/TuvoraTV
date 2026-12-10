@@ -1,5 +1,8 @@
 package com.nuvio.tv.data.simkl
 
+import com.nuvio.tv.core.trackersync.TrackerKind
+import com.nuvio.tv.core.trackersync.TrackerSignIn
+import com.nuvio.tv.core.trackersync.TrackerSignInEventsAccess
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
@@ -90,6 +93,8 @@ class SimklAuthRepository(
             } catch (_: Throwable) {
                 Unit
             }
+            // Tuvora: kept in the account when this profile keeps tracker sign-ins (no-op otherwise).
+            currentSignIn()?.let { TrackerSignInEventsAccess.current().signedIn(TrackerKind.SIMKL, authScope.profileId, it) }
             return@withLock SimklPinPollResult.Authorized
         }
         if (payload.result == "KO") return@withLock SimklPinPollResult.Pending
@@ -193,7 +198,44 @@ class SimklAuthRepository(
 
     fun cancelPinAuth() = storage.clearPinSession()
 
-    fun disconnect() = storage.clearAuth()
+    fun disconnect(): Boolean {
+        val scope = storage.currentScope()
+        val cleared = storage.clearAuth(scope = scope)
+        if (cleared) TrackerSignInEventsAccess.current().signedOut(TrackerKind.SIMKL, scope.profileId)
+        return cleared
+    }
+
+    /** Tuvora: this device's Simkl sign-in (active profile) as the neutral type the keep-sign-ins feature moves. */
+    fun currentSignIn(): TrackerSignIn? {
+        val token = storage.accessToken()?.takeIf(String::isNotBlank) ?: return null
+        val state = storage.state.value
+        return TrackerSignIn(
+            accessToken = token,
+            refreshToken = null,
+            issuedAtEpochSec = null,
+            expiresInSec = null,
+            userId = state.accountId?.toString(),
+            username = state.username
+        )
+    }
+
+    /**
+     * Tuvora: install a Simkl sign-in restored from the account or received from the phone, then read its identity.
+     * Not reported back as a new sign-in. False when the active profile changed first.
+     */
+    suspend fun installSignIn(profileId: Int, accessToken: String): Boolean {
+        val scope = storage.currentScope()
+        if (scope.profileId != profileId) return false
+        if (!storage.completePinAuthorization(accessToken, scope)) return false
+        try {
+            refreshUserSettings(scope = scope)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Throwable) {
+            Unit
+        }
+        return true
+    }
 
     private suspend fun executeAuthRequest(request: SimklApiRequest): SimklApiResponse = try {
         apiClient.execute(request)

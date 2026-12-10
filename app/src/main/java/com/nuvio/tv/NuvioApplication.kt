@@ -102,6 +102,7 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory, Configurat
     @Inject lateinit var serverRepository: dagger.Lazy<com.nuvio.tv.data.mediaserver.ServerRepository>
     @Inject lateinit var xtreamAccountStore: dagger.Lazy<com.nuvio.tv.data.local.XtreamAccountStore>
     @Inject lateinit var deviceClaimCoordinator: dagger.Lazy<com.nuvio.tv.core.iptv.DeviceClaimCoordinator>
+    @Inject lateinit var trackerSignInService: dagger.Lazy<com.nuvio.tv.core.trackersync.TrackerSignInService>
     @Inject lateinit var recordingsPort: com.nuvio.tv.core.recordings.api.RecordingsPort
     @Inject lateinit var downloadsPort: dagger.Lazy<com.nuvio.tv.core.downloads.api.DownloadsPort>
     @Inject lateinit var recordingRules: dagger.Lazy<com.nuvio.tv.core.recordings.api.RecordingRulesPort>
@@ -183,6 +184,9 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory, Configurat
         MemoryBudget.init(this)
         super.onCreate()
         appForegroundTracker.register(this)
+        // Keep tracker sign-ins: a lazy proxy only (the graph is built on the first Trakt/Simkl event, e.g. a headless
+        // token refresh, which must still reach the kept copy).
+        com.nuvio.tv.core.trackersync.TrackerSignInService.registerEvents(trackerSignInService)
         com.nuvio.tv.data.mediaserver.ServerMediaRouting.router = com.nuvio.tv.data.mediaserver.ServerMediaRouter(serverTrust)
         // Unverified TLS for playback is an IPTV-panel-only fallback; a media-server host is never eligible.
         com.nuvio.tv.core.contracts.PlaybackTrustHosts.registerMediaServerHostPredicate("servers") { host ->
@@ -462,6 +466,8 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory, Configurat
                 }
             // B205: a setup code redeemed with no account is claimed when a real account signs in (and at app start).
             com.nuvio.tv.core.startup.StartupTask.DEVICE_CLAIM -> deviceClaimCoordinator.get().start(analyticsConsentScope)
+            // Restores a Trakt/Simkl sign-in kept in the account when this profile has none (opt-in per profile).
+            com.nuvio.tv.core.startup.StartupTask.TRACKER_SIGN_INS -> trackerSignInService.get().start()
             // Restores anything a previous process left unsent and starts the flush timer. Guarded
             // because nothing about recommendation telemetry may ever prevent the app from starting.
             com.nuvio.tv.core.startup.StartupTask.REC_EVENT_LOGGER -> { runCatching { recEventLogger.get().start() } }

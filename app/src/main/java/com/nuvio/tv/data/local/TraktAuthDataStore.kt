@@ -127,6 +127,34 @@ class TraktAuthDataStore @Inject constructor(
         }
     }
 
+    /** Tuvora: the profile the store currently writes to (the tracker sign-in events name it). */
+    val activeProfileId: Int
+        get() = profileManager.activeProfileId.value
+
+    /**
+     * Tuvora ("Keep tracker sign-ins in my Tuvora account"): install a sign-in restored from the account or received
+     * from the phone. Writes [profileId]'s store, so a profile switch mid-call cannot land it on another profile.
+     */
+    suspend fun saveRestoredToken(
+        profileId: Int,
+        accessToken: String,
+        refreshToken: String,
+        createdAt: Long,
+        expiresIn: Int,
+        username: String?,
+        userSlug: String?
+    ) {
+        store(profileId).edit { preferences ->
+            preferences[accessTokenKey] = accessToken
+            preferences[refreshTokenKey] = refreshToken
+            preferences[tokenTypeKey] = "bearer"
+            preferences[createdAtKey] = createdAt
+            preferences[expiresInKey] = normalizeTraktTokenLifetimeSeconds(expiresIn)
+            if (username.isNullOrBlank()) preferences.remove(usernameKey) else preferences[usernameKey] = username
+            if (userSlug.isNullOrBlank()) preferences.remove(userSlugKey) else preferences[userSlugKey] = userSlug
+        }
+    }
+
     suspend fun saveUser(username: String?, userSlug: String?) {
         store().edit { preferences ->
             if (username.isNullOrBlank()) {

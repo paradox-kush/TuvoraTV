@@ -1,5 +1,9 @@
 package com.nuvio.tv.data.simkl
 
+import com.nuvio.tv.core.trackersync.TrackerKind
+import com.nuvio.tv.core.trackersync.TrackerSignIn
+import com.nuvio.tv.core.trackersync.TrackerSignInEvents
+import com.nuvio.tv.core.trackersync.TrackerSignInEventsAccess
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.runTest
@@ -56,6 +60,62 @@ class SimklAuthRepositoryTest {
         assertEquals("viewer", harness.storage.state.value.username)
         assertEquals(42L, harness.storage.state.value.accountId)
         assertEquals("Bearer secret-token", harness.engine.requests.last().headers["Authorization"])
+    }
+
+    @Test
+    fun `approved pin and disconnect are reported to the keep-sign-ins feature`() = runTest {
+        val events = RecordingTrackerEvents()
+        TrackerSignInEventsAccess.register(events)
+        try {
+            val harness = Harness(
+                response(200, """{"result":"OK","access_token":"secret-token"}"""),
+                response(200, """{"user":{"name":"viewer"},"account":{"id":42}}""")
+            )
+            harness.storage.savePinSession(session())
+
+            harness.repository.pollPin()
+            harness.repository.disconnect()
+
+            assertEquals(
+                "sign-in then sign-out, on the active profile",
+                listOf("signedIn:SIMKL:1:secret-token:42", "signedOut:SIMKL:1"),
+                events.calls
+            )
+        } finally {
+            TrackerSignInEventsAccess.register(RecordingTrackerEvents())
+        }
+    }
+
+    @Test
+    fun `a restored sign-in is installed without being reported as a new sign-in`() = runTest {
+        val events = RecordingTrackerEvents()
+        TrackerSignInEventsAccess.register(events)
+        try {
+            val harness = Harness(response(200, """{"user":{"name":"viewer"},"account":{"id":42}}"""))
+
+            assertTrue("installed", harness.repository.installSignIn(profileId = 1, accessToken = "kept-token"))
+            assertFalse("another profile is refused", harness.repository.installSignIn(profileId = 2, accessToken = "x"))
+
+            assertEquals("token stored", "kept-token", harness.storage.accessToken())
+            assertEquals("identity read", "viewer", harness.storage.state.value.username)
+            assertEquals("no event", emptyList<String>(), events.calls)
+        } finally {
+            TrackerSignInEventsAccess.register(RecordingTrackerEvents())
+        }
+    }
+
+    private class RecordingTrackerEvents : TrackerSignInEvents {
+        val calls = mutableListOf<String>()
+        override fun signedIn(kind: TrackerKind, profileId: Int, signIn: TrackerSignIn) {
+            calls += "signedIn:$kind:$profileId:${signIn.accessToken}:${signIn.userId}"
+        }
+        override fun refreshed(kind: TrackerKind, profileId: Int, signIn: TrackerSignIn, previousRefreshToken: String) {
+            calls += "refreshed:$kind:$profileId"
+        }
+        override fun signedOut(kind: TrackerKind, profileId: Int) { calls += "signedOut:$kind:$profileId" }
+        override fun rejected(kind: TrackerKind, profileId: Int, rejectedAccessToken: String) {
+            calls += "rejected:$kind:$profileId:$rejectedAccessToken"
+        }
     }
 
     @Test
