@@ -418,6 +418,8 @@ open class MainActivity : ComponentActivity() {
         // "reached interactive" attempt now. Idempotent per process, so a config-change recreate
         // does not re-open it. markInteractiveReached() fires from the first screen breadcrumb.
         com.nuvio.tv.core.journal.StartupJournal.markUiLaunchStarted()
+        // First claimant wins: a UI launch claims start_kind before any job that runs in this process.
+        com.nuvio.tv.core.analytics.AppExitReporter.recordStartKind(this, com.nuvio.tv.core.analytics.StartKind.UI)
         isFirstResumeAfterCreate = true
         sportsAlertController.replaySink = { dispatchKeyEventToApp(it) }
         window?.setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
