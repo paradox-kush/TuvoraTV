@@ -4119,7 +4119,10 @@
     <string name="iptv_setup_checking">Checking your code\u2026</string>
     <string name="iptv_setup_preview_title">Set up from %1$s</string>
     <string name="iptv_setup_will_add">Will be added</string>
-    <string name="iptv_setup_addons">Also adds %1$s</string>
+    <plurals name="iptv_setup_addons_count">
+        <item quantity="one">%1$d add-on: %2$s</item>
+        <item quantity="other">%1$d add-ons: %2$s</item>
+    </plurals>
     <string name="iptv_setup_add_to_profile">Add to profile</string>
     <string name="iptv_setup_add_to">Add to %1$s</string>
     <string name="iptv_setup_add_to_device">Add to this device</string>

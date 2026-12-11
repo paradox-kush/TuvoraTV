@@ -103,6 +103,33 @@ class ProviderSetupModelsTest {
     }
 
     @Test
+    fun `addons_total counts add-ons beyond the names the server lists`() {
+        val names = (1..8).joinToString(",") { """{"name":"A$it"}""" }
+        val p = SetupPreview.fromJson(Json.parseToJsonElement("""{"preview":{"provider_name":"Acme","addons":[$names],"addons_total":12}}"""))!!
+        assertEquals("server total wins over the capped list", 12, p.addonsTotal)
+        assertEquals(8, p.addons.size)
+        assertEquals("A1, A2, A3, A4, A5, A6, A7, A8\u2026", p.addonNamesLine())
+    }
+
+    @Test
+    fun `without addons_total the count falls back to the names given`() {
+        val p = SetupPreview.fromJson(Json.parseToJsonElement("""{"preview":{"provider_name":"Acme","addons":["Cinemeta","Torrentio"]}}"""))!!
+        assertEquals("older server: count is the list length", 2, p.addonsTotal)
+        assertEquals("no ellipsis when every add-on is named", "Cinemeta, Torrentio", p.addonNamesLine())
+    }
+
+    @Test
+    fun `a bad addons_total never counts below the names given`() {
+        fun total(raw: String) = SetupPreview.fromJson(Json.parseToJsonElement(
+            """{"preview":{"provider_name":"Acme","addons":["A","B","C"],"addons_total":$raw}}"""))!!.addonsTotal
+        assertEquals("smaller than the list", 3, total("1"))
+        assertEquals("negative", 3, total("-4"))
+        assertEquals("a string is not a count", 3, total("\"12\""))
+        assertEquals("null", 3, total("null"))
+        assertEquals("fractional", 3, total("4.5"))
+    }
+
+    @Test
     fun `a provider name that is only invisible characters is no preview`() {
         assertNull(SetupPreview.fromJson(Json.parseToJsonElement("""{"preview":{"provider_name":"\u202E\u200B"}}""")))
     }

@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -391,7 +392,8 @@ private fun PreviewPane(ui: SetupCodeUiState, vm: IptvSetupCodeViewModel) {
         }
         // Store builds hide add-ons: the preview must not name any (decision 6.5).
         if (AppFeaturePolicy.addonsEnabled && preview.addons.isNotEmpty()) {
-            Text(stringResource(R.string.iptv_setup_addons, preview.addons.joinToString(", ")), fontSize = 18.sp, color = NuvioTheme.colors.TextSecondary)
+            // The server names the first few and sends the total: "12 add-ons: a, b, c…".
+            Text(pluralStringResource(R.plurals.iptv_setup_addons_count, preview.addonsTotal, preview.addonsTotal, preview.addonNamesLine()), fontSize = 18.sp, color = NuvioTheme.colors.TextSecondary)
         }
         ui.message?.let { Text(setupMessageText(it), fontSize = 18.sp, color = NuvioTheme.colors.Error) }
         // Signed out there is no account to pick a profile for: the playlists go to this device (active profile).
