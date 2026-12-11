@@ -168,7 +168,9 @@ internal class CatchUpReplayAdapter(
     }
 
     /** What the seek bar shows for a player reading; [playerDurationMs] unknown (<= 0) stays unknown. */
-    data class BarReading(val positionMs: Long, val durationMs: Long, val bufferedMs: Long, val programmeLengthMs: Long?)
+    data class BarReading(val positionMs: Long, val durationMs: Long, val bufferedMs: Long, val programmeLengthMs: Long?,
+        /** UX280: wall-clock start of the programme being watched; null outside a continuing replay. */
+        val programmeStartMs: Long? = null)
 
     fun barReading(playerPositionMs: Long, playerDurationMs: Long, playerBufferedMs: Long, nowMs: Long): BarReading {
         val bar = replayBar(nowMs)
@@ -178,6 +180,7 @@ internal class CatchUpReplayAdapter(
             durationMs = CatchUpPlaybackPolicy.barDurationMs(playerDurationMs, bar),
             bufferedMs = CatchUpPlaybackPolicy.barPositionMs(playerBufferedMs, bar),
             programmeLengthMs = bar.programmeLengthMs,
+            programmeStartMs = continuation?.playing?.startMs,
         )
     }
 

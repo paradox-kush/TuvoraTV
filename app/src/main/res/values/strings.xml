@@ -2042,6 +2042,15 @@
     <string name="parental_severity_moderate">Moderate</string>
     <string name="parental_severity_mild">Mild</string>
     <string name="player_ends_at">Ends at %1$s</string>
+    <!-- Tuvora: UX280 replay clock (DR-66) -->
+    <string name="player_replay_aired">Replay · aired %1$s</string>
+    <string name="player_replay_yesterday_at">Yesterday %1$s</string>
+    <string name="player_replay_day_time">%1$s %2$s</string>
+    <plurals name="player_replay_left">
+        <item quantity="one">%1$d min left</item>
+        <item quantity="other">%1$d min left</item>
+    </plurals>
+    <string name="player_replay_less_than_minute">Less than 1 min left</string>
     <string name="player_live_watched">LIVE  %1$s</string>
     <!-- Season/episode code shown in player UI (e.g. S01E02). %1$d = season, %2$d = episode. -->
     <string name="season_episode_format">S%1$d E%2$d</string>
@@ -3738,7 +3747,7 @@
     <string name="player_error_stream_provider_firewall">\n\nYour provider\'s firewall blocked this stream. Set a custom User-Agent for this playlist (for example VLC), or ask your provider to allow this device.</string>
     <string name="player_error_stream_connection_limit">\n\nToo many connections on this account. Close the stream on another device, or try again in a minute.</string>
     <string name="home_empty_iptv_hint">No content yet. Add an IPTV playlist or connect a media server in Settings to get started.</string>
-    <string name="home_empty_playlist_present_hint">Nothing to show yet. Your playlist\'s channels, movies, and series are in the IPTV tab, and Search finds them too.</string>
+    <string name="home_empty_playlist_present_hint">Nothing to show yet. Your playlist\'s channels, movies, and series are in IPTV, and Search finds them too.</string>
     <string name="theme_color_marigold">Marigold</string>
     <string name="iptv_pairing_entry_title">Add from phone</string>
     <string name="iptv_pairing_entry_subtitle">Scan a QR on your phone and enter a playlist — no typing on the TV</string>
@@ -4053,7 +4062,7 @@
     <string name="iptv_card_refresh_partial">Only part updated. Press OK to try again.</string>
     <string name="iptv_card_refresh_slow">Still working in the background. Check back in a few minutes.</string>
     <string name="iptv_card_refresh_cooldown">Please wait a minute before refreshing again.</string>
-    <string name="iptv_card_refresh_reload_on_open">Reloads each time you open it in the IPTV tab.</string>
+    <string name="iptv_card_refresh_reload_on_open">Reloads each time you open it in IPTV.</string>
     <string name="iptv_card_refresh_needs_file">No copy of the file here. Re-import it to update.</string>
     <string name="iptv_card_rematch">Re-match catalog</string>
     <string name="iptv_card_rematch_sub">Re-check missing titles</string>

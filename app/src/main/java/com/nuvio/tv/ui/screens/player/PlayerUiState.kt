@@ -321,7 +321,9 @@ data class PlaybackTimelineState(
     /** Wall-clock time spent playing the current live stream. */
     val watchedDurationMs: Long = 0L,
     /** A re-based catch-up bar: the programme's own length, which "Ends at" counts down. Null elsewhere. */
-    val programmeLengthMs: Long? = null
+    val programmeLengthMs: Long? = null,
+    /** UX280: wall-clock start of the replayed programme, for the clock block's "Replay · aired …". Null elsewhere. */
+    val replayAiredStartMs: Long? = null
 )
 
 data class TrackInfo(

@@ -441,7 +441,8 @@ class PlayerRuntimeController(
         bufferedPosition: Long = _playbackTimeline.value.bufferedPosition,
         isLive: Boolean = _playbackTimeline.value.isLive,
         watchedDurationMs: Long = _playbackTimeline.value.watchedDurationMs,
-        programmeLengthMs: Long? = _playbackTimeline.value.programmeLengthMs
+        programmeLengthMs: Long? = _playbackTimeline.value.programmeLengthMs,
+        replayAiredStartMs: Long? = _playbackTimeline.value.replayAiredStartMs
     ) {
         if (_uiState.value.isLive != isLive) {
             val speedOffered = LiveSpeedPolicy.vodPlayerOffers(isLive, catchUpReplay.isCatchUp)
@@ -460,7 +461,8 @@ class PlayerRuntimeController(
                 bufferedPosition = bufferedPosition.coerceAtLeast(0L),
                 isLive = isLive,
                 watchedDurationMs = watchedDurationMs.coerceAtLeast(0L),
-                programmeLengthMs = programmeLengthMs
+                programmeLengthMs = programmeLengthMs,
+                replayAiredStartMs = replayAiredStartMs
             )
         }
     }
@@ -494,7 +496,8 @@ class PlayerRuntimeController(
             bufferedPosition = bar.bufferedMs,
             isLive = isLive,
             watchedDurationMs = watched,
-            programmeLengthMs = bar.programmeLengthMs
+            programmeLengthMs = bar.programmeLengthMs,
+            replayAiredStartMs = bar.programmeStartMs
         )
     }
 

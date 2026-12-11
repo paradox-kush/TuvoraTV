@@ -3659,7 +3659,9 @@ private fun PlayerClockOverlay(
     duration: Long,
     playbackSpeed: Float,
     isLive: Boolean = false,
-    programmeLengthMs: Long? = null
+    programmeLengthMs: Long? = null,
+    // Tuvora: UX280 replay clock (DR-66)
+    replayAiredStartMs: Long? = null
 ) {
     var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
     val context = LocalContext.current
@@ -3689,17 +3691,21 @@ private fun PlayerClockOverlay(
             .padding(horizontal = NuvioTheme.spacing.xxs, vertical = NuvioTheme.spacing.xxs),
         horizontalAlignment = Alignment.End
     ) {
+        // Tuvora: UX280 replay clock (DR-66)
+        val replayLines = if (replayAiredStartMs != null && programmeLengthMs != null) {
+            catchUpClockLines(context, replayAiredStartMs, nowMs, programmeLengthMs, currentPosition, playbackSpeed)
+        } else null
         Text(
-            text = timeFormatter.format(Date(nowMs)),
+            text = replayLines?.first ?: timeFormatter.format(Date(nowMs)),
             style = MaterialTheme.typography.bodyMedium.copy(
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold
             ),
             color = Color.White.copy(alpha = 0.96f)
         )
-        if (!isLive) {
+        if (replayLines != null || !isLive) {
             Text(
-                text = stringResource(R.string.player_ends_at, endTimeText),
+                text = replayLines?.second ?: stringResource(R.string.player_ends_at, endTimeText),
                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 10.sp),
                 color = Color.White.copy(alpha = 0.78f)
             )
@@ -3716,7 +3722,8 @@ private fun PlayerClockOverlayHost(viewModel: PlayerViewModel, playbackSpeed: Fl
         duration = playbackTimeline.duration,
         playbackSpeed = playbackSpeed,
         isLive = playbackTimeline.isLive,
-        programmeLengthMs = playbackTimeline.programmeLengthMs
+        programmeLengthMs = playbackTimeline.programmeLengthMs,
+        replayAiredStartMs = playbackTimeline.replayAiredStartMs // Tuvora: UX280 replay clock (DR-66)
     )
 }
 

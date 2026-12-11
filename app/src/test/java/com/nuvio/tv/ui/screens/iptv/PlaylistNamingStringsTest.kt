@@ -57,4 +57,11 @@ class PlaylistNamingStringsTest {
         listOf("\"Add IPTV account\"", "\"Sources on this device\"", "\"Add IPTV provider\"", "\"Add account\"", "\"Source Type\"")
             .forEach { lit -> assertTrue("hard-coded literal $lit still in code", lit !in code) }
     }
+
+    @Test
+    fun `no fork string uses the wrong noun for a level`() {
+        // UX390 / DR-41: IPTV is the section (never "the IPTV tab"); a playlist is not an account or provider.
+        val bad = Regex("""IPTV tab|IPTV account|IPTV provider|Xtream account""", RegexOption.IGNORE_CASE)
+        strings().forEach { (key, text) -> assertTrue("$key says '$text'", !bad.containsMatchIn(text)) }
+    }
 }
