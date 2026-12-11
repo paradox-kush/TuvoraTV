@@ -353,7 +353,7 @@ internal fun MultiviewScreen(
             )
             MultiviewTileMenu(
                 title = menuTile.name ?: stringResource(R.string.multiview_empty_tile),
-                caption = menuTile.failure?.takeIf { menuTile.status == TileStatus.FAILED }?.text,
+                caption = menuTile.takeIf { it.status == TileStatus.FAILED }?.let { failureBodyText(it) },
                 items = items,
                 entryItem = menuEntryItem,
                 layoutLabel = layoutFamilyLabel(MultiviewLayoutPolicy.familyOf(state.layout)),
@@ -378,6 +378,7 @@ internal fun MultiviewScreen(
                             restoreFocus()
                         }
                         TileMenuItem.ADD_ANOTHER -> controller.addSlot()?.let(::openPicker)
+                        TileMenuItem.GRID_FULL -> Unit // a caption, never a focus target
                         TileMenuItem.CHANGE_LAYOUT -> layoutOpen = true
                         TileMenuItem.EXIT -> { menuSlot = null; leave() }
                     }

@@ -1,5 +1,8 @@
 package com.nuvio.tv.core.multiview
 
+import androidx.annotation.StringRes
+import com.nuvio.tv.R
+
 /** What went wrong on a tile, as the player layer reports it. No exception messages, hosts or URLs. */
 internal sealed interface TileSignal {
     data class Http(val status: Int) : TileSignal
@@ -29,41 +32,53 @@ internal sealed interface TileSignal {
 internal enum class TileAction { RETRY, REPLACE, OPEN_IN_PLAYER, REMOVE }
 
 /**
- * A typed tile failure. [shortTitle] is what fits on a small tile; [text] is the fact (kept exactly). [actions] is the
- * failed tile's menu in order, and its first entry is the [primary] action: what OK on the tile does.
+ * A typed tile failure. [titleRes] is what fits on a small tile; [bodyRes] is the fact, a format string that takes the
+ * playlist's name as `%1$s` when [namesPlaylist] is true (device facts name no playlist). [actions] is the failed
+ * tile's menu in order, and its first entry is the [primary] action: what OK on the tile does.
  */
-internal enum class TileFailure(val shortTitle: String, val text: String, val actions: List<TileAction>) {
+internal enum class TileFailure(
+    @StringRes val titleRes: Int,
+    @StringRes val bodyRes: Int,
+    val namesPlaylist: Boolean,
+    val actions: List<TileAction>,
+) {
     ProviderRefused(
-        "The provider said no",
-        "The provider refused this stream, maybe a connection limit.",
+        R.string.multiview_fail_refused_title,
+        R.string.multiview_fail_refused_body,
+        true,
         listOf(TileAction.RETRY, TileAction.REPLACE, TileAction.OPEN_IN_PLAYER, TileAction.REMOVE),
     ),
     DecoderUnavailable(
-        "Out of video decoders",
-        "This device ran out of video decoders for this one.",
+        R.string.multiview_fail_decoder_title,
+        R.string.multiview_fail_decoder_body,
+        false,
         listOf(TileAction.RETRY, TileAction.REPLACE, TileAction.OPEN_IN_PLAYER, TileAction.REMOVE),
     ),
     NoData(
-        "No data",
-        "The stream stopped sending data.",
+        R.string.multiview_fail_nodata_title,
+        R.string.multiview_fail_nodata_body,
+        true,
         listOf(TileAction.RETRY, TileAction.REPLACE, TileAction.OPEN_IN_PLAYER, TileAction.REMOVE),
     ),
     /** Tile mode is Media3 only; the full player has one more engine to try, so it is this failure's main action. */
     Unsupported(
-        "Can't play this format here",
-        "This device can't play this stream's format.",
+        R.string.multiview_fail_format_title,
+        R.string.multiview_fail_format_body,
+        false,
         listOf(TileAction.OPEN_IN_PLAYER, TileAction.REPLACE, TileAction.REMOVE),
     ),
     Network(
-        "Can't reach the provider",
-        "Couldn't reach the provider.",
+        R.string.multiview_fail_network_title,
+        R.string.multiview_fail_network_body,
+        true,
         listOf(TileAction.RETRY, TileAction.REPLACE, TileAction.OPEN_IN_PLAYER, TileAction.REMOVE),
     ),
 
     /** The provider answered 404 or 410: it was reached and says the stream is not there. Retrying the same link won't help. */
     StreamGone(
-        "Channel not found",
-        "The provider says this stream doesn't exist.",
+        R.string.multiview_fail_gone_title,
+        R.string.multiview_fail_gone_body,
+        true,
         listOf(TileAction.REPLACE, TileAction.REMOVE),
     ),
 
@@ -72,15 +87,17 @@ internal enum class TileFailure(val shortTitle: String, val text: String, val ac
      * UNAVAILABLE). A fact about the playlist, not the stream: the provider was never asked, so nothing here retries.
      */
     ChannelUnavailable(
-        "Not in your playlist anymore",
-        "This channel is no longer in the playlist.",
+        R.string.multiview_fail_unavailable_title,
+        R.string.multiview_fail_unavailable_body,
+        true,
         listOf(TileAction.REPLACE, TileAction.REMOVE),
     ),
 
     /** Honest catch-all: the cause is not one of the above. Never presented as a decoder problem. */
     Other(
-        "Couldn't open this one",
-        "Something went wrong opening this stream.",
+        R.string.multiview_fail_other_title,
+        R.string.multiview_fail_other_body,
+        true,
         listOf(TileAction.RETRY, TileAction.REPLACE, TileAction.OPEN_IN_PLAYER, TileAction.REMOVE),
     );
 

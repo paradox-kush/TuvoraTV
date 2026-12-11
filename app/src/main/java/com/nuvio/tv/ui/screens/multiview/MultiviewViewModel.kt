@@ -9,6 +9,7 @@ import com.nuvio.tv.core.analytics.AppExitReporter
 import com.nuvio.tv.core.telemetry.playback.PlaybackTelemetry
 import com.nuvio.tv.core.iptv.XtreamAccount
 import com.nuvio.tv.core.iptv.XtreamItemRegistry
+import com.nuvio.tv.core.iptv.PlaylistDisplayPolicy
 import com.nuvio.tv.core.multiview.DecoderCeilingStore
 import com.nuvio.tv.core.multiview.DecoderFactsPort
 import com.nuvio.tv.core.multiview.MemoryClass
@@ -128,6 +129,7 @@ internal class MultiviewViewModel @Inject constructor(
         },
         nameLookup = ::channelName,
         programmeLookup = ::channelProgrammes,
+        playlistLookup = ::playlistOf,
     ).also { controllerRef = it }
 
     /** The channel's name from the registry the guide fills, then the catalogs this device holds. No network. */
@@ -136,6 +138,14 @@ internal class MultiviewViewModel @Inject constructor(
         val parsed = XtreamItemRegistry.parseId(key)?.takeIf { it.kind == "live" } ?: return null
         val streamId = parsed.streamId.toIntOrNull() ?: return null
         return displayLookup.display(parsed.accountId, com.nuvio.tv.core.iptv.XtreamKind.LIVE, streamId)?.name
+    }
+
+    /** The playlist a channel key belongs to, for failure text: its name when it has one worth showing, else its position. */
+    private fun playlistOf(key: String): TilePlaylist? {
+        val accountId = XtreamItemRegistry.parseId(key)?.accountId ?: return null
+        val all = accounts.value
+        val index = all.indexOfFirst { it.id == accountId }.takeIf { it >= 0 } ?: return null
+        return TilePlaylist(PlaylistDisplayPolicy.labelOrNull(all[index].name), index + 1)
     }
 
     /** The channel's stored programmes, read the way the guide reads them (stored table, XMLTV match, Stalker bulk). */

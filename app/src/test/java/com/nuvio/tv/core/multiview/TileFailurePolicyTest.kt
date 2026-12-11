@@ -1,5 +1,6 @@
 package com.nuvio.tv.core.multiview
 
+import com.nuvio.tv.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -31,7 +32,7 @@ class TileFailurePolicyTest {
 
     @Test
     fun `a stream that is gone offers replace and remove and no retry`() {
-        assertEquals("The provider says this stream doesn't exist.", TileFailure.StreamGone.text)
+        assertEquals(R.string.multiview_fail_gone_body, TileFailure.StreamGone.bodyRes)
         assertEquals(listOf(TileAction.REPLACE, TileAction.REMOVE), TileFailure.StreamGone.actions)
         assertFalse("no retry", TileAction.RETRY in TileFailure.StreamGone.actions)
     }
@@ -65,7 +66,7 @@ class TileFailurePolicyTest {
     @Test
     fun `unknown signal is the generic failure with plain text and retry`() {
         assertEquals(TileFailure.Other, c(TileSignal.Unknown))
-        assertEquals("Something went wrong opening this stream.", TileFailure.Other.text)
+        assertEquals(R.string.multiview_fail_other_body, TileFailure.Other.bodyRes)
         assertEquals(
             listOf(TileAction.RETRY, TileAction.REPLACE, TileAction.OPEN_IN_PLAYER, TileAction.REMOVE),
             TileFailure.Other.actions,
@@ -75,8 +76,8 @@ class TileFailurePolicyTest {
     @Test
     fun `a channel missing from the playlist is its own failure with replace as the main action`() {
         assertEquals(TileFailure.ChannelUnavailable, c(TileSignal.ChannelUnavailable))
-        assertEquals("This channel is no longer in the playlist.", TileFailure.ChannelUnavailable.text)
-        assertEquals("Not in your playlist anymore", TileFailure.ChannelUnavailable.shortTitle)
+        assertEquals(R.string.multiview_fail_unavailable_body, TileFailure.ChannelUnavailable.bodyRes)
+        assertEquals(R.string.multiview_fail_unavailable_title, TileFailure.ChannelUnavailable.titleRes)
         assertEquals(listOf(TileAction.REPLACE, TileAction.REMOVE), TileFailure.ChannelUnavailable.actions)
         assertEquals("main action", TileAction.REPLACE, TileFailure.ChannelUnavailable.primary)
         assertFalse("never retried on a timer", TileFailurePolicy.autoRetryAllowed(TileFailure.ChannelUnavailable))
@@ -107,8 +108,21 @@ class TileFailurePolicyTest {
     }
 
     @Test
-    fun `every failure has a short title for small tiles`() {
-        TileFailure.entries.forEach { assertTrue("$it", it.shortTitle.isNotBlank() && it.shortTitle.length < it.text.length) }
+    fun `every failure maps to its own title and body resources`() {
+        val titles = TileFailure.entries.map { it.titleRes }
+        val bodies = TileFailure.entries.map { it.bodyRes }
+        assertEquals("titles are distinct", titles.size, titles.toSet().size)
+        assertEquals("bodies are distinct", bodies.size, bodies.toSet().size)
+    }
+
+    @Test
+    fun `the provider side failures name the playlist and the device facts do not`() {
+        listOf(
+            TileFailure.Network, TileFailure.ProviderRefused, TileFailure.NoData,
+            TileFailure.StreamGone, TileFailure.ChannelUnavailable, TileFailure.Other,
+        ).forEach { assertTrue("$it names the playlist", it.namesPlaylist) }
+        listOf(TileFailure.DecoderUnavailable, TileFailure.Unsupported)
+            .forEach { assertFalse("$it is a device fact", it.namesPlaylist) }
     }
 
     @Test
@@ -120,21 +134,28 @@ class TileFailurePolicyTest {
     }
 
     @Test
-    fun `text and actions follow the design table`() {
-        assertEquals("The provider refused this stream, maybe a connection limit.", TileFailure.ProviderRefused.text)
+    fun `titles bodies and actions follow the UX387 table`() {
         val retryFirst = listOf(TileAction.RETRY, TileAction.REPLACE, TileAction.OPEN_IN_PLAYER, TileAction.REMOVE)
+        assertEquals(R.string.multiview_fail_refused_title, TileFailure.ProviderRefused.titleRes)
+        assertEquals(R.string.multiview_fail_refused_body, TileFailure.ProviderRefused.bodyRes)
         assertEquals(retryFirst, TileFailure.ProviderRefused.actions)
-        assertEquals("This device ran out of video decoders for this one.", TileFailure.DecoderUnavailable.text)
+        assertEquals(R.string.multiview_fail_decoder_title, TileFailure.DecoderUnavailable.titleRes)
+        assertEquals(R.string.multiview_fail_decoder_body, TileFailure.DecoderUnavailable.bodyRes)
         assertEquals(retryFirst, TileFailure.DecoderUnavailable.actions)
-        assertEquals("The stream stopped sending data.", TileFailure.NoData.text)
+        assertEquals(R.string.multiview_fail_nodata_title, TileFailure.NoData.titleRes)
+        assertEquals(R.string.multiview_fail_nodata_body, TileFailure.NoData.bodyRes)
         assertEquals(retryFirst, TileFailure.NoData.actions)
-        assertEquals("This device can't play this stream's format.", TileFailure.Unsupported.text)
+        assertEquals(R.string.multiview_fail_format_title, TileFailure.Unsupported.titleRes)
+        assertEquals(R.string.multiview_fail_format_body, TileFailure.Unsupported.bodyRes)
         assertEquals(
             listOf(TileAction.OPEN_IN_PLAYER, TileAction.REPLACE, TileAction.REMOVE),
             TileFailure.Unsupported.actions,
         )
-        assertEquals("Couldn't reach the provider.", TileFailure.Network.text)
+        assertEquals(R.string.multiview_fail_network_title, TileFailure.Network.titleRes)
+        assertEquals(R.string.multiview_fail_network_body, TileFailure.Network.bodyRes)
         assertEquals(retryFirst, TileFailure.Network.actions)
+        assertEquals(R.string.multiview_fail_other_title, TileFailure.Other.titleRes)
+        assertEquals(R.string.multiview_fail_gone_title, TileFailure.StreamGone.titleRes)
     }
 
     @Test

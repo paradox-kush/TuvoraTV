@@ -1,5 +1,8 @@
 package com.nuvio.tv.core.multiview
 
+import androidx.annotation.StringRes
+import com.nuvio.tv.R
+
 /** What Back does on the multiview screen, innermost thing first. Pure, so the order is tested. */
 internal enum class MultiviewBackAction {
     CLOSE_PICKER,
@@ -75,7 +78,7 @@ internal sealed interface MultiviewNotice {
     }
 
     /** A pick that failed at once: the failure card is on the tile and this names the channel and the reason. */
-    data class PickFailed(val name: String, val reason: String) : MultiviewNotice {
+    data class PickFailed(val name: String, @StringRes val reasonRes: Int) : MultiviewNotice {
         override val durationMs: Long get() = 4_000L
     }
 
@@ -259,7 +262,7 @@ internal object MultiviewGridCodec {
         part.replace("%2C", ",").replace("%3B", ";").replace("%25", "%")
 }
 
-internal enum class TileMenuItem(val inMultiviewGroup: Boolean = false) {
+internal enum class TileMenuItem(val inMultiviewGroup: Boolean = false, val focusable: Boolean = true) {
     BACK_TO_GRID,
 
     /** From a full-screen tile: leave Multiview for the normal player on this channel. */
@@ -286,6 +289,9 @@ internal enum class TileMenuItem(val inMultiviewGroup: Boolean = false) {
 
     /** Append a slot and open the picker on it. */
     ADD_ANOTHER(inMultiviewGroup = true),
+
+    /** Shown in place of [ADD_ANOTHER] at the maximum: a caption, never a focus target (DR-8: locked is shown, not hidden). */
+    GRID_FULL(inMultiviewGroup = true, focusable = false),
     CHANGE_LAYOUT(inMultiviewGroup = true),
     EXIT(inMultiviewGroup = true),
 }
@@ -335,7 +341,7 @@ internal object MultiviewTileMenuPolicy {
                     add(remove)
                 }
             }
-            if (paneCount < MultiviewLayoutPolicy.MAX_TILES) add(TileMenuItem.ADD_ANOTHER)
+            add(if (paneCount < MultiviewLayoutPolicy.MAX_TILES) TileMenuItem.ADD_ANOTHER else TileMenuItem.GRID_FULL)
             add(TileMenuItem.CHANGE_LAYOUT)
             add(TileMenuItem.EXIT)
         }
@@ -353,4 +359,37 @@ internal object MultiviewTileMenuPolicy {
 internal object MultiviewAmbientPolicy {
     fun blocksScreensaver(statuses: List<TileStatus>): Boolean =
         statuses.any { it == TileStatus.PLAYING || it == TileStatus.LOADING }
+}
+
+/** The words on the tile menu's rows. One place, so the labels are tested without the UI. */
+internal object TileMenuLabels {
+    @StringRes
+    fun labelRes(item: TileMenuItem): Int = when (item) {
+        TileMenuItem.BACK_TO_GRID -> R.string.multiview_menu_back_to_grid
+        TileMenuItem.WATCH_IN_PLAYER -> R.string.multiview_menu_watch_in_player
+        TileMenuItem.OPEN_IN_PLAYER -> R.string.multiview_menu_open_in_player
+        TileMenuItem.RETRY -> R.string.multiview_menu_retry
+        TileMenuItem.KEEP_SOUND -> R.string.multiview_menu_keep_sound
+        TileMenuItem.FOLLOW_FOCUS -> R.string.multiview_menu_follow_focus
+        TileMenuItem.ADD_CHANNEL -> R.string.multiview_menu_add_channel
+        TileMenuItem.REPLACE_CHANNEL -> R.string.multiview_menu_replace
+        TileMenuItem.REMOVE -> R.string.multiview_menu_remove
+        TileMenuItem.CLEAR_CHANNEL -> R.string.multiview_menu_clear
+        TileMenuItem.REMOVE_TILE -> R.string.multiview_menu_remove_tile
+        TileMenuItem.ADD_ANOTHER -> R.string.multiview_menu_add_another
+        TileMenuItem.GRID_FULL -> R.string.multiview_menu_grid_full
+        TileMenuItem.CHANGE_LAYOUT -> R.string.multiview_menu_layout
+        TileMenuItem.EXIT -> R.string.multiview_menu_exit
+    }
+
+    /** The line under a row, or null. [ADD_ANOTHER] and [GRID_FULL] take the tile counts (see the panel). */
+    @StringRes
+    fun subRes(item: TileMenuItem): Int? = when (item) {
+        TileMenuItem.KEEP_SOUND -> R.string.multiview_menu_keep_sound_sub
+        TileMenuItem.WATCH_IN_PLAYER -> R.string.multiview_menu_watch_in_player_sub
+        TileMenuItem.ADD_ANOTHER -> R.string.multiview_menu_add_another_sub
+        TileMenuItem.REMOVE -> R.string.multiview_menu_remove_sub
+        TileMenuItem.CLEAR_CHANNEL -> R.string.multiview_menu_clear_sub
+        else -> null
+    }
 }

@@ -69,6 +69,7 @@ class MultiviewControllerTest {
     private var memory = MemoryClass.HIGH
     private val nameSource = HashMap<String, String>()
     private val programmeSource = HashMap<String, List<TileProgramme>>()
+    private val playlistSource = HashMap<String, TilePlaylist>()
     private var backupFinder: (String, Set<String>) -> TileChannel? = { _, _ -> null }
     private val ceilingStore = object : DecoderCeilingStore {
         val saved = HashMap<TileCodec, Int>()
@@ -90,6 +91,7 @@ class MultiviewControllerTest {
         memoryClass = { memory },
         findBackup = { key, tried -> backupFinder(key, tried) },
         nameLookup = { key -> nameSource[key] },
+        playlistLookup = { key -> playlistSource[key] },
         programmeLookup = { key, _, _ -> programmeSource[key].orEmpty() },
         nowMs = clock,
     ).also { controller = it }
@@ -630,6 +632,19 @@ class MultiviewControllerTest {
     }
 
     @Test
+    fun `a failed tile keeps its channel name and carries its playlist for the failure text`() {
+        playlistSource["b"] = TilePlaylist(label = "Mock Playlist", position = 2)
+        val c = started(startKey = "a")
+        c.assign(1, ChannelPick("b", "Channel B"))
+        player(1).fail(TileFailure.Network)
+        assertEquals(TileStatus.FAILED, c.tile(1).status)
+        assertEquals("Channel B", c.tile(1).name)
+        assertEquals("Mock Playlist", c.tile(1).playlistName)
+        assertEquals(2, c.tile(1).playlistPosition)
+        assertEquals("a tile of an unknown playlist has no name to show", null, c.tile(0).playlistName)
+    }
+
+    @Test
     fun `a pick that fails at once shows the failure on the tile and says so in a notice`() {
         val c = started(startKey = "a")
         c.assign(1, ChannelPick("b", "Channel B"))
@@ -639,7 +654,7 @@ class MultiviewControllerTest {
         assertEquals(TileStatus.FAILED, c.tile(1).status)
         assertEquals(TileFailure.ChannelUnavailable, c.tile(1).failure)
         assertEquals("b", c.tile(1).channelKey)
-        assertEquals(MultiviewNotice.PickFailed("Channel B", "Not in your playlist anymore"), c.state.value.notice)
+        assertEquals(MultiviewNotice.PickFailed("Channel B", com.nuvio.tv.R.string.multiview_fail_unavailable_title), c.state.value.notice)
     }
 
     @Test
