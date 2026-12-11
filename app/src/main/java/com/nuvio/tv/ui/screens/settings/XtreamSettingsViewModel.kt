@@ -327,6 +327,79 @@ class XtreamSettingsViewModel @Inject constructor(
         )
     }
 
+    /**
+     * UX360 / DR-64: an add whose login is already saved is held here instead of replacing the saved playlist.
+     * The add dialog shows Open it / Update it / Cancel from this; null = nothing is waiting on a choice.
+     */
+    data class DuplicatePrompt(
+        val existing: XtreamAccount,
+        val candidate: XtreamAccount,
+        val options: PlaylistOptions,
+        /** The Name field as typed (null = blank), so "Update it" keeps the saved name unless one was entered. */
+        val typedName: String?,
+        val onSuccess: (String) -> Unit,
+    )
+
+    private val _duplicate = MutableStateFlow<DuplicatePrompt?>(null)
+    val duplicate: StateFlow<DuplicatePrompt?> = _duplicate.asStateFlow()
+
+    /** Cancel / Back / scrim: back to the form with everything still typed. Never confirms. */
+    fun dismissDuplicate() { _duplicate.value = null }
+
+    /**
+     * True (and the prompt raised) when [candidate] has the login of a playlist already saved, so the caller stops
+     * before any network or write. A PROVIDER-managed playlist keeps its own guard in [accountToStore], and an M3U
+     * file never collides.
+     */
+    private fun holdIfDuplicate(candidate: XtreamAccount, options: PlaylistOptions, typedName: String?, onSuccess: (String) -> Unit): Boolean {
+        val existing = com.nuvio.tv.core.iptv.PlaylistDuplicatePolicy.find(candidate.id, _uiState.value.accounts)
+            ?.takeUnless { isManaged(it.id) }
+            ?: return false
+        _duplicate.value = DuplicatePrompt(existing, candidate, options, typedName, onSuccess)
+        return true
+    }
+
+    /**
+     * "Update it": run the EDIT path on the saved playlist (same id), not a fresh record. Keeps the saved name unless
+     * one was typed; content choices, hidden items, favourites and order hang off the unchanged id / old account and
+     * carry over ([asEditOf], [editedAccount]).
+     */
+    fun updateDuplicate(prompt: DuplicatePrompt) {
+        _duplicate.value = null
+        val old = prompt.existing
+        val named = prompt.candidate.copy(
+            name = com.nuvio.tv.core.iptv.PlaylistDuplicatePolicy.nameAfterUpdate(prompt.typedName, old)
+        )
+        val account = editedAccount(old, named, prompt.options)
+        serverFailover.onPlaylistEdited(old, account)
+        viewModelScope.launch {
+            _uiState.update { it.copy(isValidating = true, error = null) }
+            // An Xtream login is re-checked like any edit that changes how the panel is reached; Stalker and M3U
+            // links are saved as their add paths save them (no live check).
+            val result =
+                if (old.sourceType == XtreamAccount.SOURCE_XTREAM && PlaylistEditVerifyPolicy.needsVerify(old, account)) {
+                    com.nuvio.tv.core.sources.DeviceSources.verifying { client.verify(account) }
+                } else Result.success(Unit)
+            _uiState.update { it.copy(isValidating = false) }
+            val outcome = PlaylistEditVerifyPolicy.outcome(result)
+            if (persistOrError { store.replace(old.id, account) }) {
+                if (!old.sameConnectionAs(account)) refreshLiveStreamUrls(account)
+                registry.clear()
+                if (com.nuvio.tv.core.iptv.PlaylistDisplayPolicy.guideSourcesChanged(old, account)) xmltv.refreshNow(account)
+                evictAccountCaches(old.id)
+                _uiState.update { st ->
+                    st.copy(
+                        saveWarnings = (st.saveWarnings - old.id) +
+                            (outcome.warning?.let { mapOf(account.id to it) } ?: emptyMap())
+                    )
+                }
+                syncService.triggerRemoteSync()
+                prompt.onSuccess(old.id)
+                if (old.sourceType == XtreamAccount.SOURCE_URL) runCatching { clientFactory.m3u().ensureIngested(account, force = true) }
+            }
+        }
+    }
+
     /** Add a Stalker portal playlist: persist + sync. Content loads live via the portal session on browse. */
     fun addStalker(fields: StalkerFields, name: String?, options: PlaylistOptions = PlaylistOptions(), onSuccess: (String) -> Unit) {
         com.nuvio.tv.core.telemetry.FirstRun.saveTried()
@@ -336,6 +409,7 @@ class XtreamSettingsViewModel @Inject constructor(
             _uiState.update { it.copy(error = "Enter a portal URL and a MAC address") }
             return
         }
+        if (holdIfDuplicate(account, options, name, onSuccess)) return
         viewModelScope.launch {
             if (persistOrError { store.upsert(accountToStore(account)) }) {
                 syncService.triggerRemoteSync()
@@ -398,7 +472,9 @@ class XtreamSettingsViewModel @Inject constructor(
             parseXtreamAccount(input, name)?.withOptions(options)?.withBackups(options),
             "Couldn't read a username & password from that URL",
             com.nuvio.tv.core.telemetry.FirstRunVocab.SAVE_ERROR_OTHER,
-            onSuccess
+            onSuccess,
+            options = options,
+            typedName = name,
         )
     }
 
@@ -415,7 +491,9 @@ class XtreamSettingsViewModel @Inject constructor(
             xtreamAccountFromFields(serverUrl, username, password, name)?.withOptions(options)?.withBackups(options),
             manualFormError(serverUrl, username, password),
             manualFormKind(serverUrl, username, password),
-            onSuccess
+            onSuccess,
+            options = options,
+            typedName = name,
         )
     }
 
@@ -433,6 +511,7 @@ class XtreamSettingsViewModel @Inject constructor(
         // credentials the paste still works as a plain M3U playlist, so fall back to that lane.
         val panel = xtreamPanelInM3uUrl(playlistUrl, userAgent, name)?.let { p -> p.withOptions(options).copy(userAgent = p.userAgent).withBackups(options) }
         if (panel != null) {
+            if (holdIfDuplicate(panel, options, name, onSuccess)) return
             viewModelScope.launch {
                 _uiState.update { it.copy(isValidating = true, error = null) }
                 val check = com.nuvio.tv.core.sources.DeviceSources.verifying { client.verify(panel) }
@@ -451,21 +530,22 @@ class XtreamSettingsViewModel @Inject constructor(
                         onSuccess(panel.id)
                     }
                 } else {
-                    saveM3UUrl(m3uAccountFromUrl(playlistUrl, userAgent, name)?.withOptions(options)?.withBackups(options), onSuccess)
+                    saveM3UUrl(m3uAccountFromUrl(playlistUrl, userAgent, name)?.withOptions(options)?.withBackups(options), onSuccess, options, name)
                 }
             }
             return
         }
-        saveM3UUrl(m3uAccountFromUrl(playlistUrl, userAgent, name)?.withOptions(options)?.withBackups(options), onSuccess)
+        saveM3UUrl(m3uAccountFromUrl(playlistUrl, userAgent, name)?.withOptions(options)?.withBackups(options), onSuccess, options, name)
     }
 
     /** Persist a built M3U URL account and kick off its ingest (see [addM3UUrl]). */
-    private fun saveM3UUrl(account: XtreamAccount?, onSuccess: (String) -> Unit) {
+    private fun saveM3UUrl(account: XtreamAccount?, onSuccess: (String) -> Unit, options: PlaylistOptions = PlaylistOptions(), typedName: String? = null) {
         if (account == null) {
             com.nuvio.tv.core.telemetry.FirstRun.saveFailed(com.nuvio.tv.core.telemetry.FirstRunVocab.SAVE_ERROR_OTHER)
             _uiState.update { it.copy(error = "Enter a valid M3U playlist URL") }
             return
         }
+        if (holdIfDuplicate(account, options, typedName, onSuccess)) return
         viewModelScope.launch {
             if (persistOrError { store.upsert(accountToStore(account)) }) {
                 syncService.triggerRemoteSync()
@@ -569,13 +649,21 @@ class XtreamSettingsViewModel @Inject constructor(
         return true
     }
 
-    private fun verifyAndSave(account: XtreamAccount?, parseError: String, parseKind: String, onSuccess: (String) -> Unit) {
+    private fun verifyAndSave(
+        account: XtreamAccount?,
+        parseError: String,
+        parseKind: String,
+        onSuccess: (String) -> Unit,
+        options: PlaylistOptions = PlaylistOptions(),
+        typedName: String? = null,
+    ) {
         com.nuvio.tv.core.telemetry.FirstRun.saveTried()
         if (account == null) {
             com.nuvio.tv.core.telemetry.FirstRun.saveFailed(parseKind)
             _uiState.update { it.copy(error = parseError) }
             return
         }
+        if (holdIfDuplicate(account, options, typedName, onSuccess)) return
         viewModelScope.launch {
             _uiState.update { it.copy(isValidating = true, error = null) }
             val result = com.nuvio.tv.core.sources.DeviceSources.verifying { client.verify(account) }

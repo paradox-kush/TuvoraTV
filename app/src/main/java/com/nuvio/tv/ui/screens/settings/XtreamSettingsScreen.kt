@@ -48,6 +48,8 @@ import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -73,7 +75,8 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -114,7 +117,13 @@ fun XtreamSettingsContent(
     onPairFromPhone: () -> Unit = {},
     onEnterSetupCode: () -> Unit = {},
     initialFocusRequester: FocusRequester? = null,
-    openAddOnEntry: Boolean = false
+    openAddOnEntry: Boolean = false,
+    /**
+     * B290: the add dialog this page opened on entry (`?add=true`, from the IPTV hub or Sports) was dismissed without a
+     * save: leave the page, back to the screen that opened it ([com.nuvio.tv.core.iptv.AddPlaylistExitPolicy]). Opened
+     * from Settings the page stays, as before.
+     */
+    onExitAddEntry: () -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val indexingAccounts by viewModel.indexingAccounts.collectAsStateWithLifecycle()
@@ -139,6 +148,10 @@ fun XtreamSettingsContent(
     val pendingDetails by viewModel.pendingDetails.collectAsStateWithLifecycle()
     var showRegionPicker by remember { mutableStateOf(false) }
     var showAddDialog by remember { mutableStateOf(openAddOnEntry) }
+    // B290: true while the add dialog showing is the one the page opened on entry (the flow's root).
+    var addOpenedOnEntry by remember { mutableStateOf(openAddOnEntry) }
+    // UX360 / DR-64: an add whose login is already saved is held for the person's choice.
+    val duplicatePrompt by viewModel.duplicate.collectAsStateWithLifecycle()
     // Step 2: the details PAGE is open for this playlist id (looked up live, so toggles re-render it).
     var actionsForId by remember { mutableStateOf<String?>(null) }
     // Step 2: "<provider> added this playlist", shown on the page until it is closed (after a redeem).
@@ -358,6 +371,7 @@ fun XtreamSettingsContent(
     // DR-40: an added playlist closes the dialog and lands on its Live TV tab (the nav host opens the hub).
     val landOnAdded: (String) -> Unit = { id ->
         showAddDialog = false
+        addOpenedOnEntry = false
         (com.nuvio.tv.core.iptv.AfterSavePolicy.after(isEdit = false, savedId = id)
             as? com.nuvio.tv.core.iptv.AfterSaveDestination.LiveTvOf)
             ?.let { com.nuvio.tv.core.iptv.HubLanding.request(it.accountId) }
@@ -385,7 +399,25 @@ fun XtreamSettingsContent(
             onDismiss = {
                 viewModel.clearError()
                 showAddDialog = false
+                val exit = com.nuvio.tv.core.iptv.AddPlaylistExitPolicy.dialogDismissExit(openAddOnEntry, dialogOpenedOnEntry = addOpenedOnEntry)
+                addOpenedOnEntry = false
+                if (exit == com.nuvio.tv.core.iptv.AddPlaylistExitPolicy.Exit.RETURN_TO_HUB) onExitAddEntry()
             }
+        )
+    }
+
+    // UX360 / DR-64: the plain confirm. Cancel is first and focused; Back or a scrim tap is Cancel, never a confirm.
+    duplicatePrompt?.let { prompt ->
+        DuplicatePlaylistDialog(
+            prompt = prompt,
+            accounts = uiState.accounts,
+            onCancel = viewModel::dismissDuplicate,
+            onOpen = {
+                viewModel.dismissDuplicate()
+                // Discards the form and lands on that playlist's Live TV tab (as DR-40 does after a save).
+                prompt.onSuccess(prompt.existing.id)
+            },
+            onUpdate = { viewModel.updateDuplicate(prompt) },
         )
     }
 
@@ -1192,6 +1224,42 @@ private val DNS_OPTIONS = listOf(
 
 private fun autoRefreshLabel(hours: Int): String = if (hours == 0) "Off" else "${hours}h"
 
+/** UX360 / DR-64 on Android TV: `NuvioDialog` + `SettingsDialogActionButton` (catalog E2), Cancel first and pre-focused. */
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun DuplicatePlaylistDialog(
+    prompt: XtreamSettingsViewModel.DuplicatePrompt,
+    accounts: List<XtreamAccount>,
+    onCancel: () -> Unit,
+    onOpen: () -> Unit,
+    onUpdate: () -> Unit,
+) {
+    val name = com.nuvio.tv.core.iptv.PlaylistDuplicatePolicy.displayName(prompt.existing, accounts)
+    val lead = when (com.nuvio.tv.core.iptv.PlaylistDuplicatePolicy.kindOf(prompt.existing)) {
+        com.nuvio.tv.core.iptv.PlaylistDuplicatePolicy.Kind.STALKER -> stringResource(R.string.iptv_duplicate_body_stalker, name)
+        com.nuvio.tv.core.iptv.PlaylistDuplicatePolicy.Kind.M3U -> stringResource(R.string.iptv_duplicate_body_m3u, name)
+        com.nuvio.tv.core.iptv.PlaylistDuplicatePolicy.Kind.XTREAM -> stringResource(R.string.iptv_duplicate_body_xtream, name)
+    }
+    val cancelFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { cancelFocus.requestFocusAfterFrames() }
+    NuvioDialog(
+        onDismiss = onCancel,
+        title = stringResource(R.string.iptv_duplicate_title),
+        subtitle = lead + " " + stringResource(R.string.iptv_duplicate_body_keep),
+        width = 560.dp,
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)) {
+            SettingsDialogActionButton(
+                text = stringResource(R.string.iptv_duplicate_cancel),
+                onClick = onCancel,
+                modifier = Modifier.focusRequester(cancelFocus),
+            )
+            SettingsDialogActionButton(text = stringResource(R.string.iptv_duplicate_open), onClick = onOpen)
+            SettingsDialogActionButton(text = stringResource(R.string.iptv_duplicate_update), onClick = onUpdate, primary = true)
+        }
+    }
+}
+
 @OptIn(ExperimentalTvMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 private fun XtreamAddDialog(
@@ -1285,6 +1353,8 @@ private fun XtreamAddDialog(
     var showConnectionOptions by remember { mutableStateOf(false) }
 
     val firstFieldFocus = remember { FocusRequester() }
+    val saveFocus = remember { FocusRequester() }
+    val editChain = remember { FormEditChain() }
     val sourceTypeFocus = remember { FocusRequester() }
     // Open the dialog on the source-type row (URL / File / Xtream / Stalker) so a D-pad user can
     // actually reach every type. Previously focus was forced straight into the first text field,
@@ -1374,6 +1444,7 @@ private fun XtreamAddDialog(
         suppressFirstKeyUp = false
     ) {
         // The form is tall; scroll it so every field stays D-pad reachable inside the dialog.
+        CompositionLocalProvider(LocalFormEditChain provides editChain) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1425,17 +1496,18 @@ private fun XtreamAddDialog(
                             val parsed = parseXtreamAccount(input)
                             if (parsed != null) { server = parsed.baseUrl; user = parsed.username; pass = parsed.password }
                             else server = input
-                        }, "Server URL  (portal, e.g. http://host:port)", firstFieldFocus, onSubmit = submit)
-                        XtreamField(user, { user = it }, "Username", onSubmit = submit)
-                        XtreamField(pass, { pass = it }, "Password", isPassword = true, onSubmit = submit)
+                        }, "Server URL  (portal, e.g. http://host:port)", firstFieldFocus, onSubmit = submit, field = PlaylistFormImePolicy.Field.XTREAM_SERVER)
+                        XtreamField(user, { user = it }, "Username", onSubmit = submit, field = PlaylistFormImePolicy.Field.XTREAM_USERNAME)
+                        XtreamField(pass, { pass = it }, "Password", isPassword = true, onSubmit = submit, field = PlaylistFormImePolicy.Field.XTREAM_PASSWORD, saveFocus = saveFocus)
                     } else {
-                        XtreamField(url, { url = it }, "http://host:port/get.php?username=…&password=…", firstFieldFocus, onSubmit = submit, label = "Playlist URL")
+                        XtreamField(url, { url = it }, "http://host:port/get.php?username=…&password=…", firstFieldFocus, onSubmit = submit, label = "Playlist URL", field = PlaylistFormImePolicy.Field.XTREAM_LINK, saveFocus = saveFocus)
                     }
                 }
                 XtreamAccount.SOURCE_URL -> UrlSourceFields(
                     url = m3uUrl,
                     onUrlChange = { m3uUrl = it },
                     firstFieldFocus = firstFieldFocus,
+                    saveFocus = saveFocus,
                     onSubmit = submit
                 )
                 XtreamAccount.SOURCE_FILE -> FileSourceFields(
@@ -1459,6 +1531,7 @@ private fun XtreamAddDialog(
                     deviceIdMode = deviceIdMode, onDeviceIdModeChange = { deviceIdMode = it },
                     sendDeviceId = sendDeviceId, onSendDeviceIdChange = { sendDeviceId = it },
                     firstFieldFocus = firstFieldFocus,
+                    saveFocus = saveFocus,
                     onSubmit = submit
                 )
             }
@@ -1533,6 +1606,7 @@ private fun XtreamAddDialog(
                     portalUrl = portalUrl,
                     macAddress = mac,
                 ) && (!showsBackups || backupCheck.ok),
+                focusRequester = saveFocus,
                 onClick = submit
             )
 
@@ -1555,6 +1629,7 @@ private fun XtreamAddDialog(
                     modifier = Modifier.bringIntoViewRequester(statusReveal)
                 )
             }
+        }
         }
     }
 
@@ -1915,16 +1990,15 @@ private fun UrlSourceFields(
     url: String,
     onUrlChange: (String) -> Unit,
     firstFieldFocus: FocusRequester,
+    saveFocus: FocusRequester,
     onSubmit: () -> Unit
 ) {
-    val focusManager = LocalFocusManager.current
-    // The M3U URL field has more fields below it (User-Agent, Name, then the shared EPG URL). On the
-    // Fire TV on-screen keyboard "Done" submits the whole form, so those later fields — the optional
-    // EPG URL in particular — were never reachable. Move focus down instead of submitting here.
+    // UX276: the playlist link is the last required field, so the keyboard's Done hides it and moves focus to Save
+    // (it no longer submits, and the optional fields above Save stay reachable with the D-pad).
     XtreamField(
         url, onUrlChange, "M3U URL  (http://host/get.php?…&type=m3u_plus  or  …/playlist.m3u)",
-        firstFieldFocus, imeAction = ImeAction.Next, onSubmit = onSubmit,
-        onImeAction = { focusManager.moveFocus(FocusDirection.Down) },
+        firstFieldFocus, onSubmit = onSubmit,
+        field = PlaylistFormImePolicy.Field.M3U_URL, saveFocus = saveFocus,
     )
     FormHelperText("Paste the playlist URL. The whole list is downloaded and indexed once so it browses fast; large lists take a moment after saving.")
 }
@@ -1990,10 +2064,15 @@ private fun StalkerSourceFields(
     deviceIdMode: StalkerDeviceIdMode, onDeviceIdModeChange: (StalkerDeviceIdMode) -> Unit,
     sendDeviceId: Boolean, onSendDeviceIdChange: (Boolean) -> Unit,
     firstFieldFocus: FocusRequester,
+    saveFocus: FocusRequester,
     onSubmit: () -> Unit
 ) {
-    XtreamField(portalUrl, onPortalUrlChange, "Portal URL  (http://host:port)", firstFieldFocus, onSubmit = onSubmit)
-    XtreamField(mac, onMacChange, "MAC Address  (00:1A:79:xx:xx:xx)", onSubmit = onSubmit)
+    XtreamField(portalUrl, onPortalUrlChange, "Portal URL  (http://host:port)", firstFieldFocus, onSubmit = onSubmit, field = PlaylistFormImePolicy.Field.STALKER_PORTAL)
+    XtreamField(
+        mac, onMacChange, "MAC Address  (00:1A:79:xx:xx:xx)", onSubmit = onSubmit,
+        field = PlaylistFormImePolicy.Field.STALKER_MAC, saveFocus = saveFocus,
+        helper = stringResource(R.string.iptv_form_mac_hint),
+    )
     SettingsActionRow(
         title = "Randomize MAC",
         subtitle = "Generate a virtual STB MAC (Infomir range)",
@@ -2046,6 +2125,11 @@ private fun randomStbMac(): String {
     return "00:1A:79:$tail"
 }
 
+/** UX276: set by a field's keyboard Next so the field that receives focus next starts editing at once. */
+private class FormEditChain { var pending by mutableStateOf(false) }
+
+private val LocalFormEditChain = compositionLocalOf<FormEditChain?> { null }
+
 @OptIn(ExperimentalTvMaterial3Api::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 private fun XtreamField(
@@ -2054,13 +2138,14 @@ private fun XtreamField(
     placeholder: String,
     focusRequester: FocusRequester? = null,
     isPassword: Boolean = false,
-    imeAction: ImeAction = ImeAction.Done,
     onSubmit: () -> Unit,
-    // What the keyboard action (and hardware ENTER) does. Defaults to submitting the form, so every
-    // existing field is unchanged; a field that has more fields below it (e.g. the M3U URL field with
-    // the EPG URL field after it) passes ImeAction.Next + a move-focus-down here so the on-screen
-    // "Done" key does not submit the whole form before the later fields are reachable.
-    onImeAction: () -> Unit = onSubmit,
+    // UX276: the field's place in the form's Next chain ([PlaylistFormImePolicy]). Next ends editing and starts
+    // the next field; the last required field's Done moves focus to Save ([saveFocus]); any other field keeps
+    // Done = hide the keyboard and stay on the row. Neither ever submits: only OK on Save does.
+    field: PlaylistFormImePolicy.Field = PlaylistFormImePolicy.Field.OTHER,
+    saveFocus: FocusRequester? = null,
+    // UX276: a short hint under the label (the MAC field's prefix note).
+    helper: String? = null,
     // B58: a persistent name above the field (placeholders vanish once typed, and Edit mode is
     // pre-filled so it showed no names at all). Defaults to the placeholder's name part —
     // "Server URL  (portal, e.g. …)" -> "Server URL" — so the example stays as the in-field hint.
@@ -2080,19 +2165,61 @@ private fun XtreamField(
     val fieldFocus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
+    val ime = PlaylistFormImePolicy.forField(field)
+    val editChain = LocalFormEditChain.current
+    val bringIntoView = remember { BringIntoViewRequester() }
+    // UX276: the cursor starts at the END of the text whenever editing starts (the MAC prefix is real text), so the
+    // person types after it; the field keeps its own selection/composition so the keyboard's composing text survives.
+    var typed by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
+    val shown = if (typed.text == value) typed else TextFieldValue(value, TextRange(value.length))
     LaunchedEffect(editing) {
-        if (editing && fieldFocus.requestFocusAfterFrames(frames = 1)) keyboard?.show()
+        if (editing) {
+            typed = TextFieldValue(value, TextRange(value.length))
+            if (fieldFocus.requestFocusAfterFrames(frames = 1)) keyboard?.show()
+            // UX276: keep the label and the field above the keyboard (a no-op where the keyboard is full screen,
+            // which names the field itself through hintText).
+            runCatching { bringIntoView.bringIntoView() }
+        }
+    }
+    // UX276: reached by a keyboard Next: start editing at once, so the form is typed top to bottom without BACK.
+    LaunchedEffect(rowFocused) {
+        if (rowFocused && !editing && editChain?.pending == true) {
+            editChain.pending = false
+            editing = true
+        }
+    }
+    // The keyboard's action key and hardware ENTER end editing and hide the keyboard in the same step.
+    val finishEditing: () -> Unit = fin@{
+        if (!editing) return@fin   // ENTER can reach both the key handler and the keyboard action: end once
+        editing = false
+        keyboard?.hide()
+        when (ime.after) {
+            PlaylistFormImePolicy.After.START_NEXT_FIELD -> {
+                editChain?.pending = true
+                focusManager.moveFocus(FocusDirection.Down)
+            }
+            PlaylistFormImePolicy.After.FOCUS_SAVE ->
+                if (saveFocus != null) runCatching { saveFocus.requestFocus() } else runCatching { rowFocus.requestFocus() }
+            PlaylistFormImePolicy.After.STAY_ON_ROW -> runCatching { rowFocus.requestFocus() }
+        }
     }
     val shape = RoundedCornerShape(10.dp)
     val active = rowFocused || fieldFocused
     // The label now names the field, so the in-field hint keeps only the example part (if any).
     val hint = placeholder.removePrefix(label).trim()
-    Column(modifier = Modifier.fillMaxWidth().padding(top = NuvioTheme.spacing.md)) {
+    Column(modifier = Modifier.fillMaxWidth().padding(top = NuvioTheme.spacing.md).bringIntoViewRequester(bringIntoView)) {
     Text(
         text = label,
         style = MaterialTheme.typography.labelMedium,
         color = if (active) NuvioTheme.colors.TextPrimary else NuvioTheme.colors.TextSecondary
     )
+    if (helper != null) {
+        Text(
+            text = helper,
+            style = MaterialTheme.typography.labelSmall,
+            color = NuvioTheme.colors.TextTertiary
+        )
+    }
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -2131,8 +2258,11 @@ private fun XtreamField(
         }
     ) {
     BasicTextField(
-        value = value,
-        onValueChange = onValueChange,
+        value = shown,
+        onValueChange = { next ->
+            typed = next
+            if (next.text != value) onValueChange(next.text)
+        },
         modifier = Modifier
             .fillMaxWidth()
             .focusRequester(fieldFocus)
@@ -2170,22 +2300,21 @@ private fun XtreamField(
                 when {
                     (native.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || native.keyCode == KeyEvent.KEYCODE_ENTER || native.keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER) &&
                         native.action == KeyEvent.ACTION_DOWN -> {
-                        editing = false; keyboard?.hide(); runCatching { rowFocus.requestFocus() }
-                        if (imeAction == ImeAction.Next) onImeAction()
+                        finishEditing()
                         true
                     }
                     else -> false
                 }
             },
         singleLine = true,
-        keyboardOptions = KeyboardOptions(imeAction = imeAction),
+        keyboardOptions = KeyboardOptions(imeAction = ime.imeAction),
         keyboardActions = KeyboardActions(
-            onDone = { editing = false; keyboard?.hide(); runCatching { rowFocus.requestFocus() } },
-            onNext = { editing = false; keyboard?.hide(); runCatching { rowFocus.requestFocus() }; onImeAction() }
+            onDone = { finishEditing() },
+            onNext = { finishEditing() }
         ),
         visualTransformation = if (isPassword) PasswordVisualTransformation() else VisualTransformation.None,
         textStyle = MaterialTheme.typography.bodyMedium.copy(color = NuvioTheme.colors.TextPrimary),
-        cursorBrush = SolidColor(if (fieldFocused) NuvioTheme.colors.TextPrimary else Color.Transparent),
+        cursorBrush = SolidColor(if (editing || fieldFocused) NuvioTheme.colors.TextPrimary else Color.Transparent),
         decorationBox = { inner ->
             if (value.isEmpty() && hint.isNotEmpty()) {
                 Text(hint, style = MaterialTheme.typography.bodyMedium, color = NuvioTheme.colors.TextTertiary)
@@ -2204,6 +2333,7 @@ private fun XtreamAddButton(
     isValidating: Boolean,
     label: String = stringResource(R.string.iptv_settings_add_cta_title),
     enabled: Boolean = true,
+    focusRequester: FocusRequester? = null,
     onClick: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -2223,6 +2353,7 @@ private fun XtreamAddButton(
                 else BorderStroke(NuvioTheme.spacing.hairline, NuvioTheme.colors.Border),
                 shape
             )
+            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .onFocusChanged { focused = it.isFocused }
             .clickable(enabled = enabled && !isValidating, onClick = onClick)
             .padding(vertical = NuvioTheme.spacing.md),

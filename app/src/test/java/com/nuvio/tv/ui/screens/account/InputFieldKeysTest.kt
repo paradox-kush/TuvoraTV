@@ -64,4 +64,19 @@ class InputFieldKeysTest {
         assertFalse("not editing: BACK closes as usual", InputFieldKeys.stopsEditingOnBack(isEditing = false, keyCode = KeyEvent.KEYCODE_BACK))
         assertFalse("other keys", InputFieldKeys.stopsEditingOnBack(isEditing = true, keyCode = KeyEvent.KEYCODE_DPAD_LEFT))
     }
+
+    // UX276 / B69: UP and DOWN while typing hide the keyboard and move one row (the playlist form relies on it).
+
+    @Test
+    fun `while typing Up and Down move one row and nothing else leaves the field`() {
+        assertEquals("Down", FocusDirection.Down, InputFieldKeys.exitDirection(true, true, KeyEvent.KEYCODE_DPAD_DOWN))
+        assertEquals("Up", FocusDirection.Up, InputFieldKeys.exitDirection(true, true, KeyEvent.KEYCODE_DPAD_UP))
+        assertNull("a letter stays in the field", InputFieldKeys.exitDirection(true, true, KeyEvent.KEYCODE_A))
+        assertNull("a digit stays in the field", InputFieldKeys.exitDirection(true, true, KeyEvent.KEYCODE_1))
+    }
+
+    @Test
+    fun `characters never start editing a field that is only a row`() {
+        assertFalse("typing at a row does not open it", InputFieldKeys.startsEditing(false, true, KeyEvent.KEYCODE_A))
+    }
 }
