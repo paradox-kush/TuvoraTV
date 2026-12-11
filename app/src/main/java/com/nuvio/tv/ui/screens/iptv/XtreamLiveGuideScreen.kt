@@ -71,6 +71,7 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import com.nuvio.tv.core.iptv.GuideDisplayPreferences
+import com.nuvio.tv.core.iptv.BoundedLoad
 import com.nuvio.tv.core.iptv.LoadStatus
 import com.nuvio.tv.core.iptv.GuideLayoutPreset
 import androidx.compose.runtime.DisposableEffect
@@ -409,6 +410,9 @@ fun LiveGuide(
     LaunchedEffect(viewModel, windowStartMs) {
         viewModel.uiState.map { it.focusedChannelId }.distinctUntilChanged().collect { inspectedProgramme = null }
     }
+    // UX281: the "no recording" line belongs to the cell it was raised on: it clears when the inspected programme
+    // changes or focus leaves the lane (a Retry notice is left alone, DR-12).
+    LaunchedEffect(viewModel, inspectedProgramme) { viewModel.clearNoRecordingNotice() }
     var pendingEdgeFocus by remember { mutableStateOf(0) }
     // The window that page left from: the landing waits until the window has actually moved off it
     // (it arrives from the ViewModel a frame or more after the key).
@@ -1078,16 +1082,9 @@ fun LiveGuide(
                         nowMs = nowMs,
                         inspectedProgramme = inspectedProgramme,
                         viewedTimeMs = if (awayFromNow) windowStartMs else null,
-                        emptyGuideMessage = stringResource(
-                            when (GuideEmptyMessagePolicy.kind(awayFromNow, uiState.selectedCategoryId, uiState.channels.isEmpty())) {
-                                GuideEmptyMessagePolicy.Kind.FAVORITES_EMPTY -> R.string.iptv_guide_favorites_empty
-                                GuideEmptyMessagePolicy.Kind.SEARCH_HINT -> R.string.iptv_guide_search_hint
-                                GuideEmptyMessagePolicy.Kind.EMPTY_WINDOW -> R.string.iptv_guide_empty_window
-                                GuideEmptyMessagePolicy.Kind.DATA_UNAVAILABLE -> R.string.iptv_guide_data_unavailable
-                                GuideEmptyMessagePolicy.Kind.HISTORY_LOADING -> R.string.iptv_guide_history_loading
-                                GuideEmptyMessagePolicy.Kind.HISTORY_FAILED -> R.string.iptv_guide_history_failed
-                            },
-                        ),
+                        // UX274: the pane decides its empty message itself (it reads the focused row's guide answer).
+                        playlistHasNoGuide = noGuide,
+                        timelineActive = timelineChannelId != null,
                         // A playback notice (stopped / can't open / no recording) shows here beside the
                         // channel name instead of over the channel grid, so the list stays visible.
                         playbackError = playbackError,
@@ -2018,7 +2015,7 @@ fun LiveGuide(
                 }
             }
             NuvioUndoToast(
-                message = uiState.actionError.orEmpty(),
+                message = uiState.replayMessage?.let { replayMessageText(it) } ?: uiState.actionError.orEmpty(),
                 actionLabel = stringResource(R.string.action_retry),
                 onAction = { viewModel.retryReplay() },
                 onDismiss = {
@@ -2689,6 +2686,10 @@ internal fun PreviewInfoPane(
     aimedIsPlaying: Boolean = false,
     /** UX327: a playback failure on the focused channel says OK retries (see GuidePlaybackInteractionPolicy.click). */
     retryHint: Boolean = false,
+    /** UX277: a neutral status line (Opening replay…) in the slot the error uses. */
+    statusLine: String? = null,
+    /** UX271: what OK does on the focused programme cell; null when focus is not on one. */
+    programmeHint: GuideRemoteHintPolicy.ProgrammeHint? = null,
 ) {
     Column(
         modifier = modifier.padding(horizontal = NuvioTheme.spacing.lg, vertical = NuvioTheme.spacing.md)
@@ -2709,7 +2710,16 @@ internal fun PreviewInfoPane(
         val currentEpg = remember(epg, nowMs, viewedTimeMs) { epg?.let { GuideWindowRows.atTime(it, viewedTimeMs ?: nowMs) } }
         val now = inspectedProgramme ?: currentEpg?.now
         val airingNow = now != null && nowMs in now.startMs until now.endMs
-        if (previewError != null) {
+        if (statusLine != null) {
+            Spacer(Modifier.height(NuvioTheme.spacing.sm))
+            Text(
+                text = statusLine,
+                style = MaterialTheme.typography.bodySmall,
+                color = NuvioTheme.colors.TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        } else if (previewError != null) {
             // A playback notice for the focused channel — takes the info slot so it never covers
             // the channel grid; the list stays focusable so OK on the channel re-tunes.
             Spacer(Modifier.height(NuvioTheme.spacing.sm))
@@ -2811,10 +2821,15 @@ internal fun PreviewInfoPane(
         // off at "hold OK to" — the part that says what holding does (seen on the emulator).
         Text(
             text = stringResource(
-                when (GuideRemoteHintPolicy.hintFor(categoryFocused, aimedIsPlaying)) {
+                when (GuideRemoteHintPolicy.hintFor(categoryFocused, aimedIsPlaying, programmeHint)) {
                     GuideRemoteHintPolicy.Hint.CATEGORY -> R.string.iptv_guide_remote_hint_category
                     GuideRemoteHintPolicy.Hint.CHANNEL -> R.string.iptv_guide_remote_hint
                     GuideRemoteHintPolicy.Hint.CHANNEL_PLAYING -> R.string.iptv_guide_remote_hint_playing
+                    GuideRemoteHintPolicy.Hint.PROGRAMME_REPLAY -> R.string.iptv_guide_remote_hint_replay
+                    GuideRemoteHintPolicy.Hint.PROGRAMME_LIVE_CHOICE -> R.string.iptv_guide_remote_hint_live_choice
+                    GuideRemoteHintPolicy.Hint.PROGRAMME_LIVE -> R.string.iptv_guide_remote_hint_live
+                    GuideRemoteHintPolicy.Hint.PROGRAMME_UPCOMING -> R.string.iptv_guide_remote_hint_upcoming
+                    GuideRemoteHintPolicy.Hint.PROGRAMME_BROWSE -> R.string.iptv_guide_remote_hint_browse
                 }
             ),
             style = MaterialTheme.typography.labelSmall,
@@ -3145,7 +3160,8 @@ private fun FocusedPreviewInfoPane(
     nowMs: Long,
     inspectedProgramme: XtreamProgram?,
     viewedTimeMs: Long?,
-    emptyGuideMessage: String,
+    playlistHasNoGuide: Boolean,
+    timelineActive: Boolean,
     playbackError: String?,
     errorChannelId: String?,
     categoryFocused: Boolean,
@@ -3167,23 +3183,85 @@ private fun FocusedPreviewInfoPane(
         } == true,
         load = historyStatus,
     )
+    // UX274: the message for a pane with no programme, decided by GuideEmptyMessagePolicy.
+    val guideAnswered = focused != null && (focused.streamId in ui.epg || focused.streamId in ui.epgEmpty)
+    val emptyKind = GuideEmptyMessagePolicy.kind(
+        awayFromNow = viewedTimeMs != null,
+        selectedCategoryId = ui.selectedCategoryId,
+        channelsEmpty = ui.channels.isEmpty(),
+        history = history,
+        searchQueryBlank = ui.searchQuery.isBlank(),
+        noChannelFocused = categoryFocused || focused == null,
+        guideAnswered = guideAnswered,
+        groupHasNoGuide = playlistHasNoGuide,
+    )
+    // "Loading guide…" waits GuideEmptyMessagePolicy.LOADING_SHOW_AFTER_MS; it ends when the guide answers (or the
+    // answer lands in epgEmpty), so it needs no flag of its own.
+    var loadingDue by remember { mutableStateOf(false) }
+    val waitingOnGuide = emptyKind == GuideEmptyMessagePolicy.Kind.GUIDE_LOADING
+    LaunchedEffect(focused?.streamId, waitingOnGuide) {
+        loadingDue = false
+        if (waitingOnGuide) {
+            delay(GuideEmptyMessagePolicy.LOADING_SHOW_AFTER_MS)
+            loadingDue = true
+        }
+    }
+    val emptyMessage = when (emptyKind) {
+        GuideEmptyMessagePolicy.Kind.FAVORITES_EMPTY -> stringResource(R.string.iptv_guide_favorites_empty)
+        GuideEmptyMessagePolicy.Kind.SEARCH_HINT -> stringResource(R.string.iptv_guide_search_hint)
+        GuideEmptyMessagePolicy.Kind.EMPTY_WINDOW -> stringResource(R.string.iptv_guide_empty_window)
+        GuideEmptyMessagePolicy.Kind.DATA_UNAVAILABLE -> stringResource(R.string.iptv_guide_data_unavailable)
+        GuideEmptyMessagePolicy.Kind.HISTORY_LOADING -> stringResource(R.string.iptv_guide_history_loading)
+        GuideEmptyMessagePolicy.Kind.HISTORY_FAILED -> stringResource(R.string.iptv_guide_history_failed)
+        GuideEmptyMessagePolicy.Kind.CHANNEL_NO_GUIDE -> stringResource(R.string.iptv_guide_channel_no_guide)
+        GuideEmptyMessagePolicy.Kind.GUIDE_LOADING -> if (loadingDue) stringResource(R.string.iptv_guide_loading) else ""
+        GuideEmptyMessagePolicy.Kind.NONE -> ""
+    }
+    // UX271 / DR-63: the hint names only keys that act on the focused programme.
+    val programmeHint = if (!categoryFocused && focused != null && (inspectedProgramme != null || timelineActive)) {
+        inspectedProgramme?.let { p ->
+            GuideRemoteHintPolicy.programmeHint(
+                GuideCellIntent.forProgramme(guideActionFor(p, focused, nowMs, ui.catchUpSupported), p, nowMs, viewModel.recordsLive),
+                p.startMs, p.endMs, nowMs,
+            )
+        } ?: GuideRemoteHintPolicy.ProgrammeHint.BROWSE
+    } else null
+    // UX277: the attempt shows while a replay opens (1 s after it starts), ending with the load's own deadline.
+    val openStatus = rememberEffectiveLoadStatus(ui.replayOpen)
+    var openingDue by remember { mutableStateOf(false) }
+    LaunchedEffect(ui.replayOpen) {
+        openingDue = false
+        GuideReplayOpenPolicy.showDelayMs(ui.replayOpen, BoundedLoad.clock())?.let {
+            delay(it)
+            openingDue = true
+        }
+    }
+    val opening = openingDue && openStatus is LoadStatus.Loading
     PreviewInfoPane(
         channelName = focused?.name,
         epg = focusedEpg,
         nowMs = nowMs,
         inspectedProgramme = inspectedProgramme,
         viewedTimeMs = viewedTimeMs,
-        emptyGuideMessage = when (history) {
-            GuideHistoryStatusPolicy.View.LOADING -> stringResource(R.string.iptv_guide_history_loading)
-            GuideHistoryStatusPolicy.View.FAILED -> stringResource(R.string.iptv_guide_history_failed)
-            GuideHistoryStatusPolicy.View.NONE -> emptyGuideMessage
-        },
-        previewError = playbackFailure ?: ui.actionError.takeIf { ui.replayRetry == null }, // a Retry notice shows its own message
+        emptyGuideMessage = emptyMessage,
+        // A Retry notice shows its own message; a no-recording line is resolved from the string table.
+        previewError = playbackFailure ?: ui.replayMessage?.takeIf { ui.replayRetry == null }?.let { replayMessageText(it) }
+            ?: ui.actionError.takeIf { ui.replayRetry == null },
+        statusLine = if (opening) stringResource(R.string.iptv_replay_opening) else null,
         retryHint = GuidePreviewStatusPolicy.offersRetryHint(playbackFailure != null),
         categoryFocused = categoryFocused,
         aimedIsPlaying = focused != null && focused.contentId == playingContentId,
+        programmeHint = programmeHint,
         modifier = modifier,
     )
+}
+
+/** UX281: the replay message from the string table (curly quotes, one sentence shape). */
+@Composable
+internal fun replayMessageText(message: GuideReplayMessage): String = when (message) {
+    is GuideReplayMessage.Failed -> stringResource(R.string.iptv_replay_failed, message.title)
+    is GuideReplayMessage.Refused -> stringResource(R.string.iptv_replay_refused, message.title, message.reason)
+    is GuideReplayMessage.NoRecording -> stringResource(R.string.iptv_replay_no_recording, message.title)
 }
 
 /** F32: the sort mode's label in Guide options. */

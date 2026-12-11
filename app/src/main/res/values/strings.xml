@@ -3817,7 +3817,7 @@
     <string name="iptv_guide_preview_buffering">Buffering…</string>
     <string name="iptv_guide_preview_reconnecting">Reconnecting…</string>
     <string name="iptv_guide_preview_playing">Playing: %1$s</string>
-    <string name="iptv_guide_preview_retry_hint">Press OK to try again.</string>
+    <string name="iptv_guide_preview_retry_hint">Press OK to retry.</string>
     <string name="iptv_guide_search_title">Search channels</string>
     <string name="iptv_guide_search_dialog_subtitle">Type part of a channel name, like “bbc” or “sky sports”.</string>
     <string name="iptv_guide_search_empty_title">Search channels</string>
@@ -3946,7 +3946,7 @@
     <string name="iptv_guide_recent_groups">Recent groups</string>
     <string name="iptv_guide_all_groups">Groups</string>
     <string name="iptv_guide_history_loading">Loading this channel’s schedule…</string>
-    <string name="iptv_guide_history_failed">Couldn’t load this channel’s schedule. Press OK to try again.</string>
+    <string name="iptv_guide_history_failed">Couldn’t load this channel’s schedule. Press OK to retry.</string>
     <string name="iptv_guide_unavailable">Can\'t play</string>
     <string name="sub_startup_mode_title">Addon Subtitle Loading</string>
     <string name="sub_startup_mode_fast">Fast startup</string>
@@ -4136,9 +4136,9 @@
     <string name="stream_sources_failed">Some sources could not be checked. %1$s</string>
     <string name="iptv_guide_return_now">Return to now</string>
     <string name="iptv_guide_browsing_schedule">Browsing the schedule</string>
-    <string name="iptv_guide_empty_window">No guide data for this time</string>
+    <string name="iptv_guide_empty_window">Nothing listed for this time</string>
     <string name="iptv_guide_search_hint">Press OK on Search to type a channel name</string>
-    <string name="iptv_guide_data_unavailable">No guide data provided. Check this playlist’s EPG settings.</string>
+    <string name="iptv_guide_data_unavailable">This playlist sent no guide. Check its guide settings.</string>
     <string name="iptv_manage_playlists">Manage playlists</string>
     <string name="settings_p2p_enabled_summary">Enabled · select to manage P2P streaming and storage</string>
     <string name="settings_p2p_disabled_summary">Off · select to enable P2P streaming</string>
@@ -4160,6 +4160,17 @@
     <string name="iptv_guide_remote_hint">OK preview · OK again fullscreen · MENU or hold OK for options</string>
     <string name="iptv_guide_remote_hint_category">OK or RIGHT to browse channels</string>
     <string name="iptv_guide_remote_hint_playing">OK full screen · MENU or hold OK for options</string>
+    <string name="iptv_guide_remote_hint_replay">OK replay · LEFT or RIGHT for earlier or later · BACK to channels</string>
+    <string name="iptv_guide_remote_hint_live_choice">OK watch live or start over · LEFT or RIGHT for earlier or later · BACK to channels</string>
+    <string name="iptv_guide_remote_hint_live">OK watch live · LEFT or RIGHT for earlier or later · BACK to channels</string>
+    <string name="iptv_guide_remote_hint_upcoming">OK for options · LEFT or RIGHT for earlier or later · BACK to channels</string>
+    <string name="iptv_guide_remote_hint_browse">LEFT or RIGHT for earlier or later · BACK to channels</string>
+    <string name="iptv_guide_loading">Loading guide…</string>
+    <string name="iptv_guide_channel_no_guide">No guide for this channel</string>
+    <string name="iptv_replay_opening">Opening replay…</string>
+    <string name="iptv_replay_failed">Couldn’t open ‘%1$s’. The provider didn’t answer in time.</string>
+    <string name="iptv_replay_refused">Couldn’t open ‘%1$s’. %2$s</string>
+    <string name="iptv_replay_no_recording">The provider has no recording of ‘%1$s’</string>
     <string name="iptv_guide_add_favorite">Add to Favorites</string>
     <string name="iptv_guide_size">Guide size</string>
     <string name="iptv_guide_size_compact">Compact</string>
