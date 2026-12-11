@@ -80,7 +80,10 @@ object RecordingRulePolicy {
     }
 
     private val REPEAT_MARK = Regex("""[\[(]\s*(r|rpt|repeat|encore)\s*[\])]|^\s*(repeat|rpt)\s*[:\-]|\b(previously shown|repeat of)\b""", RegexOption.IGNORE_CASE)
-    private val NEW_MARK = Regex("""[\[(]\s*new\s*[\])]|^\s*new\s*[:\-]|\s[-|:]\s*new\s*$|ᴺᴱᵂ|ᴺᵉʷ""", RegexOption.IGNORE_CASE)
+    // Never open a character class with "[:" here: Android's ICU regex reads "[:" up to a later ":]" as a POSIX
+    // class name, and this pattern's "[-|:]" closed one, so the class failed to load (ExceptionInInitializerError,
+    // Mobile 1.29.0; TV and Desktop share the pattern) the first time a recording rule touched it. RegexPosixSetRuleTest keeps it that way.
+    private val NEW_MARK = Regex("""[\[(]\s*new\s*[\])]|^\s*new\s*[\-:]|\s[-|:]\s*new\s*$|ᴺᴱᵂ|ᴺᵉʷ""", RegexOption.IGNORE_CASE)
 
     /**
      * The guide says this airing is a repeat: its own flag ([ListingInfo.firstShowing] false) first, then the marks
