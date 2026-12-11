@@ -339,14 +339,17 @@ class XtreamHubViewModel @Inject constructor(
 
     fun selectAccount(accountId: String) {
         if (accountId == _uiState.value.selectedAccountId) return
-        entryAdvancePending = false
+        // UX273 (DR-62): a kept Movies/Series tab that loads Empty hands over once, as on entry (Failed never does).
+        entryAdvancePending = true
+        entryTried.clear()
         // Whatever browse work the OLD provider still has queued belongs to a screen the user just
         // left — drop it rather than let it drain ahead of the new provider (which may share the
         // same throttled host; measured on a phone: Xtream posters waiting minutes behind an
         // abandoned Stalker scroll backlog).
         com.nuvio.tv.core.iptv.stalker.StalkerPlaybackTraffic.onProviderSwitched()
         posterEnricher.onProviderSwitched(accountId)
-        val section = coerceSection(_uiState.value.section, _uiState.value.accounts.firstOrNull { it.id == accountId })
+        val newAccount = _uiState.value.accounts.firstOrNull { it.id == accountId }
+        val section = HubEntrySectionPolicy.afterSwitch(_uiState.value.section, enabledSections(newAccount), knownEmptySections(newAccount))
         _uiState.update { it.copy(selectedAccountId = accountId, section = section, categories = emptyList(), itemsByCategory = emptyMap(), rowLoads = emptyMap(), unavailableSection = null, userRetried = false) }
         rememberSelection()
         loadCategories()
