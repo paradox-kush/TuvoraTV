@@ -195,6 +195,18 @@ class RecordingRulePolicyTest {
         assertFalse(RecordingRulePolicy.isRepeatAiring(listing("Repeaters: The Story", NOW)))
     }
 
+    @Test
+    fun `every NEW mark form beats a repeat mark`() {
+        assertFalse("bracketed", RecordingRulePolicy.isRepeatAiring(listing("Show [New] (R)", NOW)))
+        assertFalse("leading with a colon", RecordingRulePolicy.isRepeatAiring(listing("New: Show (R)", NOW)))
+        assertFalse("leading with a dash", RecordingRulePolicy.isRepeatAiring(listing("New - Show (R)", NOW)))
+        assertFalse("trailing after a dash", RecordingRulePolicy.isRepeatAiring(listing("(R) Show - New", NOW)))
+        assertFalse("trailing after a bar", RecordingRulePolicy.isRepeatAiring(listing("(R) Show | New", NOW)))
+        assertFalse("trailing after a colon", RecordingRulePolicy.isRepeatAiring(listing("(R) Show : New", NOW)))
+        assertFalse("superscript", RecordingRulePolicy.isRepeatAiring(listing("Show ᴺᴱᵂ (R)", NOW)))
+        assertTrue("a word starting with new is no mark", RecordingRulePolicy.isRepeatAiring(listing("Newsround (R)", NOW)))
+    }
+
     // ---- series -------------------------------------------------------------------------------
 
     @Test
