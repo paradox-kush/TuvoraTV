@@ -24,6 +24,8 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Rule
+import org.junit.Assert.assertNotNull
+import kotlinx.coroutines.test.advanceUntilIdle
 import org.junit.Test
 
 /**
@@ -118,12 +120,20 @@ class XtreamSettingsViewModelManagedWiringTest {
     }
 
     @Test
-    fun `adding an unmanaged duplicate behaves as before`() = runTest(main.dispatcher) {
+    fun `adding an unmanaged duplicate asks before replacing it and Update it saves the new login`() = runTest(main.dispatcher) {
+        // UX360 / DR-64: before 12-11 this silently overwrote the saved playlist.
         val vm = vm(listOf(xtream), emptySet())
-        val upserted = slot<XtreamAccount>()
-        coEvery { store.upsert(capture(upserted)) } returns Unit
+        val replaced = slot<XtreamAccount>()
+        coEvery { store.replace(any(), capture(replaced)) } returns Unit
         coEvery { client.verify(any()) } returns Result.success(Unit)
-        vm.addManual("http://panel.example.com", "Bob", "typed", "Mine", options()) {}
-        assertEquals("typed", upserted.captured.password)
+        vm.addManual("http://panel.example.com", "Bob", "typed", null, options()) {}
+        advanceUntilIdle()
+        val prompt = vm.duplicate.value
+        assertNotNull("a duplicate is held for the viewer to decide", prompt)
+        coVerify(exactly = 0) { store.upsert(any()) }
+        vm.updateDuplicate(prompt!!)
+        advanceUntilIdle()
+        assertEquals("Update it saves the newly typed login", "typed", replaced.captured.password)
+        assertEquals("Update it keeps the saved name when none was typed", xtream.name, replaced.captured.name)
     }
 }

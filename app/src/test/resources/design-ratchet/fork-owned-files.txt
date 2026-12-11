@@ -1093,7 +1093,7 @@ app/src/main/java/com/nuvio/tv/ui/screens/settings/CleanPlaybackSettingsScreen.k
 app/src/main/java/com/nuvio/tv/ui/screens/settings/CleanPlaybackSettingsViewModel.kt
 app/src/main/java/com/nuvio/tv/ui/screens/settings/ClearConfirmPolicy.kt
 app/src/main/java/com/nuvio/tv/ui/screens/settings/HiddenItemsDialogFocusPolicy.kt
-app/src/main/java/com/nuvio/tv/ui/screens/settings/PlaylistFormImePolicy.kt
+app/src/main/java/com/nuvio/tv/ui/screens/iptv/PlaylistFormImePolicy.kt
 app/src/main/java/com/nuvio/tv/ui/screens/settings/PlaylistRemovalUiPolicy.kt
 app/src/main/java/com/nuvio/tv/ui/screens/settings/SettingsReportFlow.kt
 app/src/main/java/com/nuvio/tv/ui/screens/settings/SettingsReportSection.kt

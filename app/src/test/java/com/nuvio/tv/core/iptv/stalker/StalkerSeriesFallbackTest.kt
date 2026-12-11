@@ -40,6 +40,8 @@ class StalkerSeriesFallbackTest {
     @Volatile private var ordered: (String, Int, Boolean) -> String = { _, _, _ -> EMPTY }
     @Volatile private var hangTypes: Set<String> = emptySet()
     @Volatile private var failTypes: Set<String> = emptySet()
+    /** Types whose list request the portal refuses outright (HTTP 500), as a portal that is down answers. */
+    @Volatile private var downTypes: Set<String> = emptySet()
     @Volatile private var seriesCategoriesAnswer = true
 
     @Before
@@ -63,6 +65,7 @@ class StalkerSeriesFallbackTest {
                 if (q["action"] == "get_ordered_list") {
                     if (type in hangTypes) builder.headersDelay(3, TimeUnit.SECONDS)
                     if (type in failTypes) return builder.body("""{"js":"nope"}""").build()
+                    if (type in downTypes) return MockResponse.Builder().code(500).body("down").build()
                 }
                 return builder.body(respond(q)).build()
             }
@@ -195,7 +198,7 @@ class StalkerSeriesFallbackTest {
 
     @Test
     fun `a failing series search throws instead of reading as no matches`() = runBlocking {
-        failTypes = setOf("series", "vod")
+        downTypes = setOf("series", "vod")
         val failure = runCatching { client().searchSeriesOrThrow(acc, "alpha") }.exceptionOrNull()
         assertTrue("a failure is never no matches", failure != null)
     }

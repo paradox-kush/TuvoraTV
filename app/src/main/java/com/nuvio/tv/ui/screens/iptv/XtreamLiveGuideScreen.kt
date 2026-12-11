@@ -80,6 +80,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -2768,13 +2769,13 @@ private fun FocusedPreviewInfoPane(
     )
     // "Loading guide…" waits GuideEmptyMessagePolicy.LOADING_SHOW_AFTER_MS; it ends when the guide answers (or the
     // answer lands in epgEmpty), so it needs no flag of its own.
-    var loadingDue by remember { mutableStateOf(false) }
+    // Not a loading state (R7): only when the hint may show. The wait itself ends with guideAnswered.
     val waitingOnGuide = emptyKind == GuideEmptyMessagePolicy.Kind.GUIDE_LOADING
-    LaunchedEffect(focused?.streamId, waitingOnGuide) {
-        loadingDue = false
+    val guideHintDue by produceState(false, focused?.streamId, waitingOnGuide) {
+        value = false
         if (waitingOnGuide) {
             delay(GuideEmptyMessagePolicy.LOADING_SHOW_AFTER_MS)
-            loadingDue = true
+            value = true
         }
     }
     val emptyMessage = when (emptyKind) {
@@ -2785,7 +2786,7 @@ private fun FocusedPreviewInfoPane(
         GuideEmptyMessagePolicy.Kind.HISTORY_LOADING -> stringResource(R.string.iptv_guide_history_loading)
         GuideEmptyMessagePolicy.Kind.HISTORY_FAILED -> stringResource(R.string.iptv_guide_history_failed)
         GuideEmptyMessagePolicy.Kind.CHANNEL_NO_GUIDE -> stringResource(R.string.iptv_guide_channel_no_guide)
-        GuideEmptyMessagePolicy.Kind.GUIDE_LOADING -> if (loadingDue) stringResource(R.string.iptv_guide_loading) else ""
+        GuideEmptyMessagePolicy.Kind.GUIDE_LOADING -> if (guideHintDue) stringResource(R.string.iptv_guide_loading) else ""
         GuideEmptyMessagePolicy.Kind.NONE -> ""
     }
     // UX271 / DR-63: the hint names only keys that act on the focused programme.

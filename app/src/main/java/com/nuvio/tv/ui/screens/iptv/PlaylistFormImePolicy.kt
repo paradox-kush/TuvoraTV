@@ -1,4 +1,4 @@
-package com.nuvio.tv.ui.screens.settings
+package com.nuvio.tv.ui.screens.iptv
 
 import androidx.compose.ui.text.input.ImeAction
 import com.nuvio.tv.core.iptv.XtreamAccount
@@ -13,7 +13,7 @@ import com.nuvio.tv.core.iptv.XtreamAccount
  *
  * Pure so the chain tests without Compose, per source type.
  */
-internal object PlaylistFormImePolicy {
+object PlaylistFormImePolicy {
 
     /** The form fields that take part in the Next chain. Everything else is [OTHER]. */
     enum class Field { XTREAM_SERVER, XTREAM_USERNAME, XTREAM_PASSWORD, XTREAM_LINK, M3U_URL, STALKER_PORTAL, STALKER_MAC, OTHER }

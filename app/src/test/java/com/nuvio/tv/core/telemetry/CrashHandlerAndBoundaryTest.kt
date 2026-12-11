@@ -80,6 +80,9 @@ class CrashHandlerAndBoundaryTest {
             // Ask TV pairing (PAIRING_CONTRACT 5): `assistant_tv_pairing` {outcome, surface, seconds} only. Closed
             // vocabulary; never a pairing id, code, key, token or account.
             "AndroidAssistantPlatform.kt",
+            // Keystore fallback (12-11): `keystore_degraded` {store, stage, error class, sdk} once per store. Closed
+            // vocabulary; never a key, alias, credential or exception message.
+            "ProtectedProfilePreferences.kt",
         )
         assertEquals("a new direct PostHog call site appeared", known, sites)
     }

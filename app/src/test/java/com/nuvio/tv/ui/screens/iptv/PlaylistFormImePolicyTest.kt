@@ -1,9 +1,9 @@
-package com.nuvio.tv.ui.screens.settings
+package com.nuvio.tv.ui.screens.iptv
 
 import androidx.compose.ui.text.input.ImeAction
 import com.nuvio.tv.core.iptv.XtreamAccount
-import com.nuvio.tv.ui.screens.settings.PlaylistFormImePolicy.After
-import com.nuvio.tv.ui.screens.settings.PlaylistFormImePolicy.Field
+import com.nuvio.tv.ui.screens.iptv.PlaylistFormImePolicy.After
+import com.nuvio.tv.ui.screens.iptv.PlaylistFormImePolicy.Field
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
