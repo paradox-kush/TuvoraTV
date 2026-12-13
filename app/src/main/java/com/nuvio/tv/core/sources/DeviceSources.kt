@@ -51,7 +51,10 @@ class DeviceSources @Inject constructor(
                 }, now = { System.currentTimeMillis() }, platform = "tv", localOnly = account == null,
                 automaticSetupName = com.nuvio.tv.core.auth.currentDeviceClientMetadata(context).deviceName.take(120),
                 existingInstallation = identity.sourceSetupUpgradeEligible,
-                onRefused = ::logRefusal)
+                onRefused = ::logRefusal,
+                // TV-J: refresh is called from Main (DeviceSourcesHost's repeatOnLifecycle, dialog buttons); its RPCs and
+                // keystore-sealed commits run here instead.
+                callContext = kotlinx.coroutines.Dispatchers.IO)
             key = next
         }
         return controller!!
