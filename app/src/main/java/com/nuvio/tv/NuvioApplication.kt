@@ -169,6 +169,9 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory, Configurat
                 com.nuvio.tv.core.telemetry.TelemetryLabGate.QA_LAB_LINE,
             )
         }
+        // TV-E: kotlin-reflect's first-use initialisation (ViewModelProvider.get's Class -> KClass, inside MainActivity's
+        // Hilt injection) ran on Main. Warm it on its own thread now, before anything else, so Main never pays for it.
+        com.nuvio.tv.core.startup.ReflectionWarmup.start()
         // Startup reads start on their own threads first, so they overlap Hilt injection below instead of
         // running after it on the main thread (consent: StartupConsentPolicy; the main thread only waits
         // for it with a deadline). The two SharedPreferences files read on Main later load meanwhile.
