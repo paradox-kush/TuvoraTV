@@ -54,7 +54,8 @@ import kotlin.time.TimeMark
 @Singleton
 class PartyRepository @Inject constructor(
     private val api: PartyApi,
-    private val realtime: Realtime,
+    // Lazy: only a joined party opens a channel; injection (MainActivity, on Main) must not build the client (TV-E).
+    private val realtime: dagger.Lazy<Realtime>,
     private val authManager: AuthManager,
     private val profileManager: ProfileManager,
     private val avatarRepository: AvatarRepository,
@@ -328,7 +329,7 @@ class PartyRepository @Inject constructor(
     private fun startSession(party: ActiveParty, playback: PartyPlayback?) {
         val job = SupervisorJob(scope.coroutineContext[Job])
         val session = CoroutineScope(dispatcher + job)
-        val partyChannel = PartyChannel(realtime, party.id, party.memberId)
+        val partyChannel = PartyChannel(realtime.get(), party.id, party.memberId)
         sessionJob = job
         sessionScope = session
         channel = partyChannel

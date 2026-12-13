@@ -75,6 +75,29 @@ class TrackingProgressRefreshCoordinatorTest {
         }
     }
 
+    // TV-N: the connected check collects a per-profile DataStore flow (ProfileDataStoreFactory.get's lock); called from
+    // MainActivity.onResume it ran on Main.
+    @Test
+    fun `the connected check and refresh run on the coordinator context not the caller context`() = runTest {
+        val work = kotlinx.coroutines.test.StandardTestDispatcher(testScheduler, name = "tracking-work")
+        val seen = mutableListOf<kotlin.coroutines.ContinuationInterceptor?>()
+        val provider = object : TrackingProgressProvider by FakeProgressProvider(TrackingProviderId.SIMKL, authenticated = true) {
+            override val isAuthenticated: Flow<Boolean> = kotlinx.coroutines.flow.flow {
+                seen += kotlinx.coroutines.currentCoroutineContext()[kotlin.coroutines.ContinuationInterceptor]
+                emit(true)
+            }
+            override suspend fun refresh(intent: TrackingRefreshIntent) {
+                seen += kotlinx.coroutines.currentCoroutineContext()[kotlin.coroutines.ContinuationInterceptor]
+            }
+        }
+        val coordinator = TrackingProgressRefreshCoordinator(TrackingProgressProviderRegistry(setOf(provider)), work)
+
+        coordinator.refreshConnected(TrackingRefreshIntent.AUTOMATIC)
+
+        assertEquals("the check and the refresh both ran", 2, seen.size)
+        assertTrue("both ran on the coordinator's context", seen.all { it === work })
+    }
+
     @Test
     fun `default provider policy is neutral`() = runTest {
         val provider = FakeProgressProvider(TrackingProviderId.SIMKL, authenticated = true)
