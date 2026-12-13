@@ -20,4 +20,28 @@ class ReflectionWarmupTest {
         assertNotNull("the lookup resolved a KClass", ReflectionWarmup.warm())
         assertEquals(ReflectionWarmup::class, ReflectionWarmup.warmed)
     }
+
+    @Test
+    fun theWarmUpReadsTheQualifiedNameViewModelProviderUsesForItsKey() {
+        ReflectionWarmup.warm()
+        assertEquals(
+            "qualifiedName is touched (KClassImpl.qualifiedName -> RuntimeTypeMapper / JavaToKotlinClassMap)",
+            "com.nuvio.tv.core.startup.ReflectionWarmup",
+            ReflectionWarmup.warmedName,
+        )
+    }
+
+    @Test
+    fun theWarmUpThreadRaisesItsPriorityBeforeWarming() {
+        val steps = mutableListOf<String>()
+        ReflectionWarmup.task(raisePriority = { steps += "priority" }).run()
+        assertEquals("priority is raised first, so Main never waits on a normal-priority lock holder", listOf("priority"), steps)
+        assertNotNull("and the warm-up still ran", ReflectionWarmup.warmedName)
+    }
+
+    @Test
+    fun aFailingPriorityChangeDoesNotStopTheWarmUpOrEscapeTheThread() {
+        ReflectionWarmup.task(raisePriority = { throw SecurityException("denied") }).run()
+        assertEquals("warm-up ran anyway", ReflectionWarmup::class, ReflectionWarmup.warmed)
+    }
 }
