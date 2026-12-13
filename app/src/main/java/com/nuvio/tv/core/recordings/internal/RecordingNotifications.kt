@@ -16,6 +16,7 @@ internal object RecordingNotifications {
     const val CHANNEL_ID = "recordings"
     const val ONGOING_ID = 0x7EC0
     private const val COULD_NOT_START_ID = 0x7EC1
+    private const val PROBLEM_ID = 0x7EC2
 
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT < 26) return
@@ -58,20 +59,43 @@ internal object RecordingNotifications {
         return builder.build()
     }
 
-    /** Shown when Android refused to start the service from the background (an inexact alarm). The schedule stays; opening the app runs it. */
+    /**
+     * Shown when Android refused to start a recording and the recordings store was not reachable to record it (the
+     * app was not initialised). The schedule stays; opening the app runs it (the overdue sweep).
+     */
     fun couldNotStart(context: Context) {
+        post(
+            context, COULD_NOT_START_ID, null,
+            RecordingInterruptionPolicy.Notice(
+                title = "Recording couldn't start",
+                text = "Android didn't let Tuvora record in the background. Open Tuvora to record it.",
+            ),
+        )
+    }
+
+    /**
+     * What Android did to one recording ([RecordingInterruptionPolicy.notice]): one notification per schedule (tagged
+     * by its id), so two stopped recordings are two notices. It stays until the user opens or clears it (DR-12/DR-50).
+     */
+    fun problem(context: Context, notice: RecordingInterruptionPolicy.Notice, scheduleId: String) {
+        post(context, PROBLEM_ID, scheduleId, notice)
+    }
+
+    private fun post(context: Context, id: Int, tag: String?, notice: RecordingInterruptionPolicy.Notice) {
         ensureChannel(context)
         val n = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher)
-            .setContentTitle("Recording couldn't start")
-            .setContentText("Open Tuvora")
+            .setContentTitle(notice.title)
+            .setContentText(notice.text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(notice.text))
+            .setCategory(NotificationCompat.CATEGORY_ERROR)
             .setAutoCancel(true)
             .setContentIntent(openApp(context))
             .build()
         try {
-            NotificationManagerCompat.from(context).notify(COULD_NOT_START_ID, n)
+            NotificationManagerCompat.from(context).notify(tag, id, n)
         } catch (_: SecurityException) {
-            // POST_NOTIFICATIONS not granted: nothing more we can say.
+            // POST_NOTIFICATIONS not granted: the Recordings screen still shows the reason.
         }
     }
 }

@@ -5,16 +5,13 @@
     <uses-permission
         android:name="android.permission.REQUEST_INSTALL_PACKAGES"
         tools:node="remove" />
-    <uses-permission
-        android:name="android.permission.FOREGROUND_SERVICE"
-        tools:node="remove" />
+    <!-- Play keeps FOREGROUND_SERVICE + FOREGROUND_SERVICE_DATA_SYNC: a recording saves a programme to disk in the
+         background, which is data transfer ("dataSync", Play Console help 13392821; declared in Play Console, see
+         docs/play-console-fgs-declaration.md). No mediaPlayback service runs on Play (the keep-alive service is
+         removed below, RecordingService is dataSync here), so its permission goes. Every type a service uses in a
+         flavor must keep its permission there (ForegroundServiceContractTest). -->
     <uses-permission
         android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
-        tools:node="remove" />
-    <!-- No foreground services on Play: every FOREGROUND_SERVICE_* type permission goes with the base one
-         (ForegroundServiceContractTest). Downloads run as background work here (ForegroundServiceGate). -->
-    <uses-permission
-        android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"
         tools:node="remove" />
 
     <uses-feature
@@ -26,6 +23,13 @@
         <service
             android:name=".core.player.ExternalPlaybackKeepAliveService"
             tools:node="remove" />
+        <!-- Saving a catch-up programme is a download: dataSync, not mediaPlayback (Play policy). RecordingService passes
+             the declared type to startForeground, so the two cannot disagree. Android 15+ caps dataSync at 6 h per
+             24 h; the service handles onTimeout (keeps what was saved, tells the user). -->
+        <service
+            android:name=".core.recordings.internal.RecordingService"
+            android:foregroundServiceType="dataSync"
+            tools:replace="android:foregroundServiceType" />
     </application>
 
 </manifest>

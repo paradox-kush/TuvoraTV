@@ -185,4 +185,40 @@ class RecordingsFailedRowPolicyTest {
         assertFalse(b, b.contains("Ellipsis"))
         assertFalse(b, b.contains("maxLines"))
     }
+
+    // --- Android stopped or refused it (Play dataSync budget, background start)
+    @Test
+    fun `a recording Android cut short at its daily limit says so on its own line and keeps its size`() {
+        val cut = row("t", RecordingSection.DONE, RecordingStatus.DONE, RecordingProblem.TIME_LIMIT)
+        assertEquals("the time-limit sentence, not the storage one", ProblemTextKind.TIME_LIMIT_CUT_SHORT, RecordingRowTextPolicy.problemTextKind(cut))
+        assertTrue("reason on its own line", RecordingRowTextPolicy.reasonOnOwnLine(cut))
+    }
+
+    @Test
+    fun `a recording Android would not start is a failed row with its reason and Retry`() {
+        val refused = row("b", RecordingSection.FAILED, RecordingStatus.FAILED, RecordingProblem.BACKGROUND_NOT_ALLOWED)
+        assertEquals(ProblemTextKind.GENERIC, RecordingRowTextPolicy.problemTextKind(refused))
+        assertTrue("reason on its own line", RecordingRowTextPolicy.reasonOnOwnLine(refused))
+        assertTrue("Retry is offered", refused.canRetry)
+    }
+
+    @Test
+    fun `every problem has its own sentence on the Recordings screen`() {
+        val screen = sourceOf("RecordingsScreen.kt")
+        for (p in RecordingProblem.values()) {
+            assertTrue("RecordingProblem.${p.name} has no text", screen.contains("RecordingProblem.${p.name} ->"))
+        }
+        val strings = File(srcRoot(), "main/res/values/strings.xml").readText()
+        for (key in listOf("rec_problem_background_not_allowed", "rec_problem_time_limit", "rec_problem_time_limit_cut_short")) {
+            assertTrue("$key missing", strings.contains("name=\"$key\""))
+        }
+    }
+
+    private fun srcRoot(): File {
+        val cwd = File(requireNotNull(System.getProperty("user.dir")))
+        return listOf(File(cwd, "src"), File(cwd, "app/src")).first { File(it, "main/AndroidManifest.xml").isFile }
+    }
+
+    private fun sourceOf(name: String): String =
+        File(srcRoot(), "main/java/com/nuvio/tv/ui/screens/iptv/recordings/$name").readText()
 }

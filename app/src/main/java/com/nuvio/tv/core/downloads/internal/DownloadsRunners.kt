@@ -112,10 +112,11 @@ class DownloadsWorker(context: Context, params: WorkerParameters) : CoroutineWor
     override suspend fun doWork(): Result {
         com.nuvio.tv.core.analytics.AppExitReporter.recordStartKind(applicationContext, com.nuvio.tv.core.analytics.StartKind.DOWNLOADS_WORKER)
         val runtime = DownloadsRuntime.obtain(applicationContext) ?: return Result.retry()
-        // Without FOREGROUND_SERVICE (playstore flavor) setForeground would make WorkManager startForegroundService
-        // its SystemForegroundService, whose startForeground then fails and the app is killed for the broken
-        // contract. The drain runs as ordinary background work there instead (WorkManager retries if stopped).
-        if (com.nuvio.tv.core.foreground.ForegroundServiceGate.canEnterForeground(applicationContext)) {
+        // setForeground makes WorkManager startForegroundService its SystemForegroundService (dataSync). Where that
+        // service cannot enter the foreground (no FOREGROUND_SERVICE, or on 34+ no FOREGROUND_SERVICE_DATA_SYNC) its
+        // startForeground fails and the app is killed for the broken contract. The drain then runs as ordinary
+        // background work instead (WorkManager retries if stopped).
+        if (com.nuvio.tv.core.foreground.ForegroundServiceGate.canWorkerEnterForeground(applicationContext)) {
             setForeground(foregroundInfo(runtime))
         }
         val result = kotlinx.coroutines.coroutineScope {

@@ -106,6 +106,9 @@ interface RecordingFiles {
 
     /** Deletes the file at [path] (no error when it is gone). */
     suspend fun delete(path: String)
+
+    /** Moves [from] over [to] (same directory). False when it could not. */
+    suspend fun rename(from: String, to: String): Boolean
 }
 
 data class RecordingsState(
@@ -235,4 +238,18 @@ interface RecordingsPort {
 
     /** Runs the schedule: at most one capture per id, however many times and from wherever it is called. */
     suspend fun fire(scheduleId: String, nowMs: Long): FireResult
+
+    /**
+     * The schedule could not start because Android refused to run it ([problem], e.g. BACKGROUND_NOT_ALLOWED): records
+     * a FAILED row that keeps the schedule for Retry, and releases the claim. Returns that row, or null when the
+     * schedule is gone or another fire already owns it (nothing is changed then).
+     */
+    suspend fun notStarted(scheduleId: String, problem: RecordingProblem, nowMs: Long): Recording?
+
+    /**
+     * Android is stopping a running capture for [problem] (e.g. TIME_LIMIT): ends it now, keeps what was written when
+     * it is playable (a DONE row cut short) and otherwise records a FAILED row with Retry. Returns the final row once it
+     * is recorded, or null when nothing was running or it did not settle in time.
+     */
+    suspend fun interrupt(scheduleId: String, problem: RecordingProblem): Recording?
 }

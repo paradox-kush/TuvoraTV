@@ -182,6 +182,17 @@ class RecordingSchedulePolicyTest {
     private val cu = schedule(mode = CaptureMode.CATCH_UP, start = NOW - 2 * HOUR, end = NOW - HOUR, ch = channel(catchUp = xtream(3)))
 
     @Test
+    fun `Android refusing or stopping a recording is never retried by an alarm`() {
+        // An alarm retry would be refused again (background start, or the spent dataSync budget): the user retries.
+        assertEquals(
+            "background not allowed",
+            RetryDecision.GiveUp(RecordingProblem.BACKGROUND_NOT_ALLOWED),
+            P.afterFailure(cu, RecordingProblem.BACKGROUND_NOT_ALLOWED, NOW, offline = false),
+        )
+        assertEquals("time limit", RetryDecision.GiveUp(RecordingProblem.TIME_LIMIT), P.afterFailure(cu, RecordingProblem.TIME_LIMIT, NOW, offline = false))
+    }
+
+    @Test
     fun `a first catch-up failure retries in 30 minutes using one attempt`() {
         val d = P.afterFailure(cu, RecordingProblem.PROVIDER_REFUSED, NOW, offline = false)
         val retry = assertIs<RetryDecision.RetryAt>(d).schedule

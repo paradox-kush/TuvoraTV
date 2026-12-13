@@ -20,9 +20,10 @@ internal enum class RecordingStartOrigin {
  * app crash-looped. Only the background alarm path needs the foreground start; the visible app uses a
  * plain start, and the service still promotes itself to the foreground first thing. Twin: NuvioMobile.
  *
- * Where the app may not enter the foreground at all (playstore flavor: no FOREGROUND_SERVICE permission) the alarm
- * path starts plainly too, through [ForegroundServiceGate]: the service's promote then fails and it tells the user
- * the recording could not start, instead of the app being killed 10 s later.
+ * Where the service may not enter the foreground at all (a missing FOREGROUND_SERVICE or type permission, or a build
+ * without the service) the alarm path starts plainly too, through [ForegroundServiceGate]: the service's promote then
+ * fails, it records BACKGROUND_NOT_ALLOWED and tells the user which programme could not be recorded, instead of the
+ * app being killed 10 s later. Play keeps both permissions and runs the service as dataSync.
  */
 internal object RecordingServiceLaunch {
     fun needsForegroundStart(origin: RecordingStartOrigin): Boolean = origin == RecordingStartOrigin.ALARM
