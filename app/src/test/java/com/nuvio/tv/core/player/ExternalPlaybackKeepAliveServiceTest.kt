@@ -35,7 +35,9 @@ class ExternalPlaybackKeepAliveServiceTest {
     @Before
     fun prepare() {
         assumeTrue(com.nuvio.tv.BuildConfig.FEATURE_EXTERNAL_PLAYBACK_KEEP_ALIVE_ENABLED)
-        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(FOREGROUND_SERVICE)
+        // The service is mediaPlayback: API 34+ also checks the type permission (granted at install in a real full build).
+        shadowOf(RuntimeEnvironment.getApplication())
+            .grantPermissions(FOREGROUND_SERVICE, "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK")
         context = RecordingContext(RuntimeEnvironment.getApplication())
         ExternalPlaybackKeepAliveService.stop(context)
         context.drain()
