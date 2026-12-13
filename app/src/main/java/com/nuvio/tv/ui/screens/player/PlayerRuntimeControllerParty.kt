@@ -158,13 +158,22 @@ internal fun PlayerRuntimeController.currentPartyStream(): PartyStream? {
 internal fun PlayerRuntimeController.partyBaseRate(): Float =
     party.playback.value?.rate ?: _uiState.value.playbackSpeed
 
+/** Null arguments are read from the player, and only when a party is synced (TV-P: nothing touches the player otherwise). */
 internal fun PlayerRuntimeController.publishPartyPlayback(
-    positionMs: Long = currentPlaybackPositionMs() ?: 0L,
-    rate: Float = partyBaseRate(),
-    paused: Boolean = !hasActivePlayIntent(),
+    positionMs: Long? = null,
+    rate: Float? = null,
+    paused: Boolean? = null,
 ) {
-    if (!isPartySynced) return
-    party.publishPlayback(paused = paused, positionMs = positionMs, rate = rate)
+    val update = PartyPlaybackPublishPolicy.resolve(
+        synced = isPartySynced,
+        paused = paused,
+        positionMs = positionMs,
+        rate = rate,
+        readPaused = { !hasActivePlayIntent() },
+        readPositionMs = { currentPlaybackPositionMs() },
+        readRate = { partyBaseRate() },
+    ) ?: return
+    party.publishPlayback(paused = update.paused, positionMs = update.positionMs, rate = update.rate)
 }
 
 internal fun PlayerRuntimeController.partyResumePositionMs(): Long? {
