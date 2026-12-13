@@ -72,7 +72,7 @@ class IptvAccountPurgeTest {
 
     private val overlayDb = IptvOverlayDb(context)
     private val profileManager = mockk<ProfileManager> { every { activeProfileId } returns MutableStateFlow(PROFILE) }
-    private val overlay = IptvOverlayRepository(overlayDb, mockk(relaxed = true), profileManager, mockk(relaxed = true))
+    private val overlay = IptvOverlayRepository(overlayDb, dagger.Lazy { mockk<io.github.jan.supabase.postgrest.Postgrest>(relaxed = true) }, profileManager, mockk(relaxed = true))
     private val hubSelection = mockk<XtreamHubSelectionStore>(relaxed = true)
     private val liveStore = mockk<XtreamLiveStore>(relaxed = true)
     private val library = mockk<LibraryPreferences>(relaxed = true)

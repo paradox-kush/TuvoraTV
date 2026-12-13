@@ -37,8 +37,10 @@ private const val TAG = "SportsAlertChannels"
  */
 @Singleton
 class SportsAlertChannels @Inject constructor(
-    private val realtime: Realtime,
+    private val realtimeLazy: dagger.Lazy<Realtime>,
 ) {
+    // Lazy: resolving Realtime builds the Supabase client; injection may run on Main (TV-E).
+    private val realtime: Realtime get() = realtimeLazy.get()
     private class Joined(val channel: RealtimeChannel, val jobs: List<Job>, var notSubscribedSinceMs: Long?, var subscribedSinceMs: Long?)
     private class Backoff(val attempt: Int, val notBeforeMs: Long)
 

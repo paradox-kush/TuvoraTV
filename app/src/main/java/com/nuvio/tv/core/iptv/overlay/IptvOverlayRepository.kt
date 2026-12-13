@@ -34,10 +34,12 @@ import javax.inject.Singleton
 @Singleton
 class IptvOverlayRepository @Inject constructor(
     private val db: IptvOverlayDb,
-    private val postgrest: Postgrest,
+    private val postgrestLazy: dagger.Lazy<Postgrest>,
     private val profileManager: ProfileManager,
     private val authManager: AuthManager,
 ) {
+    // Lazy: resolving Postgrest builds the Supabase client; injection may run on Main (TV-E).
+    private val postgrest: Postgrest get() = postgrestLazy.get()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /**
