@@ -35,6 +35,7 @@ class ExternalPlaybackKeepAliveServiceTest {
     @Before
     fun prepare() {
         assumeTrue(com.nuvio.tv.BuildConfig.FEATURE_EXTERNAL_PLAYBACK_KEEP_ALIVE_ENABLED)
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(FOREGROUND_SERVICE)
         context = RecordingContext(RuntimeEnvironment.getApplication())
         ExternalPlaybackKeepAliveService.stop(context)
         context.drain()
@@ -73,6 +74,23 @@ class ExternalPlaybackKeepAliveServiceTest {
         } finally {
             controller.destroy()
         }
+    }
+
+    @Test
+    fun withoutTheForegroundServicePermissionNothingIsStarted() {
+        // startForeground would throw SecurityException before AOSP clears the foreground-required flag,
+        // so a startForegroundService here is a delayed crash. The keep-alive stays off instead.
+        shadowOf(RuntimeEnvironment.getApplication()).denyPermissions(FOREGROUND_SERVICE)
+        try {
+            ExternalPlaybackKeepAliveService.start(context)
+            context.assertNoCall()
+        } finally {
+            shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(FOREGROUND_SERVICE)
+        }
+    }
+
+    private companion object {
+        const val FOREGROUND_SERVICE = "android.permission.FOREGROUND_SERVICE"
     }
 
     private class RecordingContext(base: Context) : ContextWrapper(base) {
