@@ -4,6 +4,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -45,8 +46,9 @@ class ExternalPlaybackKeepAliveService : Service() {
 
         fun start(context: Context) {
             if (!BuildConfig.FEATURE_EXTERNAL_PLAYBACK_KEEP_ALIVE_ENABLED) return
-            // A plain start would only fail to promote and stop again: nothing to keep alive without the permission.
-            if (!ForegroundServiceGate.canEnterForeground(context)) return
+            // A plain start would only fail to promote and stop again: nothing to keep alive without the permission
+            // (or where this build removes the service: playstore).
+            if (!ForegroundServiceGate.canEnterForeground(context, ComponentName(context, ExternalPlaybackKeepAliveService::class.java))) return
             lastStartRequestAtMs = SystemClock.elapsedRealtime()
             synchronized(lock) {
                 wanted = true

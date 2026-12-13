@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.content.pm.PackageManager
 import com.nuvio.tv.core.recordings.internal.RecordingService
 import com.nuvio.tv.core.recordings.internal.RecordingServiceLaunch
 import com.nuvio.tv.core.recordings.internal.RecordingStartOrigin
@@ -37,10 +38,34 @@ class RecordingServiceForegroundGateTest {
     @Test
     fun anAlarmWithThePermissionKeepsTheForegroundStart() {
         val app = RuntimeEnvironment.getApplication()
-        shadowOf(app).grantPermissions(FOREGROUND_SERVICE)
+        // The base permission and the type permission of whichever type this flavor declares (full: mediaPlayback,
+        // playstore: dataSync): API 34 checks both.
+        shadowOf(app).grantPermissions(FOREGROUND_SERVICE, FOREGROUND_SERVICE_MEDIA_PLAYBACK, FOREGROUND_SERVICE_DATA_SYNC)
         val context = CallLog(app)
         RecordingServiceLaunch.start(context, RecordingService.fireIntent(context, "s1"), RecordingStartOrigin.ALARM)
         assertEquals("alarm keeps startForegroundService where it is allowed", listOf("foreground-start"), context.calls)
+    }
+
+    @Test
+    fun aRecordingServiceThisBuildDisabledIsNeverStartedInTheForeground() {
+        val app = RuntimeEnvironment.getApplication()
+        shadowOf(app).grantPermissions(FOREGROUND_SERVICE, FOREGROUND_SERVICE_MEDIA_PLAYBACK, FOREGROUND_SERVICE_DATA_SYNC)
+        app.packageManager.setComponentEnabledSetting(
+            ComponentName(app, RecordingService::class.java),
+            PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+            PackageManager.DONT_KILL_APP,
+        )
+        try {
+            val context = CallLog(app)
+            RecordingServiceLaunch.start(context, RecordingService.fireIntent(context, "s1"), RecordingStartOrigin.ALARM)
+            assertEquals("FOREGROUND_SERVICE alone must not foreground-start a service this build lacks", listOf("start"), context.calls)
+        } finally {
+            app.packageManager.setComponentEnabledSetting(
+                ComponentName(app, RecordingService::class.java),
+                PackageManager.COMPONENT_ENABLED_STATE_DEFAULT,
+                PackageManager.DONT_KILL_APP,
+            )
+        }
     }
 
     private class CallLog(base: Context) : ContextWrapper(base) {
@@ -52,5 +77,7 @@ class RecordingServiceForegroundGateTest {
 
     private companion object {
         const val FOREGROUND_SERVICE = "android.permission.FOREGROUND_SERVICE"
+        const val FOREGROUND_SERVICE_MEDIA_PLAYBACK = "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
+        const val FOREGROUND_SERVICE_DATA_SYNC = "android.permission.FOREGROUND_SERVICE_DATA_SYNC"
     }
 }

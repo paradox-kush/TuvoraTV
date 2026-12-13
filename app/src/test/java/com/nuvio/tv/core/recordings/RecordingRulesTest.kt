@@ -49,6 +49,7 @@ private class RuleFiles : RecordingFiles {
     override fun freeBytes() = 100L * 1024 * 1024 * 1024
     override fun sizeOf(path: String) = 0L
     override suspend fun delete(path: String) {}
+    override suspend fun rename(from: String, to: String) = false
 }
 
 private object NoSaver : RecordingSaver {

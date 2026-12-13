@@ -91,10 +91,12 @@ internal object RecordingRowTextPolicy {
         row.problem != null && (row.section == RecordingSection.FAILED || row.status == RecordingStatus.DONE)
 
     /** Which sentence explains a row's problem. Pure, so the choice is tested without a screen. */
-    enum class ProblemTextKind { CUT_SHORT, NO_SPACE_KNOWN, GENERIC }
+    enum class ProblemTextKind { CUT_SHORT, TIME_LIMIT_CUT_SHORT, NO_SPACE_KNOWN, GENERIC }
 
     fun problemTextKind(row: RecordingRow): ProblemTextKind = when {
         row.problem == RecordingProblem.NO_SPACE && row.status == RecordingStatus.DONE -> ProblemTextKind.CUT_SHORT
+        // Android's daily background limit stopped it; the part saved so far is the recording.
+        row.problem == RecordingProblem.TIME_LIMIT && row.status == RecordingStatus.DONE -> ProblemTextKind.TIME_LIMIT_CUT_SHORT
         row.problem == RecordingProblem.NO_SPACE && row.problemNeedBytes != null && row.problemFreeBytes != null ->
             ProblemTextKind.NO_SPACE_KNOWN
         else -> ProblemTextKind.GENERIC

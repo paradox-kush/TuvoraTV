@@ -36,6 +36,8 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -79,6 +81,8 @@ class RecordingsRepository(
     private var doc = RecordingsDocument()
     private var ledger = RecordingFireLedger()
     private val running = HashMap<String, Job>()
+    /** Why Android is stopping a running capture ([interrupt]); read by the run's cancellation handling. */
+    private val stopReasons = HashMap<String, RecordingProblem>()
 
     private val _state = MutableStateFlow(RecordingsState())
     override val state: StateFlow<RecordingsState> = _state.asStateFlow()
@@ -614,9 +618,18 @@ class RecordingsRepository(
             withContext(run.cancelJob) { saver.save(run.request, progress) }
         } catch (e: CancellationException) {
             if (currentCoroutineContext().isActive) {
-                // Only our own job was cancelled: that is the user's cancel().
-                withContext(NonCancellable) { mutex.withLock { finishCancelled(run) } }
-                return FireResult.Cancelled
+                // Only our own job was cancelled: the user's cancel(), or Android stopping it (interrupt()).
+                return withContext(NonCancellable) {
+                    mutex.withLock {
+                        val reason = stopReasons.remove(run.schedule.id)
+                        if (reason != null) {
+                            finishInterrupted(run, reason, nowMs + mark.elapsedNow().inWholeMilliseconds)
+                        } else {
+                            finishCancelled(run)
+                            FireResult.Cancelled
+                        }
+                    }
+                }
             }
             // The caller was cancelled by the system (service destroyed, process scope torn down), not by
             // the user: release the claim as STALLED so the retry policy re-arms it. Then rethrow.
@@ -627,7 +640,14 @@ class RecordingsRepository(
                     val finishedBytes = files.sizeOf(run.targetPath)
                     if (partial == 0L && finishedBytes > 0L) {
                         // The saver renamed the finished file just before the teardown: track it, do not orphan it.
+                        stopReasons.remove(run.schedule.id)
                         finishDone(run, SaveOutcome.Done(finishedBytes), nowMs + mark.elapsedNow().inWholeMilliseconds, 0L)
+                        return@withLock
+                    }
+                    // Android asked it to stop (interrupt) and then tore the service down before the save noticed:
+                    // the stop reason still decides, not a retryable stall.
+                    stopReasons.remove(run.schedule.id)?.let { reason ->
+                        finishInterrupted(run, reason, nowMs + mark.elapsedNow().inWholeMilliseconds)
                         return@withLock
                     }
                     afterFailureLocked(
@@ -651,6 +671,8 @@ class RecordingsRepository(
         return withContext(NonCancellable) {
             mutex.withLock {
                 running.remove(run.schedule.id)
+                // The save ended on its own just as a stop was asked for: its own outcome stands.
+                stopReasons.remove(run.schedule.id)
                 when (outcome) {
                     is SaveOutcome.Done -> finishDone(run, outcome, now, durationMs)
                     is SaveOutcome.Failed -> afterFailureLocked(
@@ -684,6 +706,51 @@ class RecordingsRepository(
         }
         commit()
         return FireResult.Saved
+    }
+
+    /**
+     * Android stopped the capture ([interrupt]). A playable part is kept as a DONE row cut short (the note is
+     * [problem]); otherwise a FAILED row that keeps the schedule for Retry. Never re-armed: Android would refuse again.
+     */
+    private suspend fun finishInterrupted(run: Run, problem: RecordingProblem, nowMs: Long): FireResult {
+        running.remove(run.schedule.id)
+        val part = partPath(run.targetPath)
+        val partial = files.sizeOf(part)
+        val finished = files.sizeOf(run.targetPath)
+        if (partial == 0L && finished > 0L) {
+            // The saver finished the whole file just before the stop landed.
+            return finishDone(run, SaveOutcome.Done(finished), nowMs, 0L)
+        }
+        if (RecordingInterruptionPolicy.keepsPartial(run.targetPath, partial) && files.rename(part, run.targetPath)) {
+            files.delete("$part.meta")
+            return finishDone(run, SaveOutcome.Done(files.sizeOf(run.targetPath), stoppedFor = problem), nowMs, 0L)
+        }
+        return failTerminal(run.schedule, run.token, problem, nowMs)
+    }
+
+    override suspend fun interrupt(scheduleId: String, problem: RecordingProblem): Recording? {
+        val job = mutex.withLock {
+            val capture = running[scheduleId] ?: return null
+            stopReasons[scheduleId] = problem
+            capture
+        }
+        job.cancel(CancellationException("stopped by Android: $problem"))
+        val recordingId = recordingIdFor(scheduleId)
+        val settled = withTimeoutOrNull(INTERRUPT_SETTLE_MS) {
+            state.first { s -> s.recordings.none { it.id == recordingId && it.status == RecordingStatus.RECORDING } }
+        } ?: return null
+        return settled.recordings.firstOrNull { it.id == recordingId }
+    }
+
+    override suspend fun notStarted(scheduleId: String, problem: RecordingProblem, nowMs: Long): Recording? = locked(nowMs) {
+        val schedule = doc.scheduleValues.firstOrNull { it.id == scheduleId } ?: return@locked null
+        val token = when (val claim = ledger.claim(scheduleId, elapsedMs())) {
+            is RecordingFireLedger.Claim.Claimed -> claim.token
+            // Already running (another start got through) or done: that run owns the outcome.
+            RecordingFireLedger.Claim.AlreadyRunning, RecordingFireLedger.Claim.AlreadyDone -> return@locked null
+        }
+        failTerminal(schedule, token, problem, nowMs)
+        doc.recordingValues.firstOrNull { it.id == recordingIdFor(scheduleId) }
     }
 
     private suspend fun finishCancelled(run: Run) {
@@ -791,5 +858,7 @@ class RecordingsRepository(
         const val LEDGER_FILE = "recordings-ledger.json"
         const val OVERDUE_REARM_DELAY_MS = 5_000L
         const val PROGRESS_STEP_BYTES = 256L * 1024
+        /** How long [interrupt] waits for the run to record its outcome (Android allows a few seconds to stop). */
+        const val INTERRUPT_SETTLE_MS = 2_500L
     }
 }

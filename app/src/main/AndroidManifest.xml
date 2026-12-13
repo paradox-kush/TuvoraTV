@@ -137,7 +137,7 @@
         <receiver
             android:name=".core.recordings.internal.RecordingAlarmReceiver"
             android:exported="false" />
-        <!-- Re-arms alarms ONLY; it must never start the mediaPlayback service (Android 15 forbids that from BOOT_COMPLETED). -->
+        <!-- Re-arms alarms ONLY; it must never start the recording service (mediaPlayback here, dataSync on Play: Android 15 forbids both from BOOT_COMPLETED). -->
         <receiver
             android:name=".core.recordings.internal.RecordingSystemReceiver"
             android:exported="false">
