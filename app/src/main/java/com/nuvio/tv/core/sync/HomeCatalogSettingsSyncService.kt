@@ -88,7 +88,7 @@ internal fun mergeHomeCatalogSettingsJson(
 
 @Singleton
 class HomeCatalogSettingsSyncService @Inject constructor(
-    private val postgrest: Postgrest,
+    private val postgrestLazy: dagger.Lazy<Postgrest>,
     private val authManager: AuthManager,
     private val layoutPreferenceDataStore: LayoutPreferenceDataStore,
     private val profileManager: ProfileManager,
@@ -96,6 +96,8 @@ class HomeCatalogSettingsSyncService @Inject constructor(
     private val collectionsDataStore: CollectionsDataStore,
     private val syncClientIdentity: SyncClientIdentity
 ) {
+    // Lazy: resolving Postgrest builds the Supabase client; injection may run on Main (TV-E).
+    private val postgrest: Postgrest get() = postgrestLazy.get()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val json = Json {
         ignoreUnknownKeys = true

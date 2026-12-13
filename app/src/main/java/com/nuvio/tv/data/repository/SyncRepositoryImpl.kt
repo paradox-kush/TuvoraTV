@@ -16,9 +16,11 @@ private const val TAG = "SyncRepositoryImpl"
 
 @Singleton
 class SyncRepositoryImpl @Inject constructor(
-    private val postgrest: Postgrest,
+    private val postgrestLazy: dagger.Lazy<Postgrest>,
     private val authManager: AuthManager
 ) : SyncRepository {
+    // Lazy: resolving Postgrest builds the Supabase client; injection may run on Main (TV-E).
+    private val postgrest: Postgrest get() = postgrestLazy.get()
 
     override suspend fun generateSyncCode(pin: String): Result<String> {
         return try {

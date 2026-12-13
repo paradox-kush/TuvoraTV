@@ -40,7 +40,7 @@ class IptvOverlayRepositoryThreadingTest {
         val auth = mockk<AuthManager>()
         every { auth.canSync } returns true
         // A non-relaxed Postgrest throws on first use: the pull ends right after the cursor read, which is all we assert on.
-        val repo = IptvOverlayRepository(db, mockk<Postgrest>(), mockk<ProfileManager>(relaxed = true), auth)
+        val repo = IptvOverlayRepository(db, mockk<Postgrest>().let { pg -> dagger.Lazy { pg } }, mockk<ProfileManager>(relaxed = true), auth)
         repo.ioDispatcher = executor.asCoroutineDispatcher()
 
         val callerThread = Thread.currentThread().name

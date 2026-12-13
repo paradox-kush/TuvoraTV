@@ -37,9 +37,11 @@ internal data class DeviceClientMetadata(
 class DeviceSessionRegistration @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val authManager: AuthManager,
-    private val postgrest: Postgrest,
+    private val postgrestLazy: dagger.Lazy<Postgrest>,
     private val syncClientIdentity: SyncClientIdentity
 ) {
+    // Lazy: resolving Postgrest builds the Supabase client; injection may run on Main (TV-E).
+    private val postgrest: Postgrest get() = postgrestLazy.get()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val registrationMutex = Mutex()
     private var lastRegistrationAtMs = 0L
