@@ -83,6 +83,36 @@ object PlaybackTelemetryKeys {
         else -> "other"
     }
 
+    /** What the first bytes of a response look like (see [bodyClass]). */
+    val BODY_CLASS = setOf("mp4", "mkv", "ts", "hls", "xml", "html", "json", "text", "binary", "empty")
+
+    private val MP4_BOXES = setOf("ftyp", "moov", "mdat", "free", "skip", "wide", "styp", "moof")
+
+    /**
+     * The first bytes of a response reduced to a class: a video container by its magic bytes, or the shape of a text
+     * answer (an HTML error page, a JSON refusal, a playlist). 12-13: an Xtream "movie" that was an HTML page failed
+     * as "unsupported", and only this tells it apart from a file the engine could not read. The bytes are never kept.
+     * Twin of NuvioMobile's PlaybackFailureProps.bodyClass.
+     */
+    fun bodyClass(head: ByteArray): String {
+        if (head.isEmpty()) return "empty"
+        if (head.size >= 4 && head[0] == 0x1A.toByte() && head[1] == 0x45.toByte() && head[2] == 0xDF.toByte() && head[3] == 0xA3.toByte()) {
+            return "mkv"
+        }
+        if (head.size >= 8 && String(head, 4, 4, Charsets.ISO_8859_1) in MP4_BOXES) return "mp4"
+        if (head[0] == 0x47.toByte()) return "ts"
+        val text = String(head, Charsets.UTF_8).trimStart('\uFEFF', ' ', '\t', '\r', '\n').lowercase()
+        return when {
+            text.isEmpty() -> "empty"
+            text.startsWith("#extm3u") -> "hls"
+            text.startsWith("<?xml") || text.startsWith("<mpd") -> "xml"
+            text.startsWith("<") -> "html"
+            text.startsWith("{") || text.startsWith("[") -> "json"
+            head.all { it in 0x20..0x7E || it == 0x09.toByte() || it == 0x0A.toByte() || it == 0x0D.toByte() } -> "text"
+            else -> "binary"
+        }
+    }
+
     /** `content_type_class` from a response Content-Type header value; null when there is none. */
     fun contentTypeClass(mime: String?): String? {
         val m = mime?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return null

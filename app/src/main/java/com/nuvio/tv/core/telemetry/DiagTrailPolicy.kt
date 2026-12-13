@@ -42,6 +42,8 @@ object DiagTrailPolicy {
         "stalker_identity", "stalker_link", "stream_host",
         // VOD report line: the HTTP status of an HTTP failure (a number; never the URL).
         "http_status",
+        // 12-13: what the server answered the Media3 stack with (closed classes, see PlaybackResponseLedger).
+        "content_type_class", "body_class",
     )
 
     private val identifier = Regex("^[A-Za-z0-9_:-]{1,$MAX_STRING}$")

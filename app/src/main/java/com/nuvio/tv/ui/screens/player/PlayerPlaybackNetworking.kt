@@ -131,6 +131,8 @@ internal object PlayerPlaybackNetworking {
                     trustAllPlaybackHttpClient.newCall(request).execute()
                 }
             }
+            // Innermost application interceptor: notes the final answer's classes (12-13, PlaybackResponseLedger).
+            .addInterceptor(PlaybackResponseSniffer)
             .build()
     }
 

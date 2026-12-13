@@ -33,6 +33,8 @@ internal object VodReportTrailPolicy {
         failureCode: String?,
         httpStatus: Int?,
         container: String,
+        /** What the server answered the Media3 stack with (PlaybackResponseLedger); empty for libmpv, which fetches itself. */
+        response: Map<String, String> = emptyMap(),
     ): Map<String, Any> = buildMap {
         put("engine", engine)
         put("phase", phase)
@@ -40,5 +42,6 @@ internal object VodReportTrailPolicy {
         failureCode?.takeIf { it.isNotBlank() }?.let { put("failure_code", it) }
         httpStatus?.takeIf { it in 100..599 }?.let { put("http_status", it) }
         put("container", container)
+        putAll(response)
     }
 }
