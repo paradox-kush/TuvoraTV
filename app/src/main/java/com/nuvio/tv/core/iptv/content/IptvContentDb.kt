@@ -169,8 +169,8 @@ class IptvContentDb internal constructor(
         var attempt = 0
         openCacheDbRecovering(
             openFile = {
-                fileOpenFault?.invoke(attempt)
-                attempt++
+                // Counted before the fault hook runs: a hook that throws must still advance the attempt.
+                fileOpenFault?.invoke(attempt++)
                 openInitialised(newHelper(dbName))
             },
             deleteFiles = { context.deleteDatabase(dbName) },
