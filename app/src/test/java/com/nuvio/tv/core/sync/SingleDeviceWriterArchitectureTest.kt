@@ -70,8 +70,8 @@ class SingleDeviceWriterArchitectureTest {
             .substringAfter("override fun onResume() {")
             .substringBefore("override fun ")
         assertTrue(
-            "MainActivity.onResume must call startupSyncService.requestForegroundSync()",
-            onResume.contains("startupSyncService.requestForegroundSync()"),
+            "MainActivity.onResume must call StartupSyncService.requestForegroundSync() (off Main via startupSync)",
+            onResume.contains("startupSync { requestForegroundSync() }"),
         )
         assertTrue(
             "StartupSyncService must reset the reporter on sign-out so the next sign-in reports again",

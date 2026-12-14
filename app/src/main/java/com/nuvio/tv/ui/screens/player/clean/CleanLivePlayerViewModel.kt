@@ -734,6 +734,8 @@ internal class CleanLivePlayerViewModel private constructor(
                     nowMs = System.currentTimeMillis(),
                 )
             }
+            // TUVORA-ANDROID-TV-R: the provider kind joins libmpv's `native_player` crash context (enum name only).
+            activeLaunch?.let { com.nuvio.tv.core.diagnostics.NativePlayerBlackBox.noteSourceType(it.target.selection.sourceType.name) }
             playbackBreadcrumbs.onPhase(
                 LivePlaybackBreadcrumbs.phaseOf(snapshot),
                 // After onCleared the viewer has left: a late frame from a retrying release

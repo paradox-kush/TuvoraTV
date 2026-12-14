@@ -699,6 +699,10 @@ internal fun PlayerRuntimeController.submitPlaybackIssueReport() {
                         failureCode = failureCode,
                         httpStatus = lastPlaybackHttpStatus,
                         container = com.nuvio.tv.core.analytics.LivePlaybackFreezeReporter.streamContainerOf(currentStreamUrl),
+                        // A stuck Media3 load has no failure snapshot: what it has been answered so far.
+                        response = lastPlaybackResponse.ifEmpty {
+                            if (isUsingMpvEngine()) emptyMap() else PlaybackResponseLedger.shared.factsAt(System.currentTimeMillis())
+                        },
                     ),
                 ),
             ),
@@ -2079,6 +2083,8 @@ fun PlayerRuntimeController.onEvent(
             torrentErrorRecovery.onUserRetry() // Fork (B296)
             lastPlaybackFailureCode = null
             lastPlaybackHttpStatus = null
+            lastPlaybackResponse = emptyMap()
+            PlaybackResponseLedger.shared.begin()
             clearPendingEngineSwitchTrackPreference()
             resetPostPlayOverlayState(clearEpisode = false)
             _uiState.update { state ->

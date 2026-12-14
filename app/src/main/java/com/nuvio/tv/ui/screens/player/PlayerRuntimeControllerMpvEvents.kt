@@ -90,6 +90,9 @@ internal class MpvEventRelay(
     }
 
     override fun logMessage(prefix: String, level: Int, text: String) {
+        // TUVORA-ANDROID-TV-R: synchronous on mpv's event thread (before any epoch check: a dying core's last
+        // line is the one that matters), so a line logged just before a native abort is already on disk.
+        com.nuvio.tv.core.diagnostics.NativePlayerBlackBox.record(prefix, level, text)
         if (!active.get() || epoch != controller.mpvEventRelayEpoch) return
         controller.scope.launch {
             if (!active.get() || epoch != controller.mpvEventRelayEpoch) return@launch
@@ -165,6 +168,32 @@ internal fun PlayerRuntimeController.onMpvEvent(eventId: Int, data: MPVNode) {
 private fun PlayerRuntimeController.onMpvStartFile(data: MPVNode) {
     mpvActivePlaylistEntryId = data.asMap()?.get("playlist_entry_id")?.asInt()
     mpvIdleActiveTicks = 0
+    noteMpvCrashContextStart()
+}
+
+/**
+ * TUVORA-ANDROID-TV-R: the `native_player` crash context for the file mpv is starting, in closed codes: live or
+ * VOD, the container class of the URL's extension (never the URL), the source type from the content id's
+ * prefix. The decoder, codec and height follow once the track list is read ([noteMpvCrashContextVideo]).
+ */
+internal fun PlayerRuntimeController.noteMpvCrashContextStart() {
+    com.nuvio.tv.core.diagnostics.NativePlayerBlackBox.noteFacts(
+        com.nuvio.tv.core.diagnostics.NativePlayerFacts(
+            surface = com.nuvio.tv.core.diagnostics.NativePlayerFacts.surfaceOf(_uiState.value.isLive),
+            container = com.nuvio.tv.core.diagnostics.NativePlayerFacts.containerOfUrl(currentStreamUrl),
+            sourceType = com.nuvio.tv.core.diagnostics.NativePlayerFacts.sourceTypeOfContentId(contentId),
+        ),
+    )
+}
+
+internal fun PlayerRuntimeController.noteMpvCrashContextVideo(video: MpvCrashContextVideo) {
+    com.nuvio.tv.core.diagnostics.NativePlayerBlackBox.updateFacts { facts ->
+        facts.copy(
+            hwdec = com.nuvio.tv.core.diagnostics.NativePlayerFacts.hwdecOf(video.hwdec),
+            videoCodec = com.nuvio.tv.core.diagnostics.NativePlayerFacts.videoCodecOf(video.codec),
+            heightBucket = com.nuvio.tv.core.diagnostics.NativePlayerFacts.heightBucketOf(video.height),
+        )
+    }
 }
 
 private fun PlayerRuntimeController.onMpvEndFile(data: MPVNode) {

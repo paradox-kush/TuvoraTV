@@ -51,4 +51,9 @@ internal class AndroidRecordingFiles(private val stateDir: File, private val rec
         File(path).delete()
         Unit
     }
+
+    override suspend fun rename(from: String, to: String): Boolean = withContext(Dispatchers.IO) {
+        val source = File(from)
+        source.isFile && source.renameTo(File(to))
+    }
 }

@@ -31,6 +31,7 @@ object PlaybackTelemetryPrivacy {
         "duration_s_bucket" to setOf("lt30", "lt120", "lt600", "ge600"),
         "ext_class" to setOf("m3u8", "ts", "mp4", "mkv", "none", "other"),
         "content_type_class" to setOf("hls", "mp2t", "octet", "html", "text", "video", "other"),
+        "body_class" to PlaybackTelemetryKeys.BODY_CLASS,
         "source_type" to setOf("xtream", "stalker", "m3u", "file", "addon", "media_server"),
         "res_class" to setOf("sd", "hd720", "fhd", "uhd", "unknown"),
         "http_class" to setOf("none", "2xx", "3xx", "401_403", "404", "456", "4xx_other", "5xx"),

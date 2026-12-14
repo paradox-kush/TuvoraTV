@@ -342,6 +342,13 @@ class XtreamLiveGuideViewModel @Inject constructor(
     private var lastCategoryAccountId: String? = null
     // Bumped by "Not now" / "Stop suggesting" so the shown list re-derives its suggestion (declared before init, as above).
     private val suggestionRevision = MutableStateFlow(0)
+    // Caches so revisiting an account/category is instant (no spinner flash, no re-fetch). Declared before
+    // init for the same inline-emit reason: the overlay collector's first emission clears the capped
+    // "All channels" entries when the saved sort differs from the default, during construction
+    // (TUVORA-ANDROID-TV-S: NPE on channelsCache.keys for anyone with a non-default channel sort).
+    private val cacheCheckedAt = mutableMapOf<String, Long>()
+    private val categoriesCache = mutableMapOf<String, List<GuideCategory>>()   // accountId -> RAW provider cats (overlay applied at display)
+    private val channelsCache = mutableMapOf<String, List<GuideChannel>>()      // "accountId|categoryId"
 
     init {
         overlayRepository.ensureLoaded()
@@ -486,10 +493,6 @@ class XtreamLiveGuideViewModel @Inject constructor(
     private val epgFetchGate = kotlinx.coroutines.sync.Semaphore(EPG_FETCH_PERMITS)
     private val epgAdmission = com.nuvio.tv.core.iptv.TileEpgAdmission()
 
-    // Caches so revisiting an account/category is instant (no spinner flash, no re-fetch).
-    private val cacheCheckedAt = mutableMapOf<String, Long>()
-    private val categoriesCache = mutableMapOf<String, List<GuideCategory>>()   // accountId -> RAW provider cats (overlay applied at display)
-    private val channelsCache = mutableMapOf<String, List<GuideChannel>>()      // "accountId|categoryId"
     init {
         viewModelScope.launch {
             var seen = emptyMap<com.nuvio.tv.core.iptv.IptvCatalogKey, Long>()

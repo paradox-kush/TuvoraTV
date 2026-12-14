@@ -104,6 +104,13 @@ class DeviceSourceEngine(
     @Suppress("unused") private val existingInstallation: Boolean = false,
     // One line per refusal (source kind + engine mode; no host). Injected so the engine stays pure.
     private val onRefused: (kind: String, mode: String, scope: RefusalScope) -> Unit = { _, _, _ -> },
+    /**
+     * Where [refresh] (and [select], which ends in it) runs its RPCs and storage commits. Production passes
+     * Dispatchers.IO: the settings host calls refresh from a Compose `repeatOnLifecycle` on Main, and TV-J
+     * (TRANSPEED ANR) had Main serialising the `device_*` RPC bodies there. Empty = the caller's context (tests,
+     * so virtual time still drives the per-call timeouts).
+     */
+    private val callContext: kotlin.coroutines.CoroutineContext = kotlin.coroutines.EmptyCoroutineContext,
 ) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val lock = Any()
@@ -303,7 +310,10 @@ class DeviceSourceEngine(
         }))
     }
 
-    suspend fun refresh(profile: Int, refreshSources: Boolean = true, forceDelta: Boolean = true) = network.withLock {
+    suspend fun refresh(profile: Int, refreshSources: Boolean = true, forceDelta: Boolean = true): Unit =
+        kotlinx.coroutines.withContext(callContext) { refreshLocked(profile, refreshSources, forceDelta) }
+
+    private suspend fun refreshLocked(profile: Int, refreshSources: Boolean, forceDelta: Boolean): Unit = network.withLock {
         rereadStorageIfFailed()
         if (localOnly) return@withLock
         val disk = state.value.disk

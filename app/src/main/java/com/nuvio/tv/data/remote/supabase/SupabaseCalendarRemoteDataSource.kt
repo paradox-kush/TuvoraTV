@@ -54,8 +54,10 @@ internal fun encodeCalendarPush(series: List<CalendarSeries>): JsonElement =
 @Singleton
 class SupabaseCalendarRemoteDataSource @Inject constructor(
     private val authManager: AuthManager,
-    private val postgrest: Postgrest
+    private val postgrestLazy: dagger.Lazy<Postgrest>
 ) {
+    // Lazy: resolving Postgrest builds the Supabase client; injection may run on Main (TV-E).
+    private val postgrest: Postgrest get() = postgrestLazy.get()
     suspend fun pull(profileId: Int, since: String?): List<CalendarRemoteSeries> {
         val params = buildJsonObject {
             put("p_profile_id", profileId)

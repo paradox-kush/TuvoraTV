@@ -82,6 +82,12 @@ class ProfileDataStoreFactory @Inject constructor(
 
     fun get(profileId: Int, featureName: String): DataStore<Preferences> {
         val fileName = if (profileId == 1) featureName else "${featureName}_p$profileId"
+        // TV-N: lock-free fast path. `lock` is held across createAndCache's disk I/O (mkdirs, createNewFile)
+        // for a *different* store, and Main blocked on it just to read a store that was already cached.
+        // `cache` is a ConcurrentHashMap, so the read is safe; a miss still creates under the lock
+        // (double-checked). clearProfile/swapProfileFiles keep their semantics: entries are only removed under
+        // the lock (clearProfile after its job joins), so this read sees exactly what a locked read would.
+        cache[fileName]?.let { return it.store }
         synchronized(lock) {
             cache[fileName]?.let { return it.store }
             return createAndCache(fileName).store
