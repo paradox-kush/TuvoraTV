@@ -1648,7 +1648,7 @@ internal fun PlayerRuntimeController.initializePlayer(
 
                         // Fork: a catch-up replay that has not played yet tries the next URL shape
                         // before any recovery rung below spends the connection on the wrong one.
-                        if (advanceCatchUpDialect(error.errorCode)) return
+                        if (advanceCatchUpDialect(error.errorCode, error.findInvalidResponseCodeException()?.responseCode)) return
 
                         // Fork (B1): an expired single-use IPTV link is re-minted once, before any
                         // rung below could replay it.
