@@ -3802,7 +3802,7 @@
     <string name="iptv_hub_empty_title">Nothing here yet</string>
     <string name="iptv_hub_empty_subtitle">This playlist has no categories in this section. Try again, pick another section, or add a different playlist.</string>
     <string name="iptv_hub_empty_checked">Checked just now, still empty</string>
-    <string name="iptv_hub_empty_add_playlist">Add Playlist</string>
+    <string name="iptv_hub_empty_add_playlist">Add playlist</string>
     <string name="iptv_hub_row_failed">Couldn’t load · Retry</string>
     <string name="iptv_hub_error_timeout">This playlist didn’t answer in time. Check the portal is up and try again.</string>
     <string name="iptv_settings_load_failed">Couldn’t load this from the provider.</string>
