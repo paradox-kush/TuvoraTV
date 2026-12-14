@@ -415,6 +415,7 @@ internal fun PlayerRuntimeController.updateMpvAvailableTracks() {
             // Fork (C1): many libmpv reads; off Main on the serial mpv lane.
             val snapshot = MpvReads.read { view.readTrackSnapshot() }
             if (!isUsingMpvEngine() || mpvView !== view || currentStreamUrl != streamUrlAtRefresh) return@launch
+            noteMpvCrashContextVideo(MpvReads.read { view.readCrashContextVideo() })
             applyMpvTrackSnapshot(snapshot)
             refreshMpvChapters(view)
             tryAutoSelectPreferredSubtitleFromAvailableTracks()

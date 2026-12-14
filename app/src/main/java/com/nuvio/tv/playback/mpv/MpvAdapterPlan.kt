@@ -38,6 +38,10 @@ internal data class MpvAdapterPlan(
     val fileOptions: List<String> = emptyList(),
     /** B299: the link is single-use (a Stalker mint): the backend stops the load once the provider keeps refusing it. */
     val singleUseLink: Boolean = false,
+    /** TUVORA-ANDROID-TV-R crash context only: live or not (null = unknown). */
+    val diagnosticLive: Boolean? = null,
+    /** TUVORA-ANDROID-TV-R crash context only: a container code from the stream evidence, never the URL. */
+    val diagnosticContainer: String = "unknown",
 ) {
     override fun toString(): String =
         "MpvAdapterPlan(scheme=${url.substringBefore(':', "unknown")}, " +
@@ -233,6 +237,8 @@ internal object MpvAdapterPlanFactory {
                 restorationCheckpoint = input.restorationCheckpoint,
                 fileOptions = fileOptions(input),
                 singleUseLink = request.network.transientLoadRetryPolicy == TransientLoadRetryPolicy.SESSION_ONLY,
+                diagnosticLive = request.contentType == ContentType.LIVE,
+                diagnosticContainer = com.nuvio.tv.playback.live.LivePlaybackBreadcrumbs.containerCodeOf(input.evidence),
             ),
         )
     }

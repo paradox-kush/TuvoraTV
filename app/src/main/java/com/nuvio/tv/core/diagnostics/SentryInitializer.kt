@@ -22,6 +22,7 @@ object SentryInitializer {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @Volatile private var started = false
     @Volatile private var active = false
+    private val nativePlayerBlackBox = NativePlayerBlackBoxEventProcessor { NativePlayerBlackBox.crashRunFile() }
 
     fun start(application: Application, settings: SentrySettingsDataStore) {
         if (started) return
@@ -29,6 +30,9 @@ object SentryInitializer {
         // The first emission applies the initial value: no blocking read on the main thread here
         // (Application.onCreate also runs for headless starts with a bindApplication deadline).
         scope.launch {
+            // TUVORA-ANDROID-TV-R: the last run's native-player black box is set aside before Sentry starts,
+            // so its tombstone backfill reads it and this run's playback cannot overwrite it first.
+            NativePlayerBlackBox.rotateAtStartup(application.noBackupFilesDir)
             settings.enabled.distinctUntilChanged().collect { enabled ->
                 applyEnabled(application, enabled)
             }
@@ -36,6 +40,7 @@ object SentryInitializer {
     }
 
     private fun applyEnabled(application: Application, enabled: Boolean) {
+        NativePlayerBlackBox.setEnabled(enabled && BuildConfig.SENTRY_DSN.isNotBlank())
         if (!enabled) {
             MainThreadStallWatchdog.stop()
             if (Sentry.isEnabled()) {
@@ -54,10 +59,10 @@ object SentryInitializer {
             options.release = "${BuildConfig.APPLICATION_ID}@${BuildConfig.VERSION_NAME}+${BuildConfig.VERSION_CODE}"
             options.environment = BuildConfig.SENTRY_ENVIRONMENT
             configureCollection(options)
-            options.beforeSend = SentryOptions.BeforeSendCallback { event, _ ->
+            options.beforeSend = SentryOptions.BeforeSendCallback { event, hint ->
                 event.request = null
                 event.user = null
-                if (shouldDrop(event)) null else event
+                if (shouldDrop(event)) null else nativePlayerBlackBox.process(event, hint)
             }
         }
 

@@ -597,6 +597,7 @@ internal class AndroidMpvBackend(
     @Synchronized private fun initiateRelease(): kotlinx.coroutines.Deferred<PlaybackResult<Unit>> {
         releaseTask?.let { return it }
         terminalEventsSuppressed = true
+        com.nuvio.tv.core.diagnostics.NativePlayerBlackBox.clearFacts()
         return scope.async {
             lifecycle = MpvBackendLifecycle.RELEASING
             releaseStep = MpvReleaseStep.STOP
@@ -648,6 +649,10 @@ internal class AndroidMpvBackend(
     }
 
     override fun property(name: String, value: Long) {
+        if (name == "video-params/h" && value > 0) {
+            val bucket = com.nuvio.tv.core.diagnostics.NativePlayerFacts.heightBucketOf(value.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+            com.nuvio.tv.core.diagnostics.NativePlayerBlackBox.updateFacts { it.copy(heightBucket = bucket) }
+        }
         scope.launch {
             if (lifecycle == MpvBackendLifecycle.DEAD || lifecycle == MpvBackendLifecycle.RELEASING) return@launch
             when (name) {
@@ -739,6 +744,16 @@ internal class AndroidMpvBackend(
     }
 
     override fun property(name: String, value: String) {
+        when (name) {
+            "video-codec" -> if (value.isNotBlank()) {
+                val codec = com.nuvio.tv.core.diagnostics.NativePlayerFacts.videoCodecOf(value)
+                com.nuvio.tv.core.diagnostics.NativePlayerBlackBox.updateFacts { it.copy(videoCodec = codec) }
+            }
+            "hwdec-current" -> if (value.isNotBlank()) {
+                val hwdec = com.nuvio.tv.core.diagnostics.NativePlayerFacts.hwdecOf(value)
+                com.nuvio.tv.core.diagnostics.NativePlayerBlackBox.updateFacts { it.copy(hwdec = hwdec) }
+            }
+        }
         scope.launch {
             if (terminalEventsSuppressed) return@launch
             if (name == "hwdec-current" && value.isNotBlank()) {
@@ -777,6 +792,8 @@ internal class AndroidMpvBackend(
     }
 
     override fun logMessage(prefix: String, level: Int, text: String) {
+        // TUVORA-ANDROID-TV-R: synchronous on mpv's event thread, so a line logged just before a native abort is on disk.
+        com.nuvio.tv.core.diagnostics.NativePlayerBlackBox.record(prefix, level, text)
         loadEvidence = MpvFailureCause.observe(loadEvidence, prefix, level, text)
         observeSingleUseRefusal(prefix, level, text)
         // Decode health: only the module and level are read; the text is never kept.
@@ -796,6 +813,7 @@ internal class AndroidMpvBackend(
             refusedRequests = 0
             deadLinkReported = false
             awaitingNewFile = false
+            noteNativePlayerFacts()
         }
         val evidence = if (id == MPV_EVENT_END_FILE) loadEvidence else MpvLoadEvidence.NONE
         scope.launch {
@@ -853,6 +871,23 @@ internal class AndroidMpvBackend(
             MpvEndReason.QUIT -> _events.tryEmit(MpvBackendEvent.Ended(PlaybackEndReason.SHUTDOWN))
             MpvEndReason.REDIRECT -> Unit // Internal redirect transition, not a terminal playback fact.
             MpvEndReason.UNKNOWN -> _events.tryEmit(MpvBackendEvent.Failed(normalizeMpvError(null, evidence)))
+        }
+    }
+
+    /**
+     * TUVORA-ANDROID-TV-R: the `native_player` crash context for the file mpv is starting — closed codes from the
+     * plan; codec, height and the decoder in use follow from their observed properties. The source type is the
+     * screen's (kept).
+     */
+    private fun noteNativePlayerFacts() {
+        val current = plan
+        com.nuvio.tv.core.diagnostics.NativePlayerBlackBox.updateFacts { previous ->
+            com.nuvio.tv.core.diagnostics.NativePlayerFacts(
+                surface = com.nuvio.tv.core.diagnostics.NativePlayerFacts.surfaceOf(current.diagnosticLive),
+                hwdec = com.nuvio.tv.core.diagnostics.NativePlayerFacts.hwdecOf(current.preInitOptions["hwdec"]),
+                container = com.nuvio.tv.core.diagnostics.NativePlayerFacts.containerOf(current.diagnosticContainer),
+                sourceType = previous.sourceType,
+            )
         }
     }
 
