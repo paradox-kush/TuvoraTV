@@ -83,6 +83,9 @@ class CrashHandlerAndBoundaryTest {
             // Keystore fallback (12-11): `keystore_degraded` {store, stage, error class, sdk} once per store. Closed
             // vocabulary; never a key, alias, credential or exception message.
             "ProtectedProfilePreferences.kt",
+            // TUVORA-DESKTOP-4 (12-14): `db_open_recovered` {store, outcome reset_ok|memory_fallback, sqlite_code} when a
+            // cache database that would not open was reset or moved to memory. Closed vocabulary; never a path or message.
+            "CacheDbOpenRecovery.kt",
         )
         assertEquals("a new direct PostHog call site appeared", known, sites)
     }
