@@ -29,6 +29,12 @@ Mobile ships v0.0.15 (Laskco `2598476`), which predates `bd5e1e7`: not affected.
 renders a script that takes the dominant-event path. Stock `6dc26f5` aborts (exit 134);
 patched passes.
 
+`test/run-android.sh <extracted libass-android package>` runs the same test on an arm64
+device against the shipped prebuilt (asserts on, as in the app). On the arm64 TV
+emulator (2026-12-14): v0.0.17's `libass-android-0.17.5-laskco-6dc26f5.zip` (sha256
+`d488abe0…`, the one the AAR pins) aborted 3/3 with the onn's assertion; the patched
+package passed 3/3.
+
 ## Rebuild the AAR
 
 ```bash

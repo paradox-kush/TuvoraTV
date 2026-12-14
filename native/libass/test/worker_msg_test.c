@@ -26,7 +26,12 @@ int main(void) {
     ASS_Renderer *r = ass_renderer_init(lib);
     ass_set_frame_size(r, 3840, 2160);
     ass_set_storage_size(r, 3840, 2160);
-    ass_set_fonts(r, NULL, "sans-serif", ASS_FONTPROVIDER_AUTODETECT, NULL, 1);
+    // ASS_DEFAULT_FONT=<file>: no system font provider (Android has no fontconfig setup).
+    const char *font_file = getenv("ASS_DEFAULT_FONT");
+    if (font_file)
+        ass_set_fonts(r, font_file, "sans-serif", ASS_FONTPROVIDER_NONE, NULL, 0);
+    else
+        ass_set_fonts(r, NULL, "sans-serif", ASS_FONTPROVIDER_AUTODETECT, NULL, 1);
 
     static char script[1 << 16];
     int n = snprintf(script, sizeof(script),
