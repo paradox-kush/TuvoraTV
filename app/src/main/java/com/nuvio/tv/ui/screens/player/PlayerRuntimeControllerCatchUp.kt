@@ -87,8 +87,15 @@ private fun PlayerRuntimeController.onCatchUpStartupDeadline() {
         }
     }
     // Ladder exhausted (or the total budget is spent): stop the player and say so.
-    endCatchUpWithError(context.getString(R.string.player_error_catchup_no_answer))
+    endCatchUpWithError(catchUpEndMessage())
 }
+
+/** UX463: one terminal message per cause, the same on every attempt (never upstream's raw HTTP text). */
+private fun PlayerRuntimeController.catchUpEndMessage(): String =
+    when (CatchUpEndMessagePolicy.kind(catchUpReplay.notFoundSeen)) {
+        CatchUpEndMessagePolicy.Kind.NO_RECORDING -> context.getString(R.string.player_error_catchup_no_recording)
+        CatchUpEndMessagePolicy.Kind.NO_ANSWER -> context.getString(R.string.player_error_catchup_no_answer)
+    }
 
 /** Stops the player and shows [message] with Retry: the terminal state of a replay that cannot start. */
 private fun PlayerRuntimeController.endCatchUpWithError(message: String) {
@@ -175,14 +182,24 @@ internal fun PlayerRuntimeController.retrySingleUseCatchUp(): Boolean {
  * Exo only, like the fork player before it: libmpv errors carry no PlaybackException code for
  * CatchUpFailure to classify, so a replay on libmpv falls through to upstream's mpv error path.
  */
-internal fun PlayerRuntimeController.advanceCatchUpDialect(errorCode: Int): Boolean {
+internal fun PlayerRuntimeController.advanceCatchUpDialect(errorCode: Int, httpStatus: Int? = null): Boolean {
     when (SingleUseReplayPolicy.routeError(isSingleUseCatchUp(), catchUpReplay.routeError())) {
         SingleUseReplayPolicy.ErrorRoute.END_WITH_RETRY ->
             if (failSingleUseCatchUp(startupHang = false)) return true
         SingleUseReplayPolicy.ErrorRoute.DIALECT_WALK -> Unit
         SingleUseReplayPolicy.ErrorRoute.PLAYER_RECOVERY -> return false
     }
-    val next = catchUpPort?.onFailed(contentId, errorCode) ?: return false
+    catchUpReplay.onLinkFailed(httpStatus)
+    val next = catchUpPort?.onFailed(contentId, errorCode)
+    if (next == null) {
+        // UX463: every URL shape failed before a frame. End with the replay's own message and Retry, not
+        // upstream's raw error text ("HTTP 404 Not Found [ERROR_CODE_IO_BAD_HTTP_STATUS]"). Only for an HTTP
+        // answer: a decoder or engine failure still goes to upstream's recovery (which can switch engine).
+        if (catchUpPort == null || httpStatus == null) return false
+        Log.w(PlayerRuntimeController.TAG, "CATCHUP_WALK_EXHAUSTED: no URL shape played (code=$errorCode, notFound=${catchUpReplay.notFoundSeen})")
+        endCatchUpWithError(catchUpEndMessage())
+        return true
+    }
     Log.i(PlayerRuntimeController.TAG, "CATCHUP_DIALECT_WALK: attempt failed (code=$errorCode); trying the next URL shape")
     // Same headers, new URL: a plain re-initialise, not a source switch, so nothing is persisted as a
     // reusable link and the sources UI is untouched.

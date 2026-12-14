@@ -518,7 +518,9 @@ private fun HubBrowseContent(
         pageStatus is LoadStatus.Failed && uiState.categories.isEmpty() ->
             ErrorState(message = stringResource(R.string.iptv_hub_error_timeout), onRetry = onRetry)
         pageStatus is LoadStatus.Loading && uiState.categories.isEmpty() -> HubSkeletonRows(cardStyle = portraitStyle)
-        uiState.categories.isEmpty() -> HubEmptyWithRetry(
+        // UX273: rows that all loaded empty collapse to nothing; say so instead of leaving a blank page.
+        uiState.categories.isEmpty() ||
+            HubEntrySectionPolicy.allRowsEmpty(uiState.categories.map { it.id }, uiState.itemsByCategory) -> HubEmptyWithRetry(
             presentation = HubEmptyStatePolicy.forEmpty(uiState.userRetried, pageStatus),
             onRetry = onRetry,
             onAddPlaylist = onAddProvider

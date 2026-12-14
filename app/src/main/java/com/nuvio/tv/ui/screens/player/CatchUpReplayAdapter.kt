@@ -212,10 +212,19 @@ internal class CatchUpReplayAdapter(
         return CatchUpStartupPolicy.onTimeout(startupTimeouts, nowMs - began)
     }
 
+    /** UX463: a link of this attempt answered "not found" (404/410); decides the terminal message. */
+    var notFoundSeen = false
+        private set
+
+    fun onLinkFailed(httpStatus: Int?) {
+        if (CatchUpEndMessagePolicy.isNotFound(httpStatus)) notFoundSeen = true
+    }
+
     /** The viewer pressed Retry: a fresh budget for a fresh attempt. */
     fun resetStartupBudget() {
         startupBeganMs = Long.MIN_VALUE
         startupTimeouts = 0
+        notFoundSeen = false
         if (isCatchUp && played) awaitingRestartFrame = true
     }
 

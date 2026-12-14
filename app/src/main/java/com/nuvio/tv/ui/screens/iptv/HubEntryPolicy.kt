@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.screens.iptv
 
+import com.nuvio.tv.core.iptv.LoadStatus
+
 /**
  * UX389: where the IPTV hub opens. It used to open on MOVIES by default and restored a remembered tab without
  * asking whether it had anything, so a playlist with no series opened on "Nothing here". Pure, so it tests
@@ -31,6 +33,37 @@ internal object HubEntrySectionPolicy {
     /** The tab to hand over to when the entry tab [current] proved empty; null once every enabled tab was [tried]. */
     fun advanceFrom(current: XtreamSection, enabled: Set<XtreamSection>, tried: Set<XtreamSection>): XtreamSection? =
         ORDER.firstOrNull { it in enabled && it != current && it !in tried }
+
+    /** How a Movies/Series tab's load ended, for the entry and after-switch hand-over. */
+    enum class EntryOutcome { PENDING, CONTENT, EMPTY, FAILED }
+
+    /**
+     * UX273 (DR-62), device pass 2026-12-11: a tab is empty when the viewer would see nothing, not only when the
+     * category LIST came back empty. A portal can list series categories that each hold nothing; every row then
+     * loads empty and collapses, the page went blank, and the hand-over never ran. A row still loading keeps the
+     * decision PENDING; one row with items is CONTENT; a failed list or row is FAILED (its Retry shows; no hand-over).
+     * [itemsByCategory] holds only rows that finished loading (absent = not loaded yet).
+     */
+    fun entryOutcome(
+        categoriesLoad: LoadStatus,
+        categoryIds: List<String>,
+        itemsByCategory: Map<String, List<*>>,
+        rowLoads: Map<String, LoadStatus>,
+    ): EntryOutcome = when (categoriesLoad) {
+        is LoadStatus.Empty -> EntryOutcome.EMPTY
+        is LoadStatus.Failed -> EntryOutcome.FAILED
+        is LoadStatus.Loaded -> when {
+            categoryIds.any { !itemsByCategory[it].isNullOrEmpty() } -> EntryOutcome.CONTENT
+            categoryIds.any { rowLoads[it] is LoadStatus.Failed } -> EntryOutcome.FAILED
+            categoryIds.all { itemsByCategory.containsKey(it) } -> EntryOutcome.EMPTY
+            else -> EntryOutcome.PENDING
+        }
+        else -> EntryOutcome.PENDING
+    }
+
+    /** Every listed row loaded with nothing (all collapse): show the empty state, never a blank page. */
+    fun allRowsEmpty(categoryIds: List<String>, itemsByCategory: Map<String, List<*>>): Boolean =
+        categoryIds.isNotEmpty() && categoryIds.all { itemsByCategory.containsKey(it) && itemsByCategory[it].isNullOrEmpty() }
 }
 
 /**

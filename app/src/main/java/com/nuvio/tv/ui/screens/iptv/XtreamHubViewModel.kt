@@ -242,9 +242,15 @@ class XtreamHubViewModel @Inject constructor(
         viewModelScope.launch {
             // UX389: the entry tab proving empty hands over (see advanceEntryIfEmpty). Reads the state only; never polls.
             _uiState
-                .map { Triple(it.section, it.categoriesLoad, it.unavailableSection) }
+                .map { st ->
+                    Triple(
+                        st.section,
+                        HubEntrySectionPolicy.entryOutcome(st.categoriesLoad, st.categories.map { it.id }, st.itemsByCategory, st.rowLoads),
+                        st.unavailableSection,
+                    )
+                }
                 .distinctUntilChanged()
-                .collect { (section, load, unavailable) -> advanceEntryIfEmpty(section, load, unavailable) }
+                .collect { (section, outcome, unavailable) -> advanceEntryIfEmpty(section, outcome, unavailable) }
         }
         viewModelScope.launch {
             // Self-heal, event-driven (never a poll): an import the page gave up waiting on has landed, or
@@ -317,10 +323,10 @@ class XtreamHubViewModel @Inject constructor(
         if (acc != null && acc.id in _uiState.value.seriesUnavailableIds) setOf(XtreamSection.SERIES) else emptySet()
 
     /** The entry tab proved empty: move on to the next tab with content (never a loop: every tab is tried once). */
-    private fun advanceEntryIfEmpty(section: XtreamSection, load: LoadStatus, unavailable: XtreamSection?) {
+    private fun advanceEntryIfEmpty(section: XtreamSection, outcome: HubEntrySectionPolicy.EntryOutcome, unavailable: XtreamSection?) {
         if (!entryAdvancePending || section == XtreamSection.LIVE) return
-        if (load !is LoadStatus.Empty && unavailable != section) {
-            if (load is LoadStatus.Loaded) entryAdvancePending = false
+        if (outcome != HubEntrySectionPolicy.EntryOutcome.EMPTY && unavailable != section) {
+            if (outcome == HubEntrySectionPolicy.EntryOutcome.CONTENT) entryAdvancePending = false
             return
         }
         entryTried += section

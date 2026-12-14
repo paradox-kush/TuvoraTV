@@ -3683,6 +3683,7 @@
     <string name="player_replay_not_seekable">This provider\'s replays can\'t be skipped</string>
     <string name="collections_import_file_own_export_only">Couldn\'t open nuvio-collections.json.\nThis TV only lets Tuvora read a copy it exported here itself. A file copied into Downloads from a phone, computer or browser can\'t be opened. Use From URL instead.</string>
     <string name="collections_import_file_unavailable">This TV doesn\'t let Tuvora read files from Downloads.\nUse From URL instead.</string>
+    <string name="player_error_catchup_no_recording">The provider has no recording of this programme. Press Retry to try again, or go back and pick another programme.</string>
     <string name="player_error_catchup_no_answer">The provider didn’t start this replay in time. Press Retry to try again, or go back and pick another programme.</string>
     <string name="player_error_offline">No internet connection. Check your network; playback will retry when it is back, or press Retry.</string>
     <string name="player_error_start_timeout">This stream didn\'t start in time. It may be slow, or its video output failed to start. Retry, or pick another source.</string>
