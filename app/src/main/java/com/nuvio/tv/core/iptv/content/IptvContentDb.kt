@@ -77,10 +77,16 @@ data class EpgCensusRow(
  */
 @Singleton
 class IptvContentDb internal constructor(
-    context: Context,
-    dbName: String,
+    private val context: Context,
+    private val dbName: String,
     /** Tests only: told, per open-time schema statement, whether it ran inside a transaction. */
     private val openStatementProbe: ((inTransaction: Boolean) -> Unit)? = null,
+    /** Tests only: called before each open of the database FILE (attempt 0, 1, ...); throwing = a disk that refuses it. */
+    private val fileOpenFault: ((attempt: Int) -> Unit)? = null,
+    /** Where a recovered open is reported (TUVORA-DESKTOP-4); a test swaps it. */
+    private val reportOpenRecovery: (CacheDbOpenOutcome, Int) -> Unit = { outcome, code ->
+        reportCacheDbOpenRecovered(STORE_NAME, outcome, code)
+    },
 ) {
     @Inject constructor(@ApplicationContext context: Context) : this(context, "iptv_content.db")
 
@@ -101,7 +107,8 @@ class IptvContentDb internal constructor(
     // `generation` column in its primary key, so a refresh builds generation N+1 BESIDE the one
     // still being served and flips in one transaction (IngestWriter.finish). A crash before the
     // flip leaves the previous, complete catalog serving — the old clear-first ingest left it empty.
-    private val helper = object : SQLiteOpenHelper(context, dbName, null, 5) {
+    /** [name] null = an in-memory database (the TUVORA-DESKTOP-4 fallback); same schema either way. */
+    private fun newHelper(name: String?) = object : SQLiteOpenHelper(context, name, null, 5) {
         override fun onConfigure(db: SQLiteDatabase) {
             // WAL: browse/guide reads keep serving while a background ingest writes — the
             // default journal mode blocks every reader for the duration of each write
@@ -151,7 +158,28 @@ class IptvContentDb internal constructor(
 
     // epg_meta is created lazily too, so existing v5 databases pick it up with no migration (a version
     // bump would drop every cached catalog).
+    //
+    // TUVORA-DESKTOP-4: the open recovers instead of throwing. Desktop crashed on `disk I/O error` (1546) in its twin's
+    // first open, and here the lazy `writableDatabase` threw the same way out of every call. Everything in this file
+    // is a rebuildable cache, so a damaged or unusable file is deleted (Context.deleteDatabase: the file and its
+    // -journal / -shm / -wal) and re-created once, and if the disk still refuses, the session runs on an in-memory
+    // database ([CacheDbOpenRecoveryPolicy]). After a reset `builtAt` reads null = "never ingested": the next catalog
+    // load re-ingests. Only a programmer error (our own SQL) still throws.
     private val db: SQLiteDatabase by lazy {
+        var attempt = 0
+        openCacheDbRecovering(
+            openFile = {
+                fileOpenFault?.invoke(attempt)
+                attempt++
+                openInitialised(newHelper(dbName))
+            },
+            deleteFiles = { context.deleteDatabase(dbName) },
+            openInMemory = { openInitialised(newHelper(null)) },
+            report = reportOpenRecovery,
+        )
+    }
+
+    private fun openInitialised(helper: SQLiteOpenHelper): SQLiteDatabase = try {
         helper.writableDatabase.also { d ->
             // One write transaction pins the primary (writable) connection. Android 7's SQLite reports an
             // IF NOT EXISTS statement on an existing table as read-only, so with WAL on the framework routed it
@@ -165,6 +193,10 @@ class IptvContentDb internal constructor(
                 d.endTransaction()
             }
         }
+    } catch (t: Throwable) {
+        // Closed before anything is deleted: a file still held open is not reliably removed.
+        runCatching { helper.close() }
+        throw t
     }
 
     /**
@@ -1300,6 +1332,9 @@ class IptvContentDb internal constructor(
 
         /** Column list every channel read selects (order matches [channelOf]). */
         private const val CHANNEL_COLS = "sid, name, logo, tvg_id, category_id, url, cmd, tv_archive, use_http_tmp_link, use_load_balancing, catchup_type, catchup_source, catchup_days, http_user_agent, http_referer, http_origin"
+
+        /** The store name `db_open_recovered` carries (a fixed identifier, never user data). */
+        private const val STORE_NAME = "iptv_content"
 
         const val TYPE_LIVE = "live"
         const val TYPE_VOD = "vod"
