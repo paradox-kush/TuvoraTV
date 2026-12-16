@@ -719,6 +719,8 @@ class StreamRepositoryImpl @Inject constructor(
                             // B63: a dead playlist can no longer hold the whole list open for its
                             // connect timeout — it is cut at the budget once nothing else is loading.
                             val streams = com.nuvio.tv.core.iptv.match.IptvSourceWaitPolicy.await(othersSettled) {
+                                // B336: Retry / refresh is the viewer asking again: a playlist whose catalog failed tries now.
+                                if (forceRefresh) xtreamStreamSource.retryFailedCatalog(acc, type)
                                 xtreamStreamSource.streamsFor(acc, type, videoId, season, episode)
                             } ?: emptyList<Stream>().also {
                                 // Cut at the budget: if the playlist had nothing local to search, say it is still
@@ -757,6 +759,8 @@ class StreamRepositoryImpl @Inject constructor(
                                     false
                                 })
                             val detail = when {
+                                // B336: a failed download is not "still loading"; Retry downloads it again.
+                                e is com.nuvio.tv.core.iptv.match.IptvCatalogFailedException -> R.string.stream_source_catalog_failed
                                 loading -> R.string.stream_source_catalog_loading
                                 e is SourceLaneTimeoutException -> R.string.stream_source_query_timed_out
                                 else -> R.string.stream_error_fetch_failed
