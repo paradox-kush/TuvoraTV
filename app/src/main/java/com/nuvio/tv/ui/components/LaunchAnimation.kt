@@ -76,8 +76,9 @@ internal class LaunchAnimationState(@param:RawRes val resource: Int, @param:Draw
  */
 @Composable
 internal fun LaunchAnimation(state: LaunchAnimationState, fadingOut: Boolean, modifier: Modifier = Modifier) {
+    val appContext = LocalContext.current.applicationContext
     val surfaceSupported by produceState<Boolean?>(null) {
-        value = withContext(Dispatchers.Default) { LaunchAnimationGpu.surfaceSupported() }
+        value = withContext(Dispatchers.Default) { LaunchAnimationGpu.surfaceSupported(appContext) }
     }
     when (surfaceSupported) {
         true -> SurfaceLaunchAnimation(state, fadingOut, modifier)
@@ -114,8 +115,10 @@ private fun SurfaceLaunchAnimation(state: LaunchAnimationState, fadingOut: Boole
         )
     }
     DisposableEffect(player) {
+        LaunchAnimationGpu.markSurfaceStarted(context.applicationContext)
         onDispose {
             player.release()
+            LaunchAnimationGpu.markSurfaceFinished(context.applicationContext)
             state.playing = false
         }
     }
