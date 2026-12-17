@@ -352,6 +352,15 @@ class StreamRepositoryImpl @Inject constructor(
         )))
     }.withSourceQueryDeadline { NetworkResult.Error(context.getString(R.string.stream_source_query_timed_out)) }
 
+    private val pendingCatalogLanes = com.nuvio.tv.core.iptv.match.PendingCatalogLanes()
+
+    override suspend fun awaitPendingIptvCatalogs(type: String, videoId: String, season: Int?, episode: Int?): Boolean {
+        val pending = pendingCatalogLanes.take(com.nuvio.tv.core.iptv.match.PendingCatalogLanes.key(type, videoId, season, episode))
+        if (pending.isEmpty()) return false
+        pending.forEach { accountId -> xtreamStreamSource.catalogBusy(accountId).first { !it } }
+        return true
+    }
+
     private suspend fun hasForkMatchSources(type: String): Boolean =
         xtreamAccountStore.accounts.first().any { it.availableOnDevice } || sourceStreams.matchSourceGroups(type).isNotEmpty()
 
@@ -516,6 +525,7 @@ class StreamRepositoryImpl @Inject constructor(
                 emptyList()
             }
             Log.d(TAG, "Xtream match targets: ${xtreamMatchTargets.size} type=$type")
+            val pendingKey = com.nuvio.tv.core.iptv.match.PendingCatalogLanes.key(type, videoId, season, episode)
             // Matched lane of the other own sources (a media server's copy of this TMDB title): one group each.
             // Empty until a source offers match groups (media servers: P3); nothing about IPTV changes.
             val sourceMatchGroups = if (type == "movie" || type == "series") sourceStreams.matchSourceGroups(type) else emptyList()
@@ -732,6 +742,7 @@ class StreamRepositoryImpl @Inject constructor(
                                 } catch (e: Exception) {
                                     false
                                 }
+                                if (loading) pendingCatalogLanes.record(pendingKey, acc.id)
                                 attemptedFailures += StreamAttemptFailure(acc.name, StreamFailureKind.REQUEST_FAILED,
                                     context.getString(if (loading) R.string.stream_source_catalog_loading else R.string.stream_source_query_timed_out))
                             }
@@ -758,6 +769,7 @@ class StreamRepositoryImpl @Inject constructor(
                                 } catch (x: Exception) {
                                     false
                                 })
+                            if (loading && e !is com.nuvio.tv.core.iptv.match.IptvCatalogFailedException) pendingCatalogLanes.record(pendingKey, acc.id)
                             val detail = when {
                                 // B336: a failed download is not "still loading"; Retry downloads it again.
                                 e is com.nuvio.tv.core.iptv.match.IptvCatalogFailedException -> R.string.stream_source_catalog_failed

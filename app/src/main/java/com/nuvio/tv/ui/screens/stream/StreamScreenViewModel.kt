@@ -445,7 +445,11 @@ class StreamScreenViewModel @Inject constructor(
     private var lastPreferredServerNames: Set<String> = emptySet()
     private var iptvFirstNow = false
 
-    private fun loadStreams(forceRefresh: Boolean = false) {
+    /**
+     * [pendingCatalogReask]: this load is the one follow-up asked when a playlist that said "still loading its
+     * catalog" finished downloading (B336 follow-up). It never waits again, so a title is re-asked at most once.
+     */
+    private fun loadStreams(forceRefresh: Boolean = false, pendingCatalogReask: Boolean = false) {
         usenetSelectionStarted = false
         if (forceRefresh) com.nuvio.tv.core.usenet.UsenetSidecar.peek()?.cancelPrefetch(usenetPrefetchOwner)
         streamRepository.setLocalPluginSearchPaused(false)
@@ -1007,6 +1011,16 @@ class StreamScreenViewModel @Inject constructor(
                     lastSuccessData?.let { applySuccess(it, isAllLoaded = true) }
                 }
                 markRemainingSourceChipsAsError()
+                // B336 follow-up: a playlist still downloading its catalog said "still loading". When that download
+                // ends (an event, never a timer) ask once more, so the screen moves on to its streams or to
+                // "couldn't load" + Retry. Runs in this load's scope: leaving the screen or a new load cancels it.
+                if (!pendingCatalogReask) {
+                    launch {
+                        if (streamRepository.awaitPendingIptvCatalogs(contentType, videoId, season, episode)) {
+                            viewModelScope.launch { loadStreams(pendingCatalogReask = true) }
+                        }
+                    }
+                }
                 if (directAutoPlayFlowEnabledForSession && !resolvedAutoPlayTarget) {
                     directAutoPlayFlowEnabledForSession = false
                     // All addons finished with no instant stream to auto-play: drop the loader and

@@ -30,6 +30,13 @@ interface StreamRepository {
     ): Flow<NetworkResult<List<AddonStreams>>>
 
     /**
+     * B336 follow-up: if playlists answered this request with "still loading its catalog", suspends until those
+     * downloads end (landed or failed) and returns true, so the caller asks once more. False, at once, when none
+     * did. Each request's pending playlists are handed out once.
+     */
+    suspend fun awaitPendingIptvCatalogs(type: String, videoId: String, season: Int? = null, episode: Int? = null): Boolean = false
+
+    /**
      * Returns streams a recent search already holds for this video, including a plugin
      * continuation stored under a different search mode. Never starts a search.
      */

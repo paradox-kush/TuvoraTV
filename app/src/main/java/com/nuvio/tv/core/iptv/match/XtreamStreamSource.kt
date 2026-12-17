@@ -1,5 +1,7 @@
 package com.nuvio.tv.core.iptv.match
 
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import com.nuvio.tv.core.diagnostics.LogRedaction
 import com.nuvio.tv.core.iptv.XtreamAccount
 import com.nuvio.tv.core.iptv.XtreamClient
@@ -82,6 +84,10 @@ class XtreamStreamSource @Inject constructor(
         resolver.clearFailureBackoff(acc.id)
         resolver.ensureIndexed(acc, kind, waitIfMissing = true)
     }
+
+    /** True while [accountId]'s catalog is downloading; turns false once it lands or fails (B336 follow-up). */
+    fun catalogBusy(accountId: String): kotlinx.coroutines.flow.Flow<Boolean> =
+        resolver.indexing.map { accountId in it }.distinctUntilChanged()
 
     /** True when [acc] is an Xtream playlist with no local catalog for [type] yet (see [IptvCatalogPendingException]). */
     suspend fun catalogPending(acc: XtreamAccount, type: String): Boolean {
