@@ -66,12 +66,19 @@ class SingleDeviceWriterArchitectureTest {
             "requestForegroundSync must re-report the device (last_seen for a TV left in memory)",
             foreground.contains("syncDeviceReporter.reportIfDue()"),
         )
-        val onResume = codeOnly(File(mainRoot, "com/nuvio/tv/MainActivity.kt").readText())
+        val activity = codeOnly(File(mainRoot, "com/nuvio/tv/MainActivity.kt").readText())
+        val onResume = activity
             .substringAfter("override fun onResume() {")
             .substringBefore("override fun ")
+        // Upstream (sync 21) defers the first resume's sync until the first frame is drawn (or 3 s);
+        // both paths go through runForegroundResumeSync().
+        val resumeSync = activity
+            .substringAfter("private fun runForegroundResumeSync() {")
+            .substringBefore("\n    }")
         assertTrue(
             "MainActivity.onResume must call StartupSyncService.requestForegroundSync() (off Main via startupSync)",
-            onResume.contains("startupSync { requestForegroundSync() }"),
+            onResume.contains("runForegroundResumeSync()") &&
+                resumeSync.contains("startupSync { requestForegroundSync() }"),
         )
         assertTrue(
             "StartupSyncService must reset the reporter on sign-out so the next sign-in reports again",

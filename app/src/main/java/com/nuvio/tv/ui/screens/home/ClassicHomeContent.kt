@@ -31,6 +31,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.delay
@@ -95,6 +96,7 @@ fun ClassicHomeContent(
     trailerPreviewAudioUrls: Map<String, String>,
     onNavigateToDetail: (String, String, String) -> Unit,
     onContinueWatchingClick: (ContinueWatchingItem) -> Unit,
+    onContinueWatchingDetails: (ContinueWatchingItem) -> Unit,
     onContinueWatchingStartFromBeginning: (ContinueWatchingItem) -> Unit = {},
     onContinueWatchingPlayManually: (ContinueWatchingItem) -> Unit = {},
     showContinueWatchingManualPlayOption: Boolean = false,
@@ -653,19 +655,7 @@ fun ClassicHomeContent(
                     onStartFromBeginning = onContinueWatchingStartFromBeginning,
                     showManualPlayOption = showContinueWatchingManualPlayOption,
                     onPlayManually = onContinueWatchingPlayManually,
-                    onDetailsClick = { item ->
-                        onNavigateToDetail(
-                            when (item) {
-                                is ContinueWatchingItem.InProgress -> item.progress.contentId
-                                is ContinueWatchingItem.NextUp -> item.info.contentId
-                            },
-                            when (item) {
-                                is ContinueWatchingItem.InProgress -> item.progress.contentType
-                                is ContinueWatchingItem.NextUp -> item.info.contentType
-                            },
-                            ""
-                        )
-                    },
+                    onDetailsClick = onContinueWatchingDetails,
                     onMarkWatched = onMarkContinueWatchingWatched,
                     onRemoveItem = { item ->
                         val contentId = when (item) {
@@ -741,19 +731,7 @@ fun ClassicHomeContent(
                     onStartFromBeginning = onContinueWatchingStartFromBeginning,
                     showManualPlayOption = showContinueWatchingManualPlayOption,
                     onPlayManually = onContinueWatchingPlayManually,
-                    onDetailsClick = { item ->
-                        onNavigateToDetail(
-                            when (item) {
-                                is ContinueWatchingItem.InProgress -> item.progress.contentId
-                                is ContinueWatchingItem.NextUp -> item.info.contentId
-                            },
-                            when (item) {
-                                is ContinueWatchingItem.InProgress -> item.progress.contentType
-                                is ContinueWatchingItem.NextUp -> item.info.contentType
-                            },
-                            ""
-                        )
-                    },
+                    onDetailsClick = onContinueWatchingDetails,
                     onMarkWatched = onMarkContinueWatchingWatched,
                     onRemoveItem = { item ->
                         val contentId = when (item) {
@@ -828,7 +806,15 @@ fun ClassicHomeContent(
                             ?.getOrNull(storedIdx)
                             ?.let { currentItemKeys.indexOf(it) }
                             ?.takeIf { it >= 0 && it != storedIdx }
-                            ?.let { rowFocusedItemIndex[catalogKey] = it }
+                            ?.let { relocatedIdx ->
+                                rowFocusedItemIndex[catalogKey] = relocatedIdx
+                                Snapshot.withoutReadObservation {
+                                    if (activeRowKeyState.value == catalogKey) {
+                                        activeRowItemIndexState.intValue = relocatedIdx
+                                        currentFocusSnapshot.itemIndex = relocatedIdx
+                                    }
+                                }
+                            }
                     }
                     previousRowItemKeys[catalogKey] = currentItemKeys
                     // Match by saved row key first, fall back to index

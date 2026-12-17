@@ -242,6 +242,7 @@ fun TrackingSettingsContent(
             showAnimeIdDialog = true
         },
         onWatchedThresholdChange = trackingViewModel::setSimklWatchedThresholdPercent,
+        onMdbListWatchedThresholdChange = trackingViewModel::setMdbListWatchedThresholdPercent,
         onRewatchModeClick = {
             showRewatchModeDialog = true
         },
@@ -613,6 +614,7 @@ internal fun TrackingSettingsOverview(
     onMoreLikeThisClick: () -> Unit,
     onAnimeIdClick: () -> Unit,
     onWatchedThresholdChange: (Int) -> Unit = {},
+    onMdbListWatchedThresholdChange: (Int) -> Unit = {},
     onRewatchModeClick: () -> Unit = {},
     mdbListLibraryLists: MdbListLibraryListsUiState = MdbListLibraryListsUiState(),
     onMdbListLibraryListsClick: () -> Unit = {},
@@ -880,6 +882,21 @@ internal fun TrackingSettingsOverview(
                                     onClick = onMdbListLibraryListsClick,
                                     modifier = Modifier.testTag(TrackingSettingsTestTags.MDBLIST_LIBRARY_LISTS)
                                 )
+                                SliderSettingsItem(
+                                    title = stringResource(R.string.settings_tracking_completion_title),
+                                    subtitle = stringResource(R.string.settings_tracking_completion_subtitle),
+                                    value = trackingState.mdbListWatchedThresholdPercent,
+                                    valueText = stringResource(
+                                        R.string.settings_tracking_completion_value,
+                                        trackingState.mdbListWatchedThresholdPercent.toString()
+                                    ),
+                                    minValue = SIMKL_WATCHED_THRESHOLD_MIN_PERCENT,
+                                    maxValue = SIMKL_WATCHED_THRESHOLD_MAX_PERCENT,
+                                    step = 1,
+                                    showStepper = false,
+                                    onValueChange = onMdbListWatchedThresholdChange,
+                                    modifier = Modifier.testTag(TrackingSettingsTestTags.MDBLIST_WATCHED_THRESHOLD)
+                                )
                             }
                         }
                     }
@@ -1073,6 +1090,7 @@ internal object TrackingSettingsTestTags {
     const val SIMKL_PROVIDER = "tracking_provider_simkl"
     const val MDBLIST_PROVIDER = "tracking_provider_mdblist"
     const val MDBLIST_LIBRARY_LISTS = "tracking_mdblist_library_lists"
+    const val MDBLIST_WATCHED_THRESHOLD = "tracking_mdblist_watched_threshold"
     const val LIBRARY_SOURCE = "tracking_source_library"
     const val WATCH_PROGRESS_SOURCE = "tracking_source_watch_progress"
     const val CONTINUE_WATCHING = "tracking_trakt_continue_watching"

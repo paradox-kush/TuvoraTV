@@ -27,7 +27,10 @@ import java.io.File
 @ConscryptMode(ConscryptMode.Mode.OFF)
 class ContinueWatchingEnrichmentCacheTest {
     private val app = RuntimeEnvironment.getApplication()
-    private val pm = mockk<ProfileManager> { every { activeProfileId } returns MutableStateFlow(0) }
+    private val pm = mockk<ProfileManager> {
+        every { activeProfileId } returns MutableStateFlow(0)
+        every { isProfileDeleted(any()) } returns false
+    }
     private val cache = ContinueWatchingEnrichmentCache(app, pm)
 
     private fun nextUpFile() = File(app.filesDir, "cw_enrichment/nextup_0.json")

@@ -48,4 +48,13 @@ ANDROID_NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865 bash scripts/libass/build-andro
 ./gradlew assembleRelease   # -> build/outputs/aar/nuvio-libass-release.aar
 ```
 
+## Upstream AAR updates (sync 21, 2026-12-17)
+
+Upstream `245ad4bf2` replaced the AAR with a newer `classes.jar` only (external ASS track API:
+`setExternalTrack` / `hasExternalTrack` / `clearExternalTrack`); its `jni/*/*.so` were byte-identical
+to v0.0.17. The shipped AAR is therefore upstream's newer `classes.jar` and manifest plus **our patched
+`jni/*/libasskt.so`**. On the next upstream AAR bump: if upstream's natives changed, rebuild with the
+patch as above; if only `classes.jar` changed, re-compose the same way (unzip both, copy our
+`jni/*/libasskt.so` over theirs, re-zip).
+
 Drop this patch when upstream (Laskco / nuvio-libass) ships the fix.

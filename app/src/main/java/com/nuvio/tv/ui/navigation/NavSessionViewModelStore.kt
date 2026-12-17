@@ -18,6 +18,7 @@ import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
+import com.nuvio.tv.ui.screens.home.HeroBackdropState
 
 /**
  * Store owner for the main NavHost. Provided by MainActivity next to its NavController;
@@ -45,6 +46,9 @@ class NavSessionViewModelStoreHolder : ViewModel() {
     fun endSession() {
         store?.clear()
         store = null
+        // The Modern hero seeds a newly composed Home with the last displayed backdrop, which is
+        // process-wide. The next session (e.g. another profile's) must not start on this one's.
+        HeroBackdropState.reset()
     }
 
     override fun onCleared() {

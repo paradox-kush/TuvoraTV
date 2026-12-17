@@ -16,6 +16,7 @@ import android.util.Log
 import android.view.accessibility.CaptioningManager
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.Timeline
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
@@ -63,6 +64,7 @@ import androidx.media3.extractor.ts.TsExtractor
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.nuvio.tv.R
+import com.nuvio.tv.core.player.decodeRawPgs
 import com.nuvio.tv.core.player.DolbyVisionCodecFallback
 import com.nuvio.tv.core.player.DolbyVisionBaseLayerPolicy
 import com.nuvio.tv.core.player.BitrateAwareLoadControl
@@ -1304,6 +1306,13 @@ internal fun PlayerRuntimeController.initializePlayer(
                         }
                     }
 
+                    override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+                        if (isReleasingPlayer) return
+                        if (pendingResumeProgress?.isPercentOnlyResume() == true && duration > 0L) {
+                            tryApplyPendingResumeProgress(this@apply)
+                        }
+                    }
+
                     override fun onPlaybackStateChanged(playbackState: Int) {
                         if (isReleasingPlayer) return
                         logScrobbleDiagnostic(
@@ -1592,24 +1601,32 @@ internal fun PlayerRuntimeController.initializePlayer(
                             _uiState.update { it.copy(postPlayDismissedForCurrentEpisode = false) }
                         }
                         updateAudioControlAvailability()
-                        // Start playback now that the first video frame is
-                        // visible: audio and video begin in sync.
-                        if (!startPaused && !userPausedManually) {
-                            playWhenReady = true
-                            play()
+                        val revealFirstFrame = {
+                            // Start playback now that the first video frame is
+                            // visible: audio and video begin in sync.
+                            if (!startPaused && !userPausedManually) {
+                                playWhenReady = true
+                                play()
+                            }
+                            _uiState.update {
+                                it.copy(
+                                    showLoadingOverlay = false,
+                                    loadingMessage = null,
+                                    loadingProgress = if (it.loadingProgress != null) 1f else null,
+                                    loadingIssueReportVisible = false,
+                                    loadingIssueElapsedMs = 0L,
+                                    showPlayerEngineSwitchInfo = false
+                                )
+                            }
+                        }
+                        if (pendingResumeProgress?.isPercentOnlyResume() == true) {
+                            heldPercentResumeFrameRelease = revealFirstFrame
+                        } else {
+                            heldPercentResumeFrameRelease = null
+                            revealFirstFrame()
                         }
                         refreshStableProgressResetGate()
                         cancelFirstFrameWatchdog()
-                        _uiState.update {
-                            it.copy(
-                                showLoadingOverlay = false,
-                                loadingMessage = null,
-                                loadingProgress = if (it.loadingProgress != null) 1f else null,
-                                loadingIssueReportVisible = false,
-                                loadingIssueElapsedMs = 0L,
-                                showPlayerEngineSwitchInfo = false
-                            )
-                        }
                         finishLoadingDiagnostics("first_frame_rendered")
 
                         if (isFirstFrame) {
@@ -2289,6 +2306,7 @@ internal fun PlayerRuntimeController.resetLoadingOverlayForNewStream() {
         progress = null
     )
     hasRenderedFirstFrame = false
+    heldPercentResumeFrameRelease = null
     tunneledFirstFrameAssumed = false
     endDetectionArmed = false
     mpvEofSeenClear = false
@@ -2521,6 +2539,9 @@ private class SubtitleOffsetRenderersFactory(
         val startIndex = out.size
         super.buildTextRenderers(context, normalizingOutput, outputLooper, extensionRendererMode, out)
         for (index in startIndex until out.size) {
+            // PGS reaches the renderer raw (PgsPassthroughSubtitleParserFactory), so it decodes
+            // only the selected track.
+            out[index].decodeRawPgs()
             out[index] = SubtitleOffsetRenderer(
                 baseRenderer = out[index],
                 subtitleDelayUsProvider = subtitleDelayUsProvider,

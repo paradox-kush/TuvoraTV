@@ -158,23 +158,51 @@ class SearchViewModelSuggestionsTest {
     }
 
     @Test
-    fun `clearing the field retires the suggestions but keeps the results it showed`() = runTest {
+    fun `clearing the field retires the suggestions and the submitted query`() = runTest {
+        // Upstream b99497371 / 9f0f65c1a replace the fork's recomposition-artifact guard: the field keeps
+        // its query on refocus, and the clear button sends ClearQuery.
         val viewModel = newViewModel()
 
         viewModel.onEvent(SearchEvent.QueryChanged("wolf"))
         advanceUntilIdle()
         assertTrue(viewModel.uiState.value.suggestions.isNotEmpty())
-        val rowsBefore = viewModel.uiState.value.catalogRows
 
-        viewModel.onEvent(SearchEvent.QueryChanged(""))
+        viewModel.onEvent(SearchEvent.ClearQuery)
         advanceUntilIdle()
 
         assertEquals(emptyList<String>(), viewModel.uiState.value.suggestions)
-        // Upstream dd54bafb8 (restored in drift/wp1): emptying the field right after the last typed
-        // query is the Fire TV recomposition artifact, so the results and the query they answer stay.
+        assertEquals("", viewModel.uiState.value.submittedQuery)
+    }
+
+    @Test
+    fun `deleting the last character retires the results and submitted query`() = runTest {
+        val viewModel = newViewModel()
+
+        viewModel.onEvent(SearchEvent.QueryChanged("wolf"))
+        advanceUntilIdle()
+        viewModel.onEvent(SearchEvent.QueryChanged("w"))
+        viewModel.onEvent(SearchEvent.QueryChanged(""))
+        advanceUntilIdle()
+
         assertEquals("", viewModel.uiState.value.query)
-        assertEquals("wolf", viewModel.uiState.value.submittedQuery)
-        assertEquals(rowsBefore, viewModel.uiState.value.catalogRows)
+        assertEquals("", viewModel.uiState.value.submittedQuery)
+        assertEquals(emptyList<CatalogRow>(), viewModel.uiState.value.catalogRows)
+        assertEquals(emptyList<String>(), viewModel.uiState.value.suggestions)
+    }
+
+    @Test
+    fun `deleting the entire query retires an active search`() = runTest {
+        val viewModel = newViewModel()
+
+        viewModel.onEvent(SearchEvent.QueryChanged("wolf"))
+        advanceUntilIdle()
+        viewModel.onEvent(SearchEvent.QueryChanged(""))
+        advanceUntilIdle()
+
+        assertEquals("", viewModel.uiState.value.query)
+        assertEquals("", viewModel.uiState.value.submittedQuery)
+        assertEquals(emptyList<CatalogRow>(), viewModel.uiState.value.catalogRows)
+        assertEquals(emptyList<String>(), viewModel.uiState.value.suggestions)
     }
 
     @Test

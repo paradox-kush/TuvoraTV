@@ -68,6 +68,10 @@ enum class StartupTask(
     XTREAM_MATCH_WARMUP(StartupPhase.FIRST_UI),
     /** Media-server watch state projection. */
     SERVER_USER_STATE(StartupPhase.FIRST_UI),
+    /** Upstream cold-start Home catalog prefetch (starts the first catalog fetches before Home composes). */
+    HOME_CATALOG_PREFETCH(StartupPhase.FIRST_UI),
+    /** Upstream library statuses follow watch activity (local reads; changes queue a library push). */
+    LIBRARY_STATUS_AUTOMATION(StartupPhase.FIRST_UI),
     /** Calendar's optional Home row: registered before Home first collects. */
     CALENDAR_HOME_ROW(StartupPhase.FIRST_UI, mainThread = true),
     /** Interrupted downloads resume on the first started Activity (a visible app may start the transfer job). */

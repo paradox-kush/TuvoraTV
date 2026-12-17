@@ -3,7 +3,12 @@ package com.nuvio.tv
 import android.app.Application
 import android.content.Context
 import android.os.Build
+import android.os.Bundle
 import android.os.StrictMode
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.network.NetworkFetcher
@@ -43,6 +48,7 @@ import com.nuvio.tv.data.mediaserver.plex.PlexArtworkInterceptor
 import com.nuvio.tv.data.mediaserver.plex.PlexArtworkSigner
 import com.nuvio.tv.data.mediaserver.silo.SiloArtworkInterceptor
 import com.nuvio.tv.data.mediaserver.silo.SiloArtworkRefresher
+import com.nuvio.tv.data.repository.LibraryStatusAutomation
 import com.nuvio.tv.data.simkl.SimklAnimeIdPreferenceHolder
 import com.posthog.android.PostHogAndroid
 import com.posthog.android.PostHogAndroidConfig
@@ -50,6 +56,7 @@ import com.posthog.PostHog
 import com.posthog.PostHogBeforeSend
 import com.posthog.logs.PostHogBeforeSendLog
 import com.nuvio.tv.ui.screens.settings.MemoryBudget
+import dagger.Lazy
 import dagger.hilt.android.HiltAndroidApp
 import okhttp3.Cookie
 import okhttp3.CookieJar
@@ -58,11 +65,7 @@ import okhttp3.OkHttpClient
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.launch
 
 @HiltAndroidApp
 class NuvioApplication : Application(), SingletonImageLoader.Factory, Configuration.Provider {
@@ -110,6 +113,10 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory, Configurat
 
     @Inject lateinit var plexArtworkSigner: dagger.Lazy<PlexArtworkSigner>
     @Inject lateinit var siloArtworkRefresher: dagger.Lazy<SiloArtworkRefresher>
+    // Upstream library statuses (watch activity -> status) and the cold-start Home catalog prefetch:
+    // both FIRST_UI startup tasks (StartupWorkPolicy), off Main.
+    @Inject lateinit var libraryStatusAutomation: dagger.Lazy<com.nuvio.tv.data.repository.LibraryStatusAutomation>
+    @Inject lateinit var homeCatalogPrefetcher: dagger.Lazy<com.nuvio.tv.ui.screens.home.HomeCatalogPrefetcher>
 
     private val firstUiGate = com.nuvio.tv.core.startup.FirstUiGate()
 
@@ -481,6 +488,8 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory, Configurat
             // doesn't pay the full-catalog download (minutes on budget boxes).
             com.nuvio.tv.core.startup.StartupTask.XTREAM_MATCH_WARMUP -> xtreamTmdbResolver.get().warmUpAll()
             com.nuvio.tv.core.startup.StartupTask.SERVER_USER_STATE -> serverUserStateProjection.get().start()
+            com.nuvio.tv.core.startup.StartupTask.HOME_CATALOG_PREFETCH -> homeCatalogPrefetcher.get().startIfNeeded()
+            com.nuvio.tv.core.startup.StartupTask.LIBRARY_STATUS_AUTOMATION -> libraryStatusAutomation.get().start()
             // Calendar's optional Home "Coming up" row (off by default); registered before Home first collects changes.
             // Interrupted downloads resume when the first Activity starts: only a visible app may start a
             // user-initiated job or a foreground worker.

@@ -109,7 +109,7 @@ internal object PlayerPlaybackNetworking {
             maxRequests = 64
             maxRequestsPerHost = 32
         }
-        OkHttpClient.Builder()
+        val http1Client = OkHttpClient.Builder()
             .dispatcher(dispatcher)
             .dns(IPv4FirstDns())
             .socketFactory(PlaybackSocketFactory)
@@ -134,6 +134,10 @@ internal object PlayerPlaybackNetworking {
             // Innermost application interceptor: notes the final answer's classes (12-13, PlaybackResponseLedger).
             .addInterceptor(PlaybackResponseSniffer)
             .build()
+        withHttp2Fallback(
+            http1Client = http1Client,
+            retryCodes = HTTP2_UPGRADE_ONLY_CODES
+        )
     }
 
     internal fun isBrowserUserAgent(userAgent: String?): Boolean =
@@ -244,30 +248,42 @@ internal object PlayerPlaybackNetworking {
     }
 
     /**
-     * Hosts that rejected an HTTP/1.1 request with 403 but accepted the same request over HTTP/2.
-     * Kept in memory only (never persisted) so later requests to that host skip the failing
-     * HTTP/1.1 attempt. Bounded so it can never grow without limit.
+     * Hosts that rejected an HTTP/1.1 request with 403 or 426 (Upgrade Required) but accepted
+     * the same request over HTTP/2. Kept in memory only (never persisted) so later requests to
+     * that host skip the failing HTTP/1.1 attempt. Bounded so it can never grow without limit.
      */
     private val http2Hosts: MutableSet<String> =
         Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
     private const val HTTP2_HOSTS_MAX = 64
+    private val HTTP2_UPGRADE_ONLY_CODES = setOf(426)
+    private val HTTP2_PROXY_FALLBACK_CODES = setOf(403, 426)
+
+    private object Http2DelegatedTag
+
+    internal fun clearHttp2HostsForTest() {
+        http2Hosts.clear()
+    }
 
     /**
-     * Playback stays on HTTP/1.1. Only for streams that carry addon proxyHeaders: if a request
-     * gets 403 over HTTP/1.1, it is repeated once over HTTP/2 (ALPN, falling back to HTTP/1.1).
-     * A successful retry marks the host, so the following requests go straight to HTTP/2.
-     * Cleartext URLs never negotiate HTTP/2 and are left alone. If the retry also fails, the
-     * original 403 is returned unchanged.
+     * Playback stays on HTTP/1.1 by default. If an HTTPS request gets a protocol-upgrade refusal
+     * (426 Upgrade Required on any playback client, or 403 on streams carrying addon proxyHeaders),
+     * it is repeated once over HTTP/2 (ALPN, falling back to HTTP/1.1). A successful retry marks
+     * the host so subsequent requests go straight to HTTP/2. Cleartext URLs never negotiate HTTP/2
+     * and are left alone. If the retry also fails, the original response is returned unchanged.
      */
-    private class Http2On403Interceptor(
+    private class Http2FallbackInterceptor(
         private val http2Client: OkHttpClient,
+        private val retryCodes: Set<Int>,
         private val singleUseLink: Boolean,
         private val playlistDnsInUse: Boolean,
     ) : Interceptor {
         override fun intercept(chain: Interceptor.Chain): Response {
             val request = chain.request()
-            // Fork: an IPTV / Stalker / own-source / single-use link is never repeated (a 403 there is
-            // "spent", and the repeat is another request on a single-use URL). See Http2RetryPolicy.
+            if (request.tag(Http2DelegatedTag::class.java) != null) {
+                return chain.proceed(request)
+            }
+            // Fork: an IPTV / Stalker / own-source / single-use link is never repeated (a 403/426 there
+            // is "spent", and the repeat is another request on a single-use URL). See Http2RetryPolicy.
             val host = request.url.host
             if (!Http2RetryPolicy.allowed(
                     isHttps = request.url.isHttps,
@@ -278,12 +294,18 @@ internal object PlayerPlaybackNetworking {
                     isMediaServerHost = PlaybackTrustHosts::isMediaServerHost,
                 )
             ) {
-                return chain.proceed(request)
+                // Tagged, so an inner (base-client) fallback cannot repeat it either.
+                return chain.proceed(
+                    request.newBuilder().tag(Http2DelegatedTag::class.java, Http2DelegatedTag).build()
+                )
             }
             if (host in http2Hosts) return http2Client.newCall(request).execute()
 
-            val response = chain.proceed(request)
-            if (response.code != 403) return response
+            val forwarded = request.newBuilder()
+                .tag(Http2DelegatedTag::class.java, Http2DelegatedTag)
+                .build()
+            val response = chain.proceed(forwarded)
+            if (response.code !in retryCodes) return response
 
             val retry = try {
                 http2Client.newCall(request).execute()
@@ -330,22 +352,49 @@ internal object PlayerPlaybackNetworking {
         else -> false
     }
 
+    private fun withHttp2Fallback(
+        http1Client: OkHttpClient,
+        retryCodes: Set<Int>,
+        singleUseLink: Boolean = false,
+        playlistDnsInUse: Boolean = false,
+    ): OkHttpClient {
+        // Same client (same pool, dispatcher, SSL fallback, cookieJar and network interceptors)
+        // but allowed to negotiate HTTP/2. It does not contain Http2FallbackInterceptor (so it
+        // cannot loop) or UserAgentFallbackInterceptor (so a UA rejection cannot falsely mark a
+        // host as HTTP/2).
+        val http2Client = http1Client.newBuilder()
+            .apply {
+                interceptors().removeAll {
+                    it is UserAgentFallbackInterceptor || it is Http2FallbackInterceptor
+                }
+            }
+            .protocols(listOf(Protocol.HTTP_2, Protocol.HTTP_1_1))
+            .build()
+        val builder = http1Client.newBuilder()
+        val interceptor = Http2FallbackInterceptor(http2Client, retryCodes, singleUseLink, playlistDnsInUse)
+        val existingIndex = builder.interceptors().indexOfFirst { it is Http2FallbackInterceptor }
+        if (existingIndex >= 0) {
+            // Place caller-scoped fallback before the base interceptor so the caller's http2Client
+            // (which includes proxyHeaders / custom socketFactory / cookieJar) owns both the
+            // http2Hosts fast path and the retry, while Http2DelegatedTag makes inner ones no-ops.
+            builder.interceptors().add(existingIndex, interceptor)
+        } else {
+            builder.addInterceptor(interceptor)
+        }
+        return builder.build()
+    }
+
     internal fun withHttp2On403Fallback(
         http1Client: OkHttpClient,
         singleUseLink: Boolean = false,
         playlistDnsInUse: Boolean = false,
-    ): OkHttpClient {
-        // Same client (same pool, dispatcher, SSL fallback and network interceptors) but allowed
-        // to negotiate HTTP/2. It does not contain Http2On403Interceptor (so it cannot loop) or
-        // UserAgentFallbackInterceptor (so a UA rejection cannot falsely mark a host as HTTP/2).
-        val http2Client = http1Client.newBuilder()
-            .apply { interceptors().removeAll { it is UserAgentFallbackInterceptor } }
-            .protocols(listOf(Protocol.HTTP_2, Protocol.HTTP_1_1))
-            .build()
-        return http1Client.newBuilder()
-            .addInterceptor(Http2On403Interceptor(http2Client, singleUseLink, playlistDnsInUse))
-            .build()
-    }
+    ): OkHttpClient = withHttp2Fallback(http1Client, HTTP2_PROXY_FALLBACK_CODES, singleUseLink, playlistDnsInUse)
+
+    internal fun withHttp2On426Fallback(
+        http1Client: OkHttpClient,
+        singleUseLink: Boolean = false,
+        playlistDnsInUse: Boolean = false,
+    ): OkHttpClient = withHttp2Fallback(http1Client, HTTP2_UPGRADE_ONLY_CODES, singleUseLink, playlistDnsInUse)
 
     /**
      * [dns]: the IPTV playlist's own resolver (DNS-over-HTTPS) for its VOD; null keeps the default

@@ -31,9 +31,10 @@ object IptvFirstSwitchPolicy {
         selectedAddon: String?,
         installedOrder: List<String>,
         preferredNames: Set<String>,
-        iptvFirst: Boolean
+        iptvFirst: Boolean,
+        firstAddonName: String? = null
     ): Reordered {
-        val all = reorderFlat(streams, installedOrder, preferredNames, iptvFirst)
+        val all = reorderFlat(streams, installedOrder, preferredNames, iptvFirst, firstAddonName)
         val filtered = if (selectedAddon == null) all else all.filter { it.addonName == selectedAddon }
         return Reordered(all, filtered)
     }
@@ -46,12 +47,14 @@ object IptvFirstSwitchPolicy {
         streams: List<Stream>,
         installedOrder: List<String>,
         preferredNames: Set<String>,
-        iptvFirst: Boolean
+        iptvFirst: Boolean,
+        /** Upstream: the add-on being watched leads (next-episode list only). */
+        firstAddonName: String? = null
     ): List<Stream> {
         if (streams.isEmpty()) return streams
         val groups = LinkedHashMap<String, MutableList<Stream>>()
         streams.forEach { groups.getOrPut(it.addonName) { mutableListOf() }.add(it) }
         val grouped = groups.map { (name, list) -> AddonStreams(addonName = name, addonLogo = list.first().addonLogo, streams = list) }
-        return StreamAutoPlaySelector.orderAddonStreams(grouped, installedOrder, preferredNames, iptvFirst).flatMap { it.streams }
+        return StreamAutoPlaySelector.orderAddonStreams(grouped, installedOrder, preferredNames, iptvFirst, firstAddonName).flatMap { it.streams }
     }
 }

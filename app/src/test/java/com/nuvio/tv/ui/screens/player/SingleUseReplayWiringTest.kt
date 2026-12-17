@@ -55,6 +55,7 @@ class SingleUseReplayWiringTest {
         val factory = memberBody(source("PlayerMediaSourceFactory.kt"), "    fun createMediaSource(")
         assertTrue("the factory defends itself too (parallel)", factory.contains("allowsParallelRange(useParallelConnections, singleUseLink)"))
         assertTrue("the factory defends itself too (cache)", factory.contains("allowsVodCache(vodCacheEnabled, singleUseLink)"))
+        assertTrue("upstream redirect pinning is gated", factory.contains("allowsRedirectPinning(singleUseLink)"))
     }
 
     @Test

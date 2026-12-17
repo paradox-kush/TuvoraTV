@@ -540,13 +540,22 @@ class PlayerRuntimeController(
     internal var hideSubtitleDelayOverlayJob: Job? = null
     internal var subtitleAutoSyncLoadJob: Job? = null
     internal var automaticSubtitleSyncJob: Job? = null // AutoSync hook
+    internal var autoSyncRunIdCounter: Long = 0L // AutoSync hook
+    internal var autoSyncPlaybackGeneration: Long = 0L // AutoSync hook
+    internal var autoSyncUserIntentGeneration: Long = 0L // AutoSync hook
+    internal var activeMpvAutoSyncTrackId: Int? = null // AutoSync hook
+    internal var activeLibassAutoSyncTrackId: String? = null // AutoSync hook
     /** mpv: the add-on subtitle download and sub-add in flight, which AutoSync lets land first. */
     internal var mpvAddonSubtitleSelectionJob: Job? = null // AutoSync hook
     /** ExoPlayer sidecar path: external addon cues without setMediaSource (preserves buffer). */
     internal var sidecarSubtitleJob: Job? = null
+    internal var libassAddonSubtitleJob: Job? = null
     internal var sidecarGenerationCounter: Long = 0L // AutoSync hook
     internal var activeSidecarGeneration: Long = 0L // AutoSync hook
     internal var activeSidecarSubtitleKey: String? = null
+    /** Original un-retimed cues for the active sidecar URL so repeated upgrades never double-retime. */
+    internal var sidecarOriginalTimedCues: List<androidx.media3.extractor.text.CuesWithTiming> = emptyList() // AutoSync hook
+    internal var sidecarOriginalSubtitleKey: String? = null // AutoSync hook
     internal var sidecarTimedCues: List<androidx.media3.extractor.text.CuesWithTiming> = emptyList()
         set(value) {
             field = value
@@ -580,6 +589,7 @@ class PlayerRuntimeController(
     internal var iptvFirstLive: Boolean = false
     internal var episodeLastOrder: List<String> = emptyList()
     internal var episodeLastPreferredNames: Set<String> = emptySet()
+    internal var episodeLastFirstAddonName: String? = null
     internal var sourceFilterFullList: List<com.nuvio.tv.domain.model.Stream> = emptyList()
     internal var sourceBadgedAddonNames: Set<String> = emptySet()
     internal var sourceStreamsScope: kotlinx.coroutines.CoroutineScope? = null
@@ -786,6 +796,7 @@ class PlayerRuntimeController(
     internal var mpvErrorRecoveryArmed: Boolean = false
     internal var mpvFallbackUserAgentRetried: Boolean = false
     internal var mpvLastRequestedStartPositionMs: Long = 0L
+    internal var mpvLastRequestedStartPercent: Float? = null
     internal var mpvStableProgressResetJob: Job? = null
     @Volatile internal var mpvLastErrorLogLine: String? = null
     internal val mpvErrorHandlingInProgress = AtomicBoolean(false)
@@ -810,6 +821,9 @@ class PlayerRuntimeController(
             }
         }
     internal var pendingResumeProgress: WatchProgress? = null
+    internal var heldPercentResumeFrameRelease: (() -> Unit)? = null
+    internal val autoSyncOverrides = mutableMapOf<String, AutoSyncOverride>()
+    internal var subtitleBeforeToggleOff: SubtitleBeforeToggleOff? = null
     internal var hasRetriedCurrentStreamAfter416: Boolean = false
     internal var isReleasingPlayer: Boolean = false
     internal var cachedDecoderPriority: Int = 1

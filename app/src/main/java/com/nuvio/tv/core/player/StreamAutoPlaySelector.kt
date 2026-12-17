@@ -15,13 +15,20 @@ object StreamAutoPlaySelector {
         streams: List<AddonStreams>,
         installedOrder: List<String>,
         preferredNames: Set<String> = emptySet(),
-        iptvFirst: Boolean = false
+        iptvFirst: Boolean = false,
+        firstAddonName: String? = null
     ): List<AddonStreams> {
         if (streams.isEmpty()) return streams
         if (iptvFirst) {
-            // F100: IPTV match groups lead (arrival order kept); everything else keeps today's order.
+            // F100: IPTV match groups lead (arrival order kept); everything else keeps today's order
+            // (including upstream's watched-addon-first rule below).
             val (iptv, rest) = streams.partition { it.isIptvGroup() }
-            return iptv + orderAddonStreams(rest, installedOrder, preferredNames)
+            return iptv + orderAddonStreams(rest, installedOrder, preferredNames, firstAddonName = firstAddonName)
+        }
+        // The addon being watched goes ahead of every other source, servers and debrid included.
+        if (!firstAddonName.isNullOrBlank()) {
+            val (first, rest) = streams.partition { isFromAddon(it, firstAddonName) }
+            if (first.isNotEmpty()) return first + orderAddonStreams(rest, installedOrder, preferredNames)
         }
         if (preferredNames.isNotEmpty()) {
             val (preferred, rest) = streams.partition { it.addonName in preferredNames }
@@ -56,6 +63,9 @@ object StreamAutoPlaySelector {
     fun AddonStreams.isIptvGroup(): Boolean = streams.any { it.deviceSourceKind == IPTV_SOURCE_KIND }
 
     private const val IPTV_SOURCE_KIND = "iptv"
+
+    fun isFromAddon(group: AddonStreams, name: String): Boolean =
+        group.addonName == name || group.streams.any { it.addonName == name }
 
     private fun isPlayable(stream: Stream): Boolean {
         // External URL streams (e.g. error pages, web links) are not playable,

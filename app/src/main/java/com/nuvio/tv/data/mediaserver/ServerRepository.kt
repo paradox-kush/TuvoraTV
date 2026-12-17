@@ -27,7 +27,9 @@ data class ServersUiState(
     val connections: List<ServerConnection> = emptyList(),
     val failures: Map<String, ServerFailure> = emptyMap(),
     val revision: Int = 0,
-    val loadingLibraries: Set<String> = emptySet()
+    val loadingLibraries: Set<String> = emptySet(),
+    /** The profile [connections] belong to; null before the first load and after a sign-out. */
+    val profileId: Int? = null
 ) {
     val enabledConnections: List<ServerConnection>
         get() = connections.filter { it.availableOnDevice }
@@ -96,6 +98,14 @@ class ServerRepository(
         return mutableState.value.connections.firstOrNull { it.id == connectionId }
     }
 
+    /** [connectionId] as [profileId] stores it, or null while another profile's connections are loaded. */
+    fun connection(connectionId: String, profileId: Int): ServerConnection? {
+        ensureLoaded()
+        val state = mutableState.value
+        if (state.profileId != profileId) return null
+        return state.connections.firstOrNull { it.id == connectionId }
+    }
+
     fun enabledConnections(): List<ServerConnection> {
         ensureLoaded()
         return mutableState.value.enabledConnections
@@ -115,13 +125,21 @@ class ServerRepository(
     suspend fun <T> call(
         connectionId: String,
         block: suspend (ServerProvider, ServerSession) -> T
-    ): T {
+    ): T = callWithProfile(connectionId, block).second
+
+    suspend fun <T> callWithProfile(
+        connectionId: String,
+        block: suspend (ServerProvider, ServerSession) -> T
+    ): Pair<Int, T> {
+        ensureLoaded()
         connection(connectionId)?.takeIf { it.managedBridgeId != null && it.availableOnDevice &&
             (it.managedExpiresAtMs < System.currentTimeMillis() + 15 * 60_000 ||
                 synchronized(lock) { tokens[it.credentialRef].isNullOrBlank() } || mutableState.value.failures[it.id] == ServerFailure.AUTH_REQUIRED) }?.let {
             managedSessionRefresher?.invoke(activeProfileId, mutableState.value.failures[it.id] == ServerFailure.AUTH_REQUIRED)
         }
         val connection = connection(connectionId) ?: throw ServerException(ServerFailure.NOT_FOUND)
+        // Upstream: the profile the call was made for; a profile switch mid-call drops the result.
+        val callProfileId = loadedProfileId ?: activeProfileId
         if (!connection.availableOnDevice) throw ServerException(ServerFailure.UNREACHABLE)
         val session = session(connectionId) ?: throw ServerException(ServerFailure.AUTH_REQUIRED)
         val provider = provider(session.connection) ?: throw ServerException(ServerFailure.UNSUPPORTED)
@@ -129,7 +147,7 @@ class ServerRepository(
         fun isCurrent() = startedScope == libraryLoadEpoch &&
             mutableState.value.connections.firstOrNull { it.id == connectionId } == connection
         return try {
-            com.nuvio.tv.core.sources.DeviceSources.guarded("media_server","${connection.providerId}|${connection.remoteServerId}|${connection.remoteUserId}") {
+            val result = com.nuvio.tv.core.sources.DeviceSources.guarded("media_server","${connection.providerId}|${connection.remoteServerId}|${connection.remoteUserId}") {
                 val current = if (provider.renewalDue(session)) renewedAhead(provider, session) else session
                 try {
                     block(provider, current)
@@ -138,10 +156,10 @@ class ServerRepository(
                     val renewed = renewed(provider, current, error) ?: throw error
                     block(provider, renewed)
                 }
-            }.also {
-                if (!isCurrent()) throw CancellationException("Server scope changed")
-                setFailure(connectionId, null, startedScope, connection)
             }
+            if (!isCurrent() || loadedProfileId != callProfileId) throw CancellationException("Server scope changed")
+            setFailure(connectionId, null, startedScope, connection)
+            callProfileId to result
         } catch (error: ServerException) {
             if (isCurrent() &&
                 (error.failure == ServerFailure.AUTH_REQUIRED || error.failure == ServerFailure.UNREACHABLE ||
@@ -523,7 +541,9 @@ class ServerRepository(
                 failures = stored.connections
                     .filter { stored.tokens[it.credentialRef].isNullOrBlank() }
                     .associate { it.id to ServerFailure.AUTH_REQUIRED },
-                revision = mutableState.value.revision + 1
+                revision = mutableState.value.revision + 1,
+                // The connections and the profile they belong to change in one assignment.
+                profileId = profileId
             )
             if (mutableState.value.loadingLibraries.isNotEmpty()) scheduleLibraryRefresh(profileId)
         }

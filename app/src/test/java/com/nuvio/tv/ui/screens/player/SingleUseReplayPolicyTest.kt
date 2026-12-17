@@ -31,6 +31,8 @@ class SingleUseReplayPolicyTest {
         assertFalse("a setting that is off stays off", SingleUseReplayPolicy.allowsParallelRange(requested = false, singleUse = false))
         assertFalse("the VOD cache re-reads ranges", SingleUseReplayPolicy.allowsVodCache(requested = true, singleUse = true))
         assertTrue(SingleUseReplayPolicy.allowsVodCache(requested = true, singleUse = false))
+        assertFalse("redirect pinning falls back to a second open", SingleUseReplayPolicy.allowsRedirectPinning(singleUse = true))
+        assertTrue(SingleUseReplayPolicy.allowsRedirectPinning(singleUse = false))
     }
 
     @Test

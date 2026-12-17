@@ -2,6 +2,7 @@ package com.nuvio.tv.core.sync
 
 import com.nuvio.tv.core.auth.AuthManager
 import com.nuvio.tv.core.sync.library.LibrarySyncLocalStore
+import com.nuvio.tv.core.tracking.TrackingListStatus
 import com.nuvio.tv.core.sync.library.LibrarySyncRemoteDataSource
 import io.mockk.every
 import io.mockk.mockk
@@ -15,6 +16,7 @@ import com.nuvio.tv.domain.model.PosterShape
 import com.nuvio.tv.domain.model.SavedLibraryItem
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -163,6 +165,32 @@ class LibrarySyncServiceTest {
     // gate itself (canSync == false -> failure) is covered by the sync services' own gate reasoning.
     private fun authManagerCanSync(): AuthManager =
         mockk(relaxed = true) { every { canSync } returns true }
+
+    @Test
+    fun outdatedSnapshotVersionPullsOneFreshSnapshot() = runBlocking {
+        val local = InMemoryLibrarySyncStore(
+            LibrarySyncState(
+                items = listOf(libraryItem("stale")),
+                deltaCursorEventId = 3L,
+                deltaInitialized = true,
+                snapshotVersion = 0
+            )
+        )
+        val remote = FakeLibrarySyncRemote(
+            snapshot = listOf(libraryItem("fresh").copy(status = TrackingListStatus.COMPLETED, statusUpdatedAt = 9L)),
+            cursor = 7L
+        )
+        val service = LibrarySyncService(remote, local, authManagerCanSync())
+
+        val first = service.syncFromRemote(profileId = 2).getOrThrow()
+        val second = service.syncFromRemote(profileId = 2).getOrThrow()
+
+        assertTrue(first.usedSnapshot)
+        assertFalse(second.usedSnapshot)
+        assertEquals(listOf("fresh"), local.state.items.map { it.id })
+        assertEquals(TrackingListStatus.COMPLETED, local.state.items.single().status)
+        assertEquals(listOf("cursor:2", "snapshot:2", "delta:2:7", "delta:2:7"), remote.calls)
+    }
 
     private fun libraryItem(id: String): SavedLibraryItem {
         return SavedLibraryItem(

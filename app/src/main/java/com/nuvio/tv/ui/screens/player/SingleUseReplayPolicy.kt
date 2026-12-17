@@ -25,6 +25,12 @@ internal object SingleUseReplayPolicy {
     /** The VOD disk cache re-reads ranges of the URL. */
     fun allowsVodCache(requested: Boolean, singleUse: Boolean): Boolean = requested && !singleUse
 
+    /**
+     * Upstream's redirect pinning (23cca335e) falls back to the requested URL when a pinned open fails,
+     * a second request on a spent link; single-use playback keeps its one plain open.
+     */
+    fun allowsRedirectPinning(singleUse: Boolean): Boolean = !singleUse
+
     /** A seek re-requests the URL with a new Range, which a spent single-use link cannot serve. */
     fun allowsSeek(singleUse: Boolean): Boolean = !singleUse
 

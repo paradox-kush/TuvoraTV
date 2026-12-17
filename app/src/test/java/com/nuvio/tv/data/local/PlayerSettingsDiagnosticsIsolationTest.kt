@@ -268,7 +268,13 @@ class PlayerSettingsDiagnosticsIsolationTest {
         val profileManager = mockk<ProfileManager>(relaxed = true) {
             every { this@mockk.activeProfileId } returns activeProfileId
         }
-        val context = mockk<Context>(relaxed = true)
+        // SubtitleFontStore is a process singleton built from the first context it sees: give it a real
+        // filesDir so this test does not depend on which test touched it first.
+        val filesDir = java.nio.file.Files.createTempDirectory("player-settings-diag").toFile().apply { deleteOnExit() }
+        val context = mockk<Context>(relaxed = true) {
+            every { applicationContext } returns this
+            every { this@mockk.filesDir } returns filesDir
+        }
         val dataStore = PlayerSettingsDataStore(factory, profileManager, context)
         return Harness(dataStore, activeProfileId, stores)
     }

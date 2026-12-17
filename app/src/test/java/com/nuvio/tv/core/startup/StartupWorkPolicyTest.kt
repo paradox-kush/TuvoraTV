@@ -25,6 +25,8 @@ class StartupWorkPolicyTest {
             StartupTask.XTREAM_MATCH_WARMUP, StartupTask.REC_EVENT_LOGGER, StartupTask.M3U_REKEY,
             StartupTask.SERVER_USER_STATE, StartupTask.TV_CHANNEL_SYNC, StartupTask.CALENDAR_HOME_ROW,
             StartupTask.DOWNLOADS_RESUME, StartupTask.TRACKER_SIGN_INS,
+            // Upstream sync 21 starters (were MainActivity-created / startDeferredServices upstream).
+            StartupTask.HOME_CATALOG_PREFETCH, StartupTask.LIBRARY_STATUS_AUTOMATION,
         ).forEach { assertTrue("$it must wait for a UI start", it in firstUi) }
     }
 
@@ -66,6 +68,7 @@ class StartupWorkPolicyTest {
             StartupTask.STARTUP_SYNC, StartupTask.REALTIME_SYNC, StartupTask.DEVICE_CLAIM,
             StartupTask.XTREAM_MATCH_WARMUP, StartupTask.REC_EVENT_LOGGER, StartupTask.M3U_REKEY,
             StartupTask.SERVER_USER_STATE, StartupTask.TV_CHANNEL_SYNC,
+            StartupTask.HOME_CATALOG_PREFETCH, StartupTask.LIBRARY_STATUS_AUTOMATION,
         ).forEach { assertFalse("$it must not build its graph on Main", StartupWorkPolicy.runsOnMainThread(it)) }
         StartupWorkPolicy.tasksFor(StartupTrigger.PROCESS_START)
             .forEach { assertFalse("$it is background work", StartupWorkPolicy.runsOnMainThread(it)) }

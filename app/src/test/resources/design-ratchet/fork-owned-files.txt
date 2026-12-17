@@ -1087,7 +1087,6 @@ app/src/main/java/com/nuvio/tv/ui/screens/reminders/ProgrammeReminderViewModel.k
 app/src/main/java/com/nuvio/tv/ui/screens/search/IptvSearchRefreshPolicy.kt
 app/src/main/java/com/nuvio/tv/ui/screens/search/IptvSearchScopeChips.kt
 app/src/main/java/com/nuvio/tv/ui/screens/search/IptvSearchScopePolicy.kt
-app/src/main/java/com/nuvio/tv/ui/screens/search/SearchQueryChangePolicy.kt
 app/src/main/java/com/nuvio/tv/ui/screens/settings/CatchUpContainerCopy.kt
 app/src/main/java/com/nuvio/tv/ui/screens/settings/CleanPlaybackSettingsScreen.kt
 app/src/main/java/com/nuvio/tv/ui/screens/settings/CleanPlaybackSettingsViewModel.kt

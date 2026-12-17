@@ -4,13 +4,18 @@ package com.nuvio.tv.ui.screens.settings
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Extension
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Power
+import androidx.compose.material.icons.filled.Reorder
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -22,20 +27,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import com.nuvio.tv.R
-import com.nuvio.tv.ui.theme.NuvioTheme
 
 @Composable
 internal fun ContentDiscoverySettingsContent(
     onNavigateToAddons: () -> Unit,
     onNavigateToPlugins: () -> Unit,
+    onNavigateToCatalogOrder: () -> Unit,
+    onNavigateToCollections: () -> Unit,
     showAddons: Boolean,
     showPlugins: Boolean,
+    showCatalogOrder: Boolean,
+    showCollections: Boolean,
     initialFocusRequester: FocusRequester?
 ) {
     var serverPage by rememberSaveable { mutableStateOf<String?>(null) }
-    var focusPluginsOnReturn by rememberSaveable { mutableStateOf(false) }
+    // Fork: the per-device sources row leads the hub and takes the first focus.
+    var returnFocusRow by rememberSaveable { mutableStateOf(DEVICE_SOURCES_ROW) }
     val hubServersRequester = remember { FocusRequester() }
     val serversRequester = remember { FocusRequester() }
     val serverRequester = remember { FocusRequester() }
@@ -59,18 +69,34 @@ internal fun ContentDiscoverySettingsContent(
     when (val page = serverPage) {
         null -> ContentDiscoveryHub(
             onNavigateToAddons = {
-                focusPluginsOnReturn = false
+                returnFocusRow = ADDONS_ROW
                 onNavigateToAddons()
             },
             onNavigateToPlugins = {
-                focusPluginsOnReturn = true
+                returnFocusRow = PLUGINS_ROW
                 onNavigateToPlugins()
+            },
+            onNavigateToCatalogOrder = {
+                returnFocusRow = CATALOG_ORDER_ROW
+                onNavigateToCatalogOrder()
+            },
+            onNavigateToCollections = {
+                returnFocusRow = COLLECTIONS_ROW
+                onNavigateToCollections()
             },
             onNavigateToServers = { serverPage = SERVERS_PAGE },
             showAddons = showAddons,
             showPlugins = showPlugins,
+            showCatalogOrder = showCatalogOrder,
+            showCollections = showCollections,
             initialFocusRequester = initialFocusRequester,
-            focusPluginsOnReturn = focusPluginsOnReturn && showPlugins,
+            returnFocusRow = when (returnFocusRow) {
+                ADDONS_ROW -> returnFocusRow.takeIf { showAddons }
+                PLUGINS_ROW -> returnFocusRow.takeIf { showPlugins }
+                CATALOG_ORDER_ROW -> returnFocusRow.takeIf { showCatalogOrder }
+                COLLECTIONS_ROW -> returnFocusRow.takeIf { showCollections }
+                else -> null
+            } ?: DEVICE_SOURCES_ROW,
             serversFocusRequester = hubServersRequester
         )
         SERVERS_PAGE -> MediaServersSettingsContent(
@@ -90,58 +116,105 @@ internal fun ContentDiscoverySettingsContent(
 private fun ContentDiscoveryHub(
     onNavigateToAddons: () -> Unit,
     onNavigateToPlugins: () -> Unit,
+    onNavigateToCatalogOrder: () -> Unit,
+    onNavigateToCollections: () -> Unit,
     onNavigateToServers: () -> Unit,
     showAddons: Boolean,
     showPlugins: Boolean,
+    showCatalogOrder: Boolean,
+    showCollections: Boolean,
     initialFocusRequester: FocusRequester?,
-    focusPluginsOnReturn: Boolean,
+    returnFocusRow: String,
     serversFocusRequester: FocusRequester
 ) {
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
-    ) {
-        SettingsDetailHeader(
-            title = stringResource(R.string.settings_content_discovery),
-            subtitle = stringResource(R.string.settings_content_discovery_subtitle)
-        )
-        SettingsGroupCard(modifier = Modifier.fillMaxWidth()) {
-            SettingsActionRow(
-                title = stringResource(R.string.iptv_hub_playlists_on_device),
-                subtitle = "Choose addons, media servers and IPTV for this device and profile.",
-                onClick = { com.nuvio.tv.core.sources.DeviceSources.showSettings.value = true },
-                modifier = initialFocusRequester?.let { Modifier.focusRequester(it) } ?: Modifier
+    fun rowModifier(row: String): Modifier =
+        if (initialFocusRequester != null && returnFocusRow == row) {
+            Modifier.focusRequester(initialFocusRequester)
+        } else {
+            Modifier
+        }
+
+    val hubScrollState = rememberScrollState()
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(hubScrollState),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            SettingsDetailHeader(
+                title = stringResource(R.string.settings_content_discovery),
+                subtitle = stringResource(R.string.settings_content_discovery_subtitle)
             )
-            if (showAddons) {
+            SettingsGroupCard(
+                modifier = Modifier.fillMaxWidth(),
+                title = stringResource(R.string.settings_content_discovery_section_sources)
+            ) {
                 SettingsActionRow(
-                    title = stringResource(R.string.addon_title),
-                    subtitle = stringResource(R.string.settings_content_discovery_addons_subtitle),
-                    onClick = onNavigateToAddons,
-                    leadingIcon = Icons.Default.Extension
+                    title = stringResource(R.string.iptv_hub_playlists_on_device),
+                    subtitle = "Choose addons, media servers and IPTV for this device and profile.",
+                    onClick = { com.nuvio.tv.core.sources.DeviceSources.showSettings.value = true },
+                    modifier = rowModifier(DEVICE_SOURCES_ROW)
                 )
+                if (showAddons) {
+                    SettingsActionRow(
+                        title = stringResource(R.string.addon_title),
+                        subtitle = stringResource(R.string.settings_content_discovery_addons_list_subtitle),
+                        onClick = onNavigateToAddons,
+                        leadingIcon = Icons.Default.Extension,
+                        modifier = rowModifier(ADDONS_ROW)
+                    )
+                }
+                SettingsActionRow(
+                    title = stringResource(R.string.settings_media_servers),
+                    subtitle = stringResource(R.string.settings_media_servers_subtitle),
+                    onClick = onNavigateToServers,
+                    leadingIcon = Icons.Default.Dns,
+                    modifier = Modifier.focusRequester(serversFocusRequester)
+                )
+                if (showPlugins) {
+                    SettingsActionRow(
+                        title = stringResource(R.string.plugin_title),
+                        subtitle = stringResource(R.string.settings_content_discovery_plugins_subtitle),
+                        onClick = onNavigateToPlugins,
+                        leadingIcon = Icons.Default.Power,
+                        modifier = rowModifier(PLUGINS_ROW)
+                    )
+                }
             }
-            SettingsActionRow(
-                title = stringResource(R.string.settings_media_servers),
-                subtitle = stringResource(R.string.settings_media_servers_subtitle),
-                onClick = onNavigateToServers,
-                leadingIcon = Icons.Default.Dns,
-                modifier = Modifier.focusRequester(serversFocusRequester)
-            )
-            if (showPlugins) {
-                SettingsActionRow(
-                    title = stringResource(R.string.plugin_title),
-                    subtitle = stringResource(R.string.settings_content_discovery_plugins_subtitle),
-                    onClick = onNavigateToPlugins,
-                    leadingIcon = Icons.Default.Power,
-                    modifier = if (initialFocusRequester != null && focusPluginsOnReturn) {
-                        Modifier.focusRequester(initialFocusRequester)
-                    } else {
-                        Modifier
+            if (showCatalogOrder || showCollections) {
+                SettingsGroupCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    title = stringResource(R.string.settings_content_discovery_section_home)
+                ) {
+                    if (showCatalogOrder) {
+                        SettingsActionRow(
+                            title = stringResource(R.string.addon_reorder_title),
+                            subtitle = stringResource(R.string.addon_reorder_subtitle),
+                            onClick = onNavigateToCatalogOrder,
+                            leadingIcon = Icons.Default.Reorder,
+                            modifier = rowModifier(CATALOG_ORDER_ROW)
+                        )
                     }
-                )
+                    if (showCollections) {
+                        SettingsActionRow(
+                            title = stringResource(R.string.collections_card_title),
+                            subtitle = stringResource(R.string.collections_card_subtitle),
+                            onClick = onNavigateToCollections,
+                            leadingIcon = Icons.Default.FolderOpen,
+                            modifier = rowModifier(COLLECTIONS_ROW)
+                        )
+                    }
+                }
             }
         }
+        SettingsVerticalScrollIndicators(state = hubScrollState)
     }
 }
 
 private const val SERVERS_PAGE = "servers"
+private const val DEVICE_SOURCES_ROW = "device_sources"
+private const val ADDONS_ROW = "addons"
+private const val PLUGINS_ROW = "plugins"
+private const val CATALOG_ORDER_ROW = "catalog_order"
+private const val COLLECTIONS_ROW = "collections"
