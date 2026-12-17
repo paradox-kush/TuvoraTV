@@ -84,6 +84,17 @@ internal class StartupJournalController(
         }
     }
 
+    fun forgetExpectedFailure(op: String, subject: String) {
+        ensureInitialized()
+        synchronized(lock) {
+            val updated = StartupJournalPolicy.forgetExpectedFailure(journal, op, subject)
+            if (updated !== journal) {
+                journal = updated
+                persistLocked(updated)
+            }
+        }
+    }
+
     fun shouldDefer(op: String, subject: String): Boolean {
         ensureInitialized()
         synchronized(lock) { return StartupJournalPolicy.shouldDefer(journal, op, subject, clock()) }
@@ -149,6 +160,7 @@ internal object StartupJournal {
     fun beginAttempt(op: String, subject: String): Long? = impl.beginAttempt(op, subject)
     fun record(op: String, subject: String, token: Long, outcome: JournalOutcome) = impl.record(op, subject, token, outcome)
     fun shouldDefer(op: String, subject: String): Boolean = impl.shouldDefer(op, subject)
+    fun forgetExpectedFailure(op: String, subject: String) = impl.forgetExpectedFailure(op, subject)
     fun interruptCount(op: String, subject: String): Int = impl.interruptCount(op, subject)
     fun decideStartupMode(): Boolean = impl.decideStartupMode()
     fun markUiLaunchStarted() = impl.markUiLaunchStarted()

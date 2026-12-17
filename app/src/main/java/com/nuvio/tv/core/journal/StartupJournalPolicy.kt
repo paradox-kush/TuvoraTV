@@ -102,6 +102,17 @@ internal object StartupJournalPolicy {
         return j.copy(entries = capEntries(others + entry)) to generation
     }
 
+    /**
+     * B336: the viewer asked again (Retry, "Refresh now"): an EXPECTED_FAILURE no longer defers. Recorded like a
+     * cancelled attempt (a zero stamp would still read as "just failed"). An interruption keeps its backoff.
+     */
+    fun forgetExpectedFailure(j: Journal, op: String, subject: String): Journal {
+        val cur = j.entries.find(op, subject) ?: return j
+        if (cur.outcome != JournalOutcome.EXPECTED_FAILURE) return j
+        val updated = cur.copy(outcome = JournalOutcome.CANCELLED, lastFailureMs = 0L)
+        return j.copy(entries = j.entries.map { if (it.op == op && it.subject == subject) updated else it })
+    }
+
     fun record(j: Journal, op: String, subject: String, generation: Long, outcome: JournalOutcome, nowMs: Long): Journal {
         val cur = j.entries.find(op, subject) ?: return j
         if (cur.generation != generation) return j

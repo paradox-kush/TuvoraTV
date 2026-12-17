@@ -4135,6 +4135,7 @@
     <string name="cd_iptv_setup_qr">QR code that opens the setup page on your phone</string>
     <string name="playback_net_http2">Enable HTTP/2</string>
     <string name="playback_net_http2_sub">Enable HTTP/2 protocol for network connections, allowing request multiplexing and faster handshake times.</string>
+    <string name="stream_source_catalog_failed">Couldn’t load this playlist’s catalog. Check the playlist in Settings, then retry.</string>
     <string name="stream_source_catalog_loading">Still loading its catalog on this device. Try again in a minute.</string>
     <string name="stream_plugins_lane_label">Plugins</string>
     <string name="stream_source_query_timed_out">Source search timed out. Some sources did not finish. Try again.</string>

@@ -118,6 +118,20 @@ class XtreamTmdbResolver @Inject constructor(
     suspend fun catalogPending(provider: String, kind: MatchKind): Boolean =
         index.builtAt(provider, kind) == null && !index.hasItems(provider, kind)
 
+    /** B336: nothing local for [kind] because the download failed and is held off ([CatalogResiliencePolicy.availability]). */
+    suspend fun catalogFailed(provider: String, kind: MatchKind): Boolean {
+        val key = "$provider#${kind.slug}"
+        val (inFlight, failedAt) = buildLock.withLock { (key in inFlightBuilds) to lastFailedAt(key).takeIf { it > 0L } }
+        return CatalogResiliencePolicy.availability(
+            hasLocalCatalog = !catalogPending(provider, kind),
+            buildInFlight = inFlight,
+            lastFailedAtMs = failedAt,
+            journalDefers = StartupJournal.shouldDefer(StartupJournal.OP_INDEX_BUILD, key),
+            nowMs = System.currentTimeMillis(),
+            backoffMs = BUILD_BACKOFF_MS,
+        ) == CatalogAvailability.FAILED
+    }
+
     /**
      * Reports how a catalog index build went, so the memory profile of this path is visible
      * in analytics instead of only as an unexplained OS kill. `item_count` is the number
@@ -587,6 +601,8 @@ class XtreamTmdbResolver @Inject constructor(
      */
     fun clearFailureBackoff(accountId: String) {
         MatchKind.entries.forEach { clearLastFailure("$accountId#${it.slug}") }
+        // B336: the persisted failure window would swallow the ask too; an interruption (crash protection) stays.
+        MatchKind.entries.forEach { StartupJournal.forgetExpectedFailure(StartupJournal.OP_INDEX_BUILD, "$accountId#${it.slug}") }
     }
 
     /** P4: until when this provider+kind is asked per category instead of for the whole list (0/absent = never failed). */
