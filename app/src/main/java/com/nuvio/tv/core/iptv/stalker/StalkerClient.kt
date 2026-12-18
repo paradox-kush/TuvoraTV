@@ -805,7 +805,8 @@ class StalkerClient @Inject constructor(
                 val cmd = liveCmd(acc, streamId) ?: return null
                 staticUrlOrNull(acc, "itv", streamId, cmd, forceFresh)?.let { liveLinkStatic[acc.id] = true; return it }
                 liveLinkStatic[acc.id] = false
-                createLink(session, "itv", cmd)
+                // An XC-style panel can mint `play/live.php?..&stream=&..`: the stream id comes from the channel's cmd.
+                createLink(session, "itv", cmd)?.let { StalkerLiveLinkRepair.repair(it, cmd) }
             }
             kind == "movie" -> {
                 val row = vodRowFields(acc, streamId)
