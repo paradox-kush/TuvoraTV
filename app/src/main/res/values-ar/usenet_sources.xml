@@ -12,7 +12,7 @@
     <string name="usenet_sources_title">مصادر Usenet المدمجة</string>
     <string name="usenet_builtin_enabled">البحث في المفهرسين المدمجين</string>
     <string name="usenet_builtin_description">ابحث عن ملفات NZB وشغّلها مباشرة عبر مزوّديك. تبقى بيانات الدخول على هذا الجهاز، في هذا الملف الشخصي.</string>
-    <string name="usenet_notice_body">يتصل Nuvio بالمفهرسين ومزوّدي Usenet مباشرة من هذا الجهاز، بحساباتك الخاصة. لا يمر شيء عبر خادم Nuvio أو خادم مشترك.\n\n• يرى المفهرسون والمزوّدون عنوان IP الخاص بهذا الجهاز، مثل أي تطبيق آخر تستخدمه في المنزل.\n• تبقى مفاتيح API وبيانات الدخول على هذا الجهاز، في هذا الملف الشخصي.\n• كل بحث يستهلك طلبات API من كل مفهرس مفعّل. للمفهرسين ذوي الحدود المنخفضة، امنحهم أولوية أقل وفعّل «البحث في الأولويات الأدنى كبديل فقط».\n• يظل كل مفهرس ومزوّد يطبق قواعده وحدوده الخاصة.</string>
+    <string name="usenet_notice_body">يتصل Tuvora بالمفهرسين ومزوّدي Usenet مباشرة من هذا الجهاز، بحساباتك الخاصة. لا يمر شيء عبر خادم Tuvora أو خادم مشترك.\n\n• يرى المفهرسون والمزوّدون عنوان IP الخاص بهذا الجهاز، مثل أي تطبيق آخر تستخدمه في المنزل.\n• تبقى مفاتيح API وبيانات الدخول على هذا الجهاز، في هذا الملف الشخصي.\n• كل بحث يستهلك طلبات API من كل مفهرس مفعّل. للمفهرسين ذوي الحدود المنخفضة، امنحهم أولوية أقل وفعّل «البحث في الأولويات الأدنى كبديل فقط».\n• يظل كل مفهرس ومزوّد يطبق قواعده وحدوده الخاصة.</string>
     <string name="usenet_notice_turn_on">تفعيل</string>
     <string name="usenet_add_provider">إضافة مزوّد NNTP</string>
     <string name="usenet_add_indexer">إضافة مفهرس Newznab</string>
@@ -185,9 +185,9 @@
     <string name="usenet_sources_save_error">تعذّر تحميل مصادر Usenet أو حفظها. تحقق من مساحة تخزين الجهاز وحاول مجددًا.</string>
     <string name="usenet_user_agent">User-Agent</string>
     <string name="usenet_search_user_agent">User-Agent للبحث/API</string>
-    <string name="usenet_search_user_agent_description">الاسم الذي يعرّف به Nuvio نفسه عند البحث في المفهرسين وفحص القدرات واختبار الاتصال. لا تغيّره إلا إذا طلب مفهرس اسمًا آخر.</string>
+    <string name="usenet_search_user_agent_description">الاسم الذي يعرّف به Tuvora نفسه عند البحث في المفهرسين وفحص القدرات واختبار الاتصال. لا تغيّره إلا إذا طلب مفهرس اسمًا آخر.</string>
     <string name="usenet_download_user_agent">User-Agent لتنزيل NZB</string>
-    <string name="usenet_download_user_agent_description">الاسم الذي يعرّف به Nuvio نفسه عند تنزيل ملفات NZB. وتكون الأولوية لـ User-Agent الخاص بالإضافة نفسها. لا تغيّره إلا إذا طلب مفهرس اسمًا آخر.</string>
+    <string name="usenet_download_user_agent_description">الاسم الذي يعرّف به Tuvora نفسه عند تنزيل ملفات NZB. وتكون الأولوية لـ User-Agent الخاص بالإضافة نفسها. لا تغيّره إلا إذا طلب مفهرس اسمًا آخر.</string>
     <string name="usenet_user_agent_default">%1$s (الافتراضي)</string>
     <string name="usenet_user_agent_invalid">استخدم نصًا عاديًا في سطر واحد، حتى 256 حرفًا.</string>
     <string name="usenet_user_agent_reset">إعادة تعيين للافتراضي</string>

@@ -3,7 +3,7 @@
     <string name="usenet_sources_title">מקורות Usenet מובנים</string>
     <string name="usenet_builtin_enabled">חיפוש באינדקסרים מובנים</string>
     <string name="usenet_builtin_description">איתור קובצי NZB והפעלתם ישירות עם הספקים שלך. פרטי ההזדהות נשארים במכשיר הזה, בפרופיל הזה.</string>
-    <string name="usenet_notice_body">Nuvio מתחברת לאינדקסרים ולספקי ה-Usenet שלך ישירות מהמכשיר הזה, עם החשבונות שלך. דבר אינו עובר דרך שרת של Nuvio או שרת משותף.\n\n• האינדקסרים והספקים שלך רואים את כתובת ה-IP של המכשיר הזה, כמו בכל אפליקציה אחרת שבשימוש בבית.\n• מפתחות API ופרטי התחברות נשארים במכשיר הזה, בפרופיל הזה.\n• כל חיפוש צורך בקשות API בכל אינדקסר מופעל. לאינדקסרים עם מגבלות נמוכות, מומלץ לתת עדיפות נמוכה ולהפעיל את “חיפוש בעדיפויות נמוכות רק כחלופה”.\n• כל אינדקסר וספק ממשיכים להחיל את הכללים והמגבלות שלהם.</string>
+    <string name="usenet_notice_body">Tuvora מתחברת לאינדקסרים ולספקי ה-Usenet שלך ישירות מהמכשיר הזה, עם החשבונות שלך. דבר אינו עובר דרך שרת של Tuvora או שרת משותף.\n\n• האינדקסרים והספקים שלך רואים את כתובת ה-IP של המכשיר הזה, כמו בכל אפליקציה אחרת שבשימוש בבית.\n• מפתחות API ופרטי התחברות נשארים במכשיר הזה, בפרופיל הזה.\n• כל חיפוש צורך בקשות API בכל אינדקסר מופעל. לאינדקסרים עם מגבלות נמוכות, מומלץ לתת עדיפות נמוכה ולהפעיל את “חיפוש בעדיפויות נמוכות רק כחלופה”.\n• כל אינדקסר וספק ממשיכים להחיל את הכללים והמגבלות שלהם.</string>
     <string name="usenet_notice_turn_on">הפעלה</string>
     <string name="usenet_add_provider">הוספת ספק NNTP</string>
     <string name="usenet_add_indexer">הוספת אינדקסר Newznab</string>
@@ -133,9 +133,9 @@
     <string name="usenet_sources_save_error">לא ניתן היה לטעון או לשמור מקורות Usenet. יש לבדוק את אחסון המכשיר ולנסות שוב.</string>
     <string name="usenet_user_agent">User-Agent</string>
     <string name="usenet_search_user_agent">User-Agent לחיפוש וה-API</string>
-    <string name="usenet_search_user_agent_description">האופן שבו Nuvio מציגה את עצמה בחיפושי אינדקסר, בדיקות יכולות ובדיקות חיבור. יש לשנות רק אם אינדקסר מבקש ערך אחר.</string>
+    <string name="usenet_search_user_agent_description">האופן שבו Tuvora מציגה את עצמה בחיפושי אינדקסר, בדיקות יכולות ובדיקות חיבור. יש לשנות רק אם אינדקסר מבקש ערך אחר.</string>
     <string name="usenet_download_user_agent">User-Agent להורדת NZB</string>
-    <string name="usenet_download_user_agent_description">האופן שבו Nuvio מציגה את עצמה בהורדת קובצי NZB (grabs). ה-User-Agent של תוסף גובר. יש לשנות רק אם אינדקסר מבקש ערך אחר.</string>
+    <string name="usenet_download_user_agent_description">האופן שבו Tuvora מציגה את עצמה בהורדת קובצי NZB (grabs). ה-User-Agent של תוסף גובר. יש לשנות רק אם אינדקסר מבקש ערך אחר.</string>
     <string name="usenet_user_agent_default">%1$s (ברירת מחדל)</string>
     <string name="usenet_user_agent_invalid">יש להשתמש בטקסט פשוט בשורה אחת, עד 256 תווים.</string>
     <string name="usenet_user_agent_reset">איפוס לברירת מחדל</string>

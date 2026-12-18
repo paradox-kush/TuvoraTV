@@ -52,7 +52,7 @@
     <string name="usenet_ranking_unmatched">Không có mức chất lượng nào được đặt tên</string>
     <string name="usenet_ranking_score">Điểm</string>
     <string name="usenet_ranking_import_export">Nhập / xuất hồ sơ</string>
-    <string name="usenet_ranking_import_hint">Chia sẻ hồ sơ Nuvio gốc mà không chứa mật khẩu nhà cung cấp hoặc các khóa của trình chỉ mục. Nhập sẽ tải một bản nháp; xem lại và chọn Lưu để áp dụng.</string>
+    <string name="usenet_ranking_import_hint">Chia sẻ hồ sơ Tuvora gốc mà không chứa mật khẩu nhà cung cấp hoặc các khóa của trình chỉ mục. Nhập sẽ tải một bản nháp; xem lại và chọn Lưu để áp dụng.</string>
     <string name="usenet_ranking_export">Xuất</string>
     <string name="usenet_ranking_import">Nhập</string>
     <string name="usenet_ranking_imported">Đã nhập hồ sơ dưới dạng bản nháp. Xem trước hoặc chọn Lưu để áp dụng.</string>

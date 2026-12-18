@@ -3,7 +3,7 @@
     <string name="usenet_sources_title">Surse Usenet integrate</string>
     <string name="usenet_builtin_enabled">Caută pe indexerele integrate</string>
     <string name="usenet_builtin_description">Găsește fișiere NZB și redă-le direct cu furnizorii tăi. Datele de autentificare rămân pe acest dispozitiv, în acest profil.</string>
-    <string name="usenet_notice_body">Nuvio se conectează direct la indexerele și furnizorii tăi Usenet de pe acest dispozitiv, cu propriile tale conturi. Nimic nu trece printr-un server Nuvio sau partajat.\n\n• Indexerele și furnizorii tăi văd adresa IP a acestui dispozitiv, ca la orice altă aplicație pe care o folosești acasă.\n• Cheile API și datele de autentificare rămân pe acest dispozitiv, în acest profil.\n• Fiecare căutare consumă cereri API pe fiecare indexer activat. Pentru indexerele cu limite mici, dă-le o prioritate mai mică și activează „Caută prioritățile mai mici doar ca fallback”.\n• Fiecare indexer și furnizor își aplică în continuare propriile reguli și limite.</string>
+    <string name="usenet_notice_body">Tuvora se conectează direct la indexerele și furnizorii tăi Usenet de pe acest dispozitiv, cu propriile tale conturi. Nimic nu trece printr-un server Tuvora sau partajat.\n\n• Indexerele și furnizorii tăi văd adresa IP a acestui dispozitiv, ca la orice altă aplicație pe care o folosești acasă.\n• Cheile API și datele de autentificare rămân pe acest dispozitiv, în acest profil.\n• Fiecare căutare consumă cereri API pe fiecare indexer activat. Pentru indexerele cu limite mici, dă-le o prioritate mai mică și activează „Caută prioritățile mai mici doar ca fallback”.\n• Fiecare indexer și furnizor își aplică în continuare propriile reguli și limite.</string>
     <string name="usenet_notice_turn_on">Activează</string>
     <string name="usenet_add_provider">Adaugă furnizor NNTP</string>
     <string name="usenet_add_indexer">Adaugă indexer Newznab</string>
@@ -135,9 +135,9 @@
     <string name="usenet_sources_save_error">Nu s-au putut încărca sau salva sursele Usenet. Verifică spațiul de stocare al dispozitivului și încearcă din nou.</string>
     <string name="usenet_user_agent">User-Agent</string>
     <string name="usenet_search_user_agent">User-Agent căutare/API</string>
-    <string name="usenet_search_user_agent_description">Cum se identifică Nuvio la căutările pe indexere, verificările de capabilități și testele de conexiune. Schimbă-l doar dacă un indexer cere altul.</string>
+    <string name="usenet_search_user_agent_description">Cum se identifică Tuvora la căutările pe indexere, verificările de capabilități și testele de conexiune. Schimbă-l doar dacă un indexer cere altul.</string>
     <string name="usenet_download_user_agent">User-Agent descărcare NZB</string>
-    <string name="usenet_download_user_agent_description">Cum se identifică Nuvio la descărcarea fișierelor NZB (grab-uri). User-Agent-ul propriu al unui addon are prioritate. Schimbă-l doar dacă un indexer cere altul.</string>
+    <string name="usenet_download_user_agent_description">Cum se identifică Tuvora la descărcarea fișierelor NZB (grab-uri). User-Agent-ul propriu al unui addon are prioritate. Schimbă-l doar dacă un indexer cere altul.</string>
     <string name="usenet_user_agent_default">%1$s (implicit)</string>
     <string name="usenet_user_agent_invalid">Folosește text simplu pe o singură linie, de cel mult 256 de caractere.</string>
     <string name="usenet_user_agent_reset">Resetează la implicit</string>

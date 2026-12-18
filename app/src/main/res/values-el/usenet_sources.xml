@@ -12,7 +12,7 @@
     <string name="usenet_sources_title">Ενσωματωμένες πηγές Usenet</string>
     <string name="usenet_builtin_enabled">Αναζήτηση στους ενσωματωμένους indexers</string>
     <string name="usenet_builtin_description">Εύρεση NZB και άμεση αναπαραγωγή τους με τους παρόχους σας. Τα διαπιστευτήρια παραμένουν σε αυτή τη συσκευή, σε αυτό το προφίλ.</string>
-    <string name="usenet_notice_body">Το Nuvio συνδέεται απευθείας με τους indexers και τους παρόχους Usenet σας από αυτή τη συσκευή, με τους δικούς σας λογαριασμούς. Τίποτα δεν περνά από διακομιστή Nuvio ή κοινόχρηστο διακομιστή.\n\n• Οι indexers και οι πάροχοι σας βλέπουν τη διεύθυνση IP αυτής της συσκευής, όπως και με κάθε άλλη εφαρμογή που χρησιμοποιείτε στο σπίτι.\n• Τα κλειδιά API και τα στοιχεία σύνδεσης παραμένουν σε αυτή τη συσκευή, σε αυτό το προφίλ.\n• Κάθε αναζήτηση καταναλώνει API hits σε κάθε ενεργό indexer. Για indexers με χαμηλά όρια, δώστε τους χαμηλότερη προτεραιότητα και ενεργοποιήστε την αναζήτηση χαμηλότερων προτεραιοτήτων μόνο ως εφεδρική.\n• Κάθε indexer και πάροχος εξακολουθεί να εφαρμόζει τους δικούς του κανόνες και όρια.</string>
+    <string name="usenet_notice_body">Το Tuvora συνδέεται απευθείας με τους indexers και τους παρόχους Usenet σας από αυτή τη συσκευή, με τους δικούς σας λογαριασμούς. Τίποτα δεν περνά από διακομιστή Tuvora ή κοινόχρηστο διακομιστή.\n\n• Οι indexers και οι πάροχοι σας βλέπουν τη διεύθυνση IP αυτής της συσκευής, όπως και με κάθε άλλη εφαρμογή που χρησιμοποιείτε στο σπίτι.\n• Τα κλειδιά API και τα στοιχεία σύνδεσης παραμένουν σε αυτή τη συσκευή, σε αυτό το προφίλ.\n• Κάθε αναζήτηση καταναλώνει API hits σε κάθε ενεργό indexer. Για indexers με χαμηλά όρια, δώστε τους χαμηλότερη προτεραιότητα και ενεργοποιήστε την αναζήτηση χαμηλότερων προτεραιοτήτων μόνο ως εφεδρική.\n• Κάθε indexer και πάροχος εξακολουθεί να εφαρμόζει τους δικούς του κανόνες και όρια.</string>
     <string name="usenet_notice_turn_on">Ενεργοποίηση</string>
     <string name="usenet_add_provider">Προσθήκη παρόχου NNTP</string>
     <string name="usenet_add_indexer">Προσθήκη indexer Newznab</string>
@@ -177,9 +177,9 @@
     <string name="usenet_sources_save_error">Δεν ήταν δυνατή η φόρτωση ή αποθήκευση των πηγών Usenet. Ελέγξτε τον χώρο αποθήκευσης της συσκευής και δοκιμάστε ξανά.</string>
     <string name="usenet_user_agent">User-Agent</string>
     <string name="usenet_search_user_agent">User-Agent αναζήτησης/API</string>
-    <string name="usenet_search_user_agent_description">Πώς συστήνεται το Nuvio στις αναζητήσεις indexers, τους ελέγχους δυνατοτήτων και τις δοκιμές σύνδεσης. Αλλάξτε το μόνο αν κάποιος indexer ζητά διαφορετικό.</string>
+    <string name="usenet_search_user_agent_description">Πώς συστήνεται το Tuvora στις αναζητήσεις indexers, τους ελέγχους δυνατοτήτων και τις δοκιμές σύνδεσης. Αλλάξτε το μόνο αν κάποιος indexer ζητά διαφορετικό.</string>
     <string name="usenet_download_user_agent">User-Agent λήψης NZB</string>
-    <string name="usenet_download_user_agent_description">Πώς συστήνεται το Nuvio κατά τη λήψη NZB (grabs). Το User-Agent του indexer ή του ίδιου του πρόσθετου έχει προτεραιότητα. Αλλάξτε το μόνο αν κάποιος indexer ζητά διαφορετικό.</string>
+    <string name="usenet_download_user_agent_description">Πώς συστήνεται το Tuvora κατά τη λήψη NZB (grabs). Το User-Agent του indexer ή του ίδιου του πρόσθετου έχει προτεραιότητα. Αλλάξτε το μόνο αν κάποιος indexer ζητά διαφορετικό.</string>
     <string name="usenet_user_agent_default">%1$s (προεπιλογή)</string>
     <string name="usenet_user_agent_invalid">Χρησιμοποιήστε απλό κείμενο σε μία γραμμή, έως 256 χαρακτήρες.</string>
     <string name="usenet_user_agent_reset">Επαναφορά στην προεπιλογή</string>

@@ -13,7 +13,7 @@
     <string name="usenet_sources_title">Ingebouwde Usenet-bronnen</string>
     <string name="usenet_builtin_enabled">Zoeken in ingebouwde indexers</string>
     <string name="usenet_builtin_description">Vind NZB\'s en speel ze direct af met je providers. Aanmeldgegevens blijven op dit apparaat, in dit profiel.</string>
-    <string name="usenet_notice_body">Nuvio maakt vanaf dit apparaat rechtstreeks verbinding met je indexers en Usenet-providers, met je eigen accounts. Niets loopt via een server van Nuvio of een gedeelde server.\n\n• Je indexers en providers zien het IP-adres van dit apparaat, net als bij elke andere app die je thuis gebruikt.\n• API-sleutels en aanmeldgegevens blijven op dit apparaat, in dit profiel.\n• Elke zoekopdracht verbruikt API-hits bij elke ingeschakelde indexer. Geef indexers met lage limieten een lagere prioriteit en schakel Lagere prioriteiten alleen als terugval doorzoeken in.\n• Elke indexer en provider hanteert nog steeds eigen regels en limieten.</string>
+    <string name="usenet_notice_body">Tuvora maakt vanaf dit apparaat rechtstreeks verbinding met je indexers en Usenet-providers, met je eigen accounts. Niets loopt via een server van Tuvora of een gedeelde server.\n\n• Je indexers en providers zien het IP-adres van dit apparaat, net als bij elke andere app die je thuis gebruikt.\n• API-sleutels en aanmeldgegevens blijven op dit apparaat, in dit profiel.\n• Elke zoekopdracht verbruikt API-hits bij elke ingeschakelde indexer. Geef indexers met lage limieten een lagere prioriteit en schakel Lagere prioriteiten alleen als terugval doorzoeken in.\n• Elke indexer en provider hanteert nog steeds eigen regels en limieten.</string>
     <string name="usenet_notice_turn_on">Inschakelen</string>
     <string name="usenet_add_provider">NNTP-provider toevoegen</string>
     <string name="usenet_add_indexer">Newznab-indexer toevoegen</string>
@@ -178,9 +178,9 @@
     <string name="usenet_sources_save_error">Kon Usenet-bronnen niet laden of opslaan. Controleer de opslag van het apparaat en probeer het opnieuw.</string>
     <string name="usenet_user_agent">User-Agent</string>
     <string name="usenet_search_user_agent">User-Agent voor zoeken/API</string>
-    <string name="usenet_search_user_agent_description">Hoe Nuvio zich identificeert bij zoekopdrachten naar indexers, controles van mogelijkheden en verbindingstests. Wijzig dit alleen als een indexer om een andere vraagt.</string>
+    <string name="usenet_search_user_agent_description">Hoe Tuvora zich identificeert bij zoekopdrachten naar indexers, controles van mogelijkheden en verbindingstests. Wijzig dit alleen als een indexer om een andere vraagt.</string>
     <string name="usenet_download_user_agent">User-Agent voor NZB-downloads</string>
-    <string name="usenet_download_user_agent_description">Hoe Nuvio zich identificeert bij het downloaden van NZB\'s (grabs). De eigen User-Agent van een add-on heeft voorrang. Wijzig dit alleen als een indexer om een andere vraagt.</string>
+    <string name="usenet_download_user_agent_description">Hoe Tuvora zich identificeert bij het downloaden van NZB\'s (grabs). De eigen User-Agent van een add-on heeft voorrang. Wijzig dit alleen als een indexer om een andere vraagt.</string>
     <string name="usenet_user_agent_default">%1$s (standaard)</string>
     <string name="usenet_user_agent_invalid">Gebruik platte tekst op één regel, maximaal 256 tekens.</string>
     <string name="usenet_user_agent_reset">Standaard herstellen</string>

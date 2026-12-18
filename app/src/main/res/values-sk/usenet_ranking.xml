@@ -52,7 +52,7 @@
     <string name="usenet_ranking_unmatched">Bez pomenovanej úrovne kvality</string>
     <string name="usenet_ranking_score">Skóre</string>
     <string name="usenet_ranking_import_export">Import / export profilu</string>
-    <string name="usenet_ranking_import_hint">Zdieľajte natívne profily Nuvio bez hesiel poskytovateľov alebo kľúčov indexerov. Import načíta koncept; pred použitím ho skontrolujte a uložte.</string>
+    <string name="usenet_ranking_import_hint">Zdieľajte natívne profily Tuvora bez hesiel poskytovateľov alebo kľúčov indexerov. Import načíta koncept; pred použitím ho skontrolujte a uložte.</string>
     <string name="usenet_ranking_export">Exportovať</string>
     <string name="usenet_ranking_import">Importovať</string>
     <string name="usenet_ranking_imported">Profil bol importovaný ako koncept. Ak ho chcete použiť, zobrazte náhľad alebo ho uložte.</string>

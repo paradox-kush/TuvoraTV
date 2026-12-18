@@ -3,7 +3,7 @@
     <string name="usenet_sources_title">Vstavané zdroje Usenet</string>
     <string name="usenet_builtin_enabled">Vyhľadávať vo vstavaných indexeroch</string>
     <string name="usenet_builtin_description">Vyhľadajte súbory NZB a prehrajte ich priamo pomocou svojich poskytovateľov. Prihlasovacie údaje zostávajú v tomto zariadení a v tomto profile.</string>
-    <string name="usenet_notice_body">Nuvio sa pripája priamo z tohto zariadenia k vašim indexerom a poskytovateľom Usenet pomocou vašich vlastných účtov. Nič nejde cez server Nuvio ani zdieľaný server.\n\n• Vaši indexeri a poskytovatelia vidia IP adresu tohto zariadenia rovnako ako pri každej inej aplikácii, ktorú používate doma.\n• Kľúče API a prihlasovacie údaje zostávajú v tomto zariadení a v tomto profile.\n• Každé vyhľadávanie využíva požiadavky API na každom povolenom indexeri. Pri indexeroch s nízkymi limitmi im nastavte nižšiu prioritu a zapnite možnosť Vyhľadávať v nižších prioritách iba ako záložný zdroj.\n• Každý indexer a poskytovateľ naďalej uplatňuje vlastné pravidlá a limity.</string>
+    <string name="usenet_notice_body">Tuvora sa pripája priamo z tohto zariadenia k vašim indexerom a poskytovateľom Usenet pomocou vašich vlastných účtov. Nič nejde cez server Tuvora ani zdieľaný server.\n\n• Vaši indexeri a poskytovatelia vidia IP adresu tohto zariadenia rovnako ako pri každej inej aplikácii, ktorú používate doma.\n• Kľúče API a prihlasovacie údaje zostávajú v tomto zariadení a v tomto profile.\n• Každé vyhľadávanie využíva požiadavky API na každom povolenom indexeri. Pri indexeroch s nízkymi limitmi im nastavte nižšiu prioritu a zapnite možnosť Vyhľadávať v nižších prioritách iba ako záložný zdroj.\n• Každý indexer a poskytovateľ naďalej uplatňuje vlastné pravidlá a limity.</string>
     <string name="usenet_notice_turn_on">Zapnúť</string>
     <string name="usenet_add_provider">Pridať poskytovateľa NNTP</string>
     <string name="usenet_add_indexer">Pridať indexer Newznab</string>
@@ -135,9 +135,9 @@
     <string name="usenet_sources_save_error">Nepodarilo sa načítať alebo uložiť zdroje Usenet. Skontrolujte úložisko zariadenia a skúste to znova.</string>
     <string name="usenet_user_agent">User-Agent</string>
     <string name="usenet_search_user_agent">User-Agent pre vyhľadávanie / API</string>
-    <string name="usenet_search_user_agent_description">Ako sa Nuvio označuje pri vyhľadávaní v indexeroch, kontrole možností a testoch pripojenia. Meňte iba vtedy, ak indexer vyžaduje iný reťazec.</string>
+    <string name="usenet_search_user_agent_description">Ako sa Tuvora označuje pri vyhľadávaní v indexeroch, kontrole možností a testoch pripojenia. Meňte iba vtedy, ak indexer vyžaduje iný reťazec.</string>
     <string name="usenet_download_user_agent">User-Agent pre sťahovanie NZB</string>
-    <string name="usenet_download_user_agent_description">Ako sa Nuvio označuje pri sťahovaní súborov NZB. Vlastný User-Agent doplnku má prednosť. Meňte iba vtedy, ak indexer vyžaduje iný reťazec.</string>
+    <string name="usenet_download_user_agent_description">Ako sa Tuvora označuje pri sťahovaní súborov NZB. Vlastný User-Agent doplnku má prednosť. Meňte iba vtedy, ak indexer vyžaduje iný reťazec.</string>
     <string name="usenet_user_agent_default">%1$s (predvolené)</string>
     <string name="usenet_user_agent_invalid">Použite čistý text na jednom riadku, najviac 256 znakov.</string>
     <string name="usenet_user_agent_reset">Obnoviť predvolené</string>

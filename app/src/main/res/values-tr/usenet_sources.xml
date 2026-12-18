@@ -2,7 +2,7 @@
     <string name="usenet_sources_title">Yerleşik Usenet kaynakları</string>
     <string name="usenet_builtin_enabled">Yerleşik indeksleyicilerde ara</string>
     <string name="usenet_builtin_description">NZB\'leri bulur ve doğrudan sağlayıcılarınızla oynatır. Kimlik bilgileri bu cihazda, bu profilde kalır.</string>
-    <string name="usenet_notice_body">Nuvio, indeksleyicilerinize ve Usenet sağlayıcılarınıza kendi hesaplarınızla doğrudan bu cihazdan bağlanır. Hiçbir şey bir Nuvio veya paylaşılan sunucudan geçmez.\n\n• İndeksleyicileriniz ve sağlayıcılarınız bu cihazın IP adresini görür; evde kullandığınız diğer uygulamalar gibi.\n• API anahtarları ve girişler bu cihazda, bu profilde kalır.\n• Her arama, etkin her indeksleyicide API isabeti kullanır. Sınırları düşük indeksleyicilere daha düşük öncelik verin ve Yalnızca yedek olarak düşük öncelikleri ara seçeneğini açın.\n• Her indeksleyici ve sağlayıcı yine kendi kurallarını ve sınırlarını uygular.</string>
+    <string name="usenet_notice_body">Tuvora, indeksleyicilerinize ve Usenet sağlayıcılarınıza kendi hesaplarınızla doğrudan bu cihazdan bağlanır. Hiçbir şey bir Tuvora veya paylaşılan sunucudan geçmez.\n\n• İndeksleyicileriniz ve sağlayıcılarınız bu cihazın IP adresini görür; evde kullandığınız diğer uygulamalar gibi.\n• API anahtarları ve girişler bu cihazda, bu profilde kalır.\n• Her arama, etkin her indeksleyicide API isabeti kullanır. Sınırları düşük indeksleyicilere daha düşük öncelik verin ve Yalnızca yedek olarak düşük öncelikleri ara seçeneğini açın.\n• Her indeksleyici ve sağlayıcı yine kendi kurallarını ve sınırlarını uygular.</string>
     <string name="usenet_notice_turn_on">Aç</string>
     <string name="usenet_add_provider">NNTP sağlayıcı ekle</string>
     <string name="usenet_add_indexer">Newznab indeksleyici ekle</string>
@@ -124,9 +124,9 @@
     <string name="usenet_sources_save_error">Usenet kaynakları yüklenemedi veya kaydedilemedi. Aygıt depolamasını kontrol edip tekrar deneyin.</string>
     <string name="usenet_user_agent">User-Agent</string>
     <string name="usenet_search_user_agent">Arama/API User-Agent</string>
-    <string name="usenet_search_user_agent_description">Nuvio\'nun indeksleyici aramaları, özellik denetimleri ve bağlantı testlerinde kendini nasıl adlandırdığı. Yalnızca bir indeksleyici farklı bir tane isterse değiştirin.</string>
+    <string name="usenet_search_user_agent_description">Tuvora\'nın indeksleyici aramaları, özellik denetimleri ve bağlantı testlerinde kendini nasıl adlandırdığı. Yalnızca bir indeksleyici farklı bir tane isterse değiştirin.</string>
     <string name="usenet_download_user_agent">NZB indirme User-Agent</string>
-    <string name="usenet_download_user_agent_description">Nuvio\'nun NZB indirirken (grab) kendini nasıl adlandırdığı. Bir eklentinin kendi User-Agent\'ı önceliklidir. Yalnızca bir indeksleyici farklı bir tane isterse değiştirin.</string>
+    <string name="usenet_download_user_agent_description">Tuvora\'nın NZB indirirken (grab) kendini nasıl adlandırdığı. Bir eklentinin kendi User-Agent\'ı önceliklidir. Yalnızca bir indeksleyici farklı bir tane isterse değiştirin.</string>
     <string name="usenet_user_agent_default">%1$s (varsayılan)</string>
     <string name="usenet_user_agent_invalid">Tek satırda düz metin kullanın, en fazla 256 karakter.</string>
     <string name="usenet_user_agent_reset">Varsayılana sıfırla</string>

@@ -3,7 +3,7 @@
     <string name="usenet_sources_title">Ugrađeni Usenet izvori</string>
     <string name="usenet_builtin_enabled">Pretražuj ugrađene indeksere</string>
     <string name="usenet_builtin_description">Pronađi NZB-ove i reproduciraj ih izravno putem svojih pružatelja. Vjerodajnice ostaju na ovom uređaju, u ovom profilu.</string>
-    <string name="usenet_notice_body">Nuvio se povezuje s tvojim indekserima i Usenet pružateljima izravno s ovog uređaja, pomoću tvojih vlastitih računa. Ništa ne prolazi kroz Nuvio ili dijeljeni poslužitelj.\n\n• Tvoji indekseri i pružatelji vide IP adresu ovog uređaja, kao i kod svake druge aplikacije koju koristiš kod kuće.\n• API ključevi i prijave ostaju na ovom uređaju, u ovom profilu.\n• Svako pretraživanje troši API pozive na svakom omogućenom indekseru. Indekserima s niskim ograničenjima daj niži prioritet i uključi Pretražuj niže prioritete samo kao rezervu.\n• Svaki indekser i pružatelj i dalje primjenjuje vlastita pravila i ograničenja.</string>
+    <string name="usenet_notice_body">Tuvora se povezuje s tvojim indekserima i Usenet pružateljima izravno s ovog uređaja, pomoću tvojih vlastitih računa. Ništa ne prolazi kroz Tuvora ili dijeljeni poslužitelj.\n\n• Tvoji indekseri i pružatelji vide IP adresu ovog uređaja, kao i kod svake druge aplikacije koju koristiš kod kuće.\n• API ključevi i prijave ostaju na ovom uređaju, u ovom profilu.\n• Svako pretraživanje troši API pozive na svakom omogućenom indekseru. Indekserima s niskim ograničenjima daj niži prioritet i uključi Pretražuj niže prioritete samo kao rezervu.\n• Svaki indekser i pružatelj i dalje primjenjuje vlastita pravila i ograničenja.</string>
     <string name="usenet_notice_turn_on">Uključi</string>
     <string name="usenet_add_provider">Dodaj NNTP pružatelja</string>
     <string name="usenet_add_indexer">Dodaj Newznab indekser</string>
@@ -135,9 +135,9 @@
     <string name="usenet_sources_save_error">Nije moguće učitati ili spremiti Usenet izvore. Provjeri pohranu uređaja i pokušaj ponovno.</string>
     <string name="usenet_user_agent">User-Agent</string>
     <string name="usenet_search_user_agent">User-Agent za pretraživanje/API</string>
-    <string name="usenet_search_user_agent_description">Kako se Nuvio predstavlja pri pretraživanju indeksera, provjeri mogućnosti i testovima veze. Promijeni ga samo ako indekser traži drugačiji.</string>
+    <string name="usenet_search_user_agent_description">Kako se Tuvora predstavlja pri pretraživanju indeksera, provjeri mogućnosti i testovima veze. Promijeni ga samo ako indekser traži drugačiji.</string>
     <string name="usenet_download_user_agent">User-Agent za preuzimanje NZB-a</string>
-    <string name="usenet_download_user_agent_description">Kako se Nuvio predstavlja pri preuzimanju NZB-ova. Vlastiti User-Agent dodatka ima prednost. Promijeni ga samo ako indekser traži drugačiji.</string>
+    <string name="usenet_download_user_agent_description">Kako se Tuvora predstavlja pri preuzimanju NZB-ova. Vlastiti User-Agent dodatka ima prednost. Promijeni ga samo ako indekser traži drugačiji.</string>
     <string name="usenet_user_agent_default">%1$s (zadano)</string>
     <string name="usenet_user_agent_invalid">Koristi običan tekst u jednom retku, do 256 znakova.</string>
     <string name="usenet_user_agent_reset">Vrati na zadano</string>

@@ -13,7 +13,7 @@
     <string name="usenet_sources_title">Wbudowane źródła Usenet</string>
     <string name="usenet_builtin_enabled">Szukaj we wbudowanych indekserach</string>
     <string name="usenet_builtin_description">Znajduje pliki NZB i odtwarza je bezpośrednio u twoich dostawców. Dane logowania zostają na tym urządzeniu, w tym profilu.</string>
-    <string name="usenet_notice_body">Nuvio łączy się z twoimi indekserami i dostawcami Usenet bezpośrednio z tego urządzenia, na twoich własnych kontach. Nic nie przechodzi przez serwer Nuvio ani serwer współdzielony.\n\n• Indeksery i dostawcy widzą adres IP tego urządzenia, tak jak każda inna aplikacja używana w domu.\n• Klucze API i dane logowania zostają na tym urządzeniu, w tym profilu.\n• Każde wyszukiwanie zużywa zapytania API na każdym włączonym indekserze. Indekserom z niskimi limitami nadaj niższy priorytet i włącz Szukaj niższych priorytetów tylko jako zapas.\n• Każdy indekser i dostawca nadal stosuje własne zasady i limity.</string>
+    <string name="usenet_notice_body">Tuvora łączy się z twoimi indekserami i dostawcami Usenet bezpośrednio z tego urządzenia, na twoich własnych kontach. Nic nie przechodzi przez serwer Tuvora ani serwer współdzielony.\n\n• Indeksery i dostawcy widzą adres IP tego urządzenia, tak jak każda inna aplikacja używana w domu.\n• Klucze API i dane logowania zostają na tym urządzeniu, w tym profilu.\n• Każde wyszukiwanie zużywa zapytania API na każdym włączonym indekserze. Indekserom z niskimi limitami nadaj niższy priorytet i włącz Szukaj niższych priorytetów tylko jako zapas.\n• Każdy indekser i dostawca nadal stosuje własne zasady i limity.</string>
     <string name="usenet_notice_turn_on">Włącz</string>
     <string name="usenet_add_provider">Dodaj dostawcę NNTP</string>
     <string name="usenet_add_indexer">Dodaj indekser Newznab</string>
@@ -34,7 +34,7 @@
     <string name="usenet_addon_name_template">Szablon etykiety wyniku</string>
     <string name="usenet_addon_name_insert_variable">Wstaw zmienną</string>
     <string name="usenet_addon_name_preview">Przykładowy podgląd: %1$s</string>
-    <string name="usenet_indexer_variable_custom_name">Nazwa wpisana w Nuvio</string>
+    <string name="usenet_indexer_variable_custom_name">Nazwa wpisana w Tuvora</string>
     <string name="usenet_indexer_variable_name">Nazwa podana przez indekser albo NZBHydra2</string>
     <string name="usenet_indexer_variable_aggregator">NZBHydra2, gdy to ono podało wynik</string>
     <string name="usenet_indexer_variable_host">Nazwa hosta indeksera albo agregatora</string>
@@ -182,9 +182,9 @@
     <string name="usenet_sources_save_error">Nie udało się wczytać ani zapisać źródeł Usenet. Sprawdź pamięć urządzenia i spróbuj ponownie.</string>
     <string name="usenet_user_agent">User-Agent</string>
     <string name="usenet_search_user_agent">User-Agent wyszukiwania i API</string>
-    <string name="usenet_search_user_agent_description">Jak Nuvio przedstawia się przy wyszukiwaniu, sprawdzaniu możliwości i testach połączenia z indekserem. Zmieniaj tylko wtedy, gdy indekser wymaga innego.</string>
+    <string name="usenet_search_user_agent_description">Jak Tuvora przedstawia się przy wyszukiwaniu, sprawdzaniu możliwości i testach połączenia z indekserem. Zmieniaj tylko wtedy, gdy indekser wymaga innego.</string>
     <string name="usenet_download_user_agent">User-Agent pobierania NZB</string>
-    <string name="usenet_download_user_agent_description">Jak Nuvio przedstawia się przy pobieraniu plików NZB (grabs). Własny User-Agent indeksera albo dodatku ma pierwszeństwo. Zmieniaj tylko wtedy, gdy indekser wymaga innego.</string>
+    <string name="usenet_download_user_agent_description">Jak Tuvora przedstawia się przy pobieraniu plików NZB (grabs). Własny User-Agent indeksera albo dodatku ma pierwszeństwo. Zmieniaj tylko wtedy, gdy indekser wymaga innego.</string>
     <string name="usenet_user_agent_default">%1$s (domyślny)</string>
     <string name="usenet_user_agent_invalid">Użyj zwykłego tekstu w jednej linii, do 256 znaków.</string>
     <string name="usenet_user_agent_reset">Przywróć domyślny</string>

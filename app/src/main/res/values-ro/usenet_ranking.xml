@@ -53,7 +53,7 @@
     <string name="usenet_ranking_unmatched">Fără nivel de calitate denumit</string>
     <string name="usenet_ranking_score">Scor</string>
     <string name="usenet_ranking_import_export">Import / export profil</string>
-    <string name="usenet_ranking_import_hint">Distribuie profiluri Nuvio native fără parole de furnizori sau chei de indexere. Importul încarcă o ciornă; verifică și apasă Salvare pentru a o aplica.</string>
+    <string name="usenet_ranking_import_hint">Distribuie profiluri Tuvora native fără parole de furnizori sau chei de indexere. Importul încarcă o ciornă; verifică și apasă Salvare pentru a o aplica.</string>
     <string name="usenet_ranking_export">Exportă</string>
     <string name="usenet_ranking_import">Importă</string>
     <string name="usenet_ranking_imported">Profil importat ca ciornă. Previzualizează sau apasă Salvare pentru a-l aplica.</string>

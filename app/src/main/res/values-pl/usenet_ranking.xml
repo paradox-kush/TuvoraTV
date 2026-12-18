@@ -52,7 +52,7 @@
     <string name="usenet_ranking_unmatched">Bez nazwanego poziomu jakości</string>
     <string name="usenet_ranking_score">Wynik</string>
     <string name="usenet_ranking_import_export">Import / eksport profilu</string>
-    <string name="usenet_ranking_import_hint">Udostępniaj profile wbudowanego Nuvio bez haseł dostawców i kluczy indekserów. Import wczytuje szkic; sprawdź go i naciśnij Zapisz, aby zastosować.</string>
+    <string name="usenet_ranking_import_hint">Udostępniaj profile wbudowanego Tuvora bez haseł dostawców i kluczy indekserów. Import wczytuje szkic; sprawdź go i naciśnij Zapisz, aby zastosować.</string>
     <string name="usenet_ranking_export">Eksportuj</string>
     <string name="usenet_ranking_import">Importuj</string>
     <string name="usenet_ranking_imported">Profil zaimportowano jako szkic. Użyj Podglądu albo Zapisz, aby go zastosować.</string>
