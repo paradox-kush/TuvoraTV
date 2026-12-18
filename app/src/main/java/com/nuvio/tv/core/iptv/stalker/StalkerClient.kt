@@ -330,36 +330,21 @@ class StalkerClient @Inject constructor(
             val cats = runCatching { categories(acc, "itv", "get_genres").getOrThrow() }.getOrNull()
             // Each answered step is progress for the page waiting on this import (BoundedLoad's stall deadline).
             com.nuvio.tv.core.iptv.IptvImportProgress.tick(acc.id)
-            val js = runCatching {
-                browse(acc, mapOf("type" to "itv", "action" to "get_all_channels"))
-            }.getOrNull()
-            com.nuvio.tv.core.iptv.IptvImportProgress.tick(acc.id)
-            val arr = (js as? JsonObject)?.get("data") as? com.google.gson.JsonArray
-                ?: js as? com.google.gson.JsonArray
-            var items = arr?.mapNotNull { it as? JsonObject }.orEmpty()
-            // A portal without get_all_channels: bounded paged fetch (rowCache keeps the raw rows).
-            if (items.isEmpty()) items = orderedList(acc, "itv", null, onPage = { com.nuvio.tv.core.iptv.IptvImportProgress.tick(acc.id) })
-            val rows = items.mapNotNull { item ->
-                val id = item.int("id")?.takeIf { it > 0 } ?: return@mapNotNull null
-                // The raw 13MB rows are dropped after this mapping, so the static-vs-mint flags
-                // must be picked off here or the whole lineup would lose its evidence.
-                rememberLinkFlags(acc.id, "itv", item, id)
-                com.nuvio.tv.core.iptv.content.ContentChannel(
-                    sid = id,
-                    name = item.str("name").orEmpty(),
-                    logo = item.str("logo")?.takeIf { it.isNotBlank() },
-                    tvgId = item.str("xmltv_id")?.takeIf { it.isNotBlank() },
-                    categoryId = item.str("tv_genre_id") ?: item.str("genre_id"),
-                    url = "",
-                    cmd = item.str("cmd"),
-                    hasArchive = (item.int("tv_archive") ?: 0) > 0,
-                    archiveDays = StalkerArchiveDepth.days(item.int("tv_archive"), item.int("tv_archive_duration")),
-                    // Stored as plain booleans (false = flag absent OR panel said false — the
-                    // column cannot tell them apart), so reads treat only TRUE as evidence.
-                    useHttpTmpLink = item.flag("use_http_tmp_link") ?: false,
-                    useLoadBalancing = item.flag("use_load_balancing") ?: false,
-                )
+            // The whole lineup in ONE get_all_channels, STREAMED row by row (StalkerJsArrayStreamParser):
+            // read through [browse] it was a 13 MB String plus a full Gson tree, which ran 192 MB Fire TV
+            // heaps to zero and left Main waiting on the GC (Sentry TUVORA-ANDROID-TV-1B/1C/1D/1E/16/F/15/D).
+            val streamed = runCatching { streamAllChannels(acc) }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                .getOrNull().orEmpty()
+            val mapped = streamed.ifEmpty {
+                // A portal without get_all_channels: bounded paged fetch (rowCache keeps the raw rows).
+                orderedList(acc, "itv", null, onPage = { com.nuvio.tv.core.iptv.IptvImportProgress.tick(acc.id) })
+                    .mapNotNull { liveRowOf(it) }
             }
+            // The raw rows are dropped after mapping, so the static-vs-mint flags were picked off per row;
+            // recorded here, on this coroutine, not on the transport's reader thread.
+            mapped.forEach { (row, flags) -> rememberLinkFlags(acc.id, "itv", row.sid, flags) }
+            val rows = mapped.map { it.first }
             // Nothing usable fetched: keep whatever lineup is stored (stale beats empty), and do
             // not stamp freshness — the next browse retries.
             if (rows.isEmpty()) return@withLock contentDb.liveCount(acc.id) > 0
@@ -368,6 +353,66 @@ class StalkerClient @Inject constructor(
             com.nuvio.tv.core.iptv.IptvImportProgress.finished(acc.id)
             true
         }
+    }
+
+    /** One get_all_channels row as a stored lineup row + its link flags; null for a row without an id. */
+    private fun liveRowOf(item: JsonObject): Pair<com.nuvio.tv.core.iptv.content.ContentChannel, LinkFlags>? {
+        val id = item.int("id")?.takeIf { it > 0 } ?: return null
+        return com.nuvio.tv.core.iptv.content.ContentChannel(
+            sid = id,
+            name = item.str("name").orEmpty(),
+            logo = item.str("logo")?.takeIf { it.isNotBlank() },
+            tvgId = item.str("xmltv_id")?.takeIf { it.isNotBlank() },
+            categoryId = item.str("tv_genre_id") ?: item.str("genre_id"),
+            url = "",
+            cmd = item.str("cmd"),
+            hasArchive = (item.int("tv_archive") ?: 0) > 0,
+            archiveDays = StalkerArchiveDepth.days(item.int("tv_archive"), item.int("tv_archive_duration")),
+            // Stored as plain booleans (false = flag absent OR panel said false — the
+            // column cannot tell them apart), so reads treat only TRUE as evidence.
+            useHttpTmpLink = item.flag("use_http_tmp_link") ?: false,
+            useLoadBalancing = item.flag("use_load_balancing") ?: false,
+        ) to LinkFlags(item.flag("use_http_tmp_link"), item.flag("use_load_balancing"))
+    }
+
+    /**
+     * `get_all_channels` through the session's STREAMING request, split row by row and mapped as each row
+     * arrives — no body-sized String or JsonElement tree is ever held. Same retry discipline as
+     * [ensureBulkEpg]: [StalkerSession.requestStreamOnce] is ONE attempt, a rejected/empty first attempt
+     * earns one re-handshake and one retry, and it fails over (Step 0.3) only until the first chunk arrived.
+     * Empty = the portal offers no such call (the caller pages instead). A body cut inside the row array
+     * throws, so a truncated lineup never replaces a complete stored one.
+     */
+    private suspend fun streamAllChannels(acc: XtreamAccount): List<Pair<com.nuvio.tv.core.iptv.content.ContentChannel, LinkFlags>> {
+        val params = mapOf("type" to "itv", "action" to "get_all_channels")
+        for (attempt in 1..2) {
+            val parser = StalkerJsArrayStreamParser { liveRowOf(it) }
+            var delivered = false
+            val result = runCatching {
+                failover.run(acc, canRetry = { !delivered }, probe = { a -> sessions.sessionFor(acc, a).probe() }) { a ->
+                    com.nuvio.tv.core.sources.DeviceSources.checkAccess("iptv", a.id)
+                    sessions.sessionFor(acc, a).requestStreamOnce(params, deferForPlayback = true) {
+                        delivered = true
+                        parser.accept(it)
+                        // Each streamed chunk is import progress (keeps the IPTV page's stall deadline open).
+                        com.nuvio.tv.core.iptv.IptvImportProgress.tick(acc.id)
+                    }
+                }
+            }
+            val cause = result.exceptionOrNull()
+            if (cause is kotlinx.coroutines.CancellationException) throw cause
+            val gotBytes = result.getOrNull() == true
+            if (gotBytes) return parser.finish()
+            // A rejection ("Authorization failed." / 401 / 403) or an empty body is a stale token: one
+            // re-handshake on the active portal, then one retry. Anything else is a transport failure.
+            if (attempt == 1 && (cause == null || cause is StalkerAuthException)) {
+                playbackSession(acc).invalidate()
+                continue
+            }
+            if (cause != null) throw cause
+            return emptyList()
+        }
+        return emptyList()
     }
 
     private fun channelOf(acc: XtreamAccount, item: JsonObject, id: Int) = XtreamChannel(
@@ -854,12 +899,13 @@ class StalkerClient @Inject constructor(
     }
 
     /** Keep a row's flag evidence — only when the row actually carries a flag key. */
-    private fun rememberLinkFlags(accId: String, type: String, item: JsonObject, id: Int) {
-        val tmp = item.flag("use_http_tmp_link")
-        val lb = item.flag("use_load_balancing")
-        if (tmp == null && lb == null) return
+    private fun rememberLinkFlags(accId: String, type: String, item: JsonObject, id: Int) =
+        rememberLinkFlags(accId, type, id, LinkFlags(item.flag("use_http_tmp_link"), item.flag("use_load_balancing")))
+
+    private fun rememberLinkFlags(accId: String, type: String, id: Int, flags: LinkFlags) {
+        if (flags.useHttpTmpLink == null && flags.useLoadBalancing == null) return
         if (linkFlags.size > MAX_CACHED_ROWS) linkFlags.clear()   // same crude cap as rowCache
-        linkFlags[rowKey(accId, type, id)] = LinkFlags(tmp, lb)
+        linkFlags[rowKey(accId, type, id)] = flags
     }
 
     /**

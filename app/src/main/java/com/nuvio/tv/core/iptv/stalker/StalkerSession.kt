@@ -238,8 +238,9 @@ class StalkerSession(
 
     /**
      * Authenticated GET that STREAMS the body to [onChunk] instead of materializing it — for the
-     * one Stalker response that can be enormous (bulk `get_epg_info`: 174.5 MB in a real client
-     * trace against our research mock; research/iptv-catalog-loading.md). Same auth + retry
+     * Stalker responses that can be enormous (bulk `get_epg_info`: 174.5 MB in a real client
+     * trace against our research mock; research/iptv-catalog-loading.md — and `get_all_channels`,
+     * whose whole-tree parse ran Fire TV heaps out, see [StalkerJsArrayStreamParser]). Same auth + retry
      * DISCIPLINE as [request] but split across layers: this is ONE attempt (it ensures auth,
      * sniffs the first bytes for the "Authorization failed." sentinel / empty body, throws
      * [StalkerAuthException] on either), and the caller owns the single re-auth retry — its
@@ -248,8 +249,12 @@ class StalkerSession(
      */
     suspend fun requestStreamOnce(
         params: Map<String, String>,
+        // A browse call riding the stream (get_all_channels) keeps the browse discipline: held back while
+        // playback is active, exactly as it was when it went through [rawRequestAt].
+        deferForPlayback: Boolean = false,
         onChunk: (String) -> Unit,
     ): Boolean = withContext(Dispatchers.IO) {
+        if (deferForPlayback) awaitingLocally { awaitPlaybackTraffic(params["action"].orEmpty()) }
         ensureAuthenticated()
         val endpointPath = resolvedEndpoint ?: StalkerProtocol.ENDPOINT_CANDIDATES.first()
         val urlBuilder = ("$baseUrl$endpointPath").toHttpUrlOrNull()
