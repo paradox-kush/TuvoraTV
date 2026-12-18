@@ -25,7 +25,6 @@ values-hr:party_invite_share
 values-hr:party_sign_in_required
 values-hu:advanced_nuvio_focus_scroll
 values-hu:advanced_nuvio_focus_scroll_subtitle
-values-hu:app_name
 values-hu:auth_notice_nuvio_logged_out
 values-hu:cd_nuvio
 values-hu:cd_nuvio_logo
@@ -76,7 +75,6 @@ values-sq:about_supporters_contributors
 values-sq:account_sign_in_description
 values-sq:advanced_nuvio_focus_scroll
 values-sq:advanced_nuvio_focus_scroll_subtitle
-values-sq:app_name
 values-sq:auth_notice_nuvio_logged_out
 values-sq:cd_nuvio
 values-sq:cd_nuvio_logo
