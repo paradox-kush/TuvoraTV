@@ -109,6 +109,15 @@ class StalkerSession(
     // limiting". Ours is per-session so a busy UI can't fan out into a ban.
     private val gate = Semaphore(MAX_CONCURRENT_REQUESTS)
 
+    // B294: the long whole-catalog downloads (lineup, bulk guide) take one lane, so they can never hold
+    // every slot of [gate] and starve the browse requests a screen is waiting on ([StalkerRequestLanes]).
+    // Always acquired BEFORE [gate], never while holding it.
+    private val bulkLane = Semaphore(StalkerRequestLanes.MAX_CONCURRENT_BULK)
+
+    /** [gate], plus the bulk lane first when [bulk]: a long download waits for the other one, not for browsing. */
+    private suspend inline fun <T> withSlot(bulk: Boolean, action: () -> T): T =
+        if (bulk) bulkLane.withPermitAsLocalWait { gate.withPermitAsLocalWait(action) } else gate.withPermitAsLocalWait(action)
+
     // The shared [http] client caps reads at 20s — right for the small control JSON it was tuned for,
     // wrong for the streamed bulk get_epg_info, which on a large portal computes server-side before
     // the first byte and streams for a while (cf. the m3uIngest client's 10-minute read window for a
@@ -275,7 +284,7 @@ class StalkerSession(
         // rejection sentinel throws from inside the block, which classifies as HTTP_RESPONSE —
         // body bytes arrived, so the host is alive and the record clears.
         panelGuard.guardedPanelRequest(urlBuilder.build().toString()) {
-        gate.withPermitAsLocalWait {
+        withSlot(bulk = true) {
             // Step 0.3b: a failover attempt's 8 s connect timeout + header signal; cancel closes the socket.
             streamHttp.forFailoverAttempt().newCall(builder.build()).executeCancellable { resp ->
                 if (resp.code == 401 || resp.code == 403) {
@@ -648,7 +657,7 @@ class StalkerSession(
         // A body-read failure after the status line classifies as a reset (inconclusive); the
         // rejection sentinel / HTTP-status throws classify as HTTP_RESPONSE — the host answered.
         return panelGuard.guardedPanelRequest(urlBuilder.build().toString(), discovery) {
-            gate.withPermitAsLocalWait {
+            withSlot(bulk = StalkerRequestLanes.isBulk(action)) {
                 // Checked with the permit in hand — the whole wait is the window a switch can
                 // land in. Thrown INSIDE the guard, which classifies it as neutral (an abandoned
                 // call is not a panel failure); callers treat it like any transport failure.
