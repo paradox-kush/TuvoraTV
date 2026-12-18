@@ -52,14 +52,34 @@ class UpdateInstallResultReceiver : BroadcastReceiver() {
         }
     }
 
+    /**
+     * The retry copies the APK into a new session (or opens the system installer): never on Main, where onReceive runs.
+     * goAsync keeps the process alive until the background thread is done.
+     */
     private fun retryAfterFailure(context: Context, apkFile: File?, background: Boolean, withDexMetadata: Boolean) {
-        if (apkFile == null || !apkFile.exists()) return
-        runCatching {
-            when {
-                withDexMetadata -> ApkInstaller.install(context, apkFile, background, withDexMetadata = false)
-                !background -> ApkInstaller.launchSystemInstaller(context, apkFile)
-            }
-        }.onFailure { Log.w(TAG, "Update install retry failed", it) }
+        val retry = InstallRetryPolicy.decide(
+            apkExists = apkFile != null && apkFile.exists(),
+            background = background,
+            withDexMetadata = withDexMetadata,
+        )
+        if (retry == InstallRetryPolicy.Retry.None || apkFile == null) return
+        val appContext = context.applicationContext
+        val pending = goAsync()
+        InstallRetryPolicy.runRetry(
+            retry = retry,
+            runOffMain = { work -> Thread(work, "update-install-retry").start() },
+            perform = { what ->
+                runCatching {
+                    when (what) {
+                        InstallRetryPolicy.Retry.SessionWithoutDexMetadata ->
+                            ApkInstaller.install(appContext, apkFile, background, withDexMetadata = false)
+                        InstallRetryPolicy.Retry.SystemInstaller -> ApkInstaller.launchSystemInstaller(appContext, apkFile)
+                        InstallRetryPolicy.Retry.None -> Unit
+                    }
+                }.onFailure { Log.w(TAG, "Update install retry failed", it) }
+            },
+            onDone = { pending.finish() },
+        )
     }
 
     private fun confirmationIntent(intent: Intent): Intent? =
