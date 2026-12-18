@@ -215,4 +215,24 @@ class StartupJournalPolicyTest {
         assertTrue(StartupJournalPolicy.shouldDefer(jSwept, op, subj, rebootAt + backoff - 1))
         assertFalse(StartupJournalPolicy.shouldDefer(jSwept, op, subj, rebootAt + backoff + 1))
     }
+
+    @Test
+    fun `forgetting an expected failure lets the viewer's retry run at once`() {
+        val (j0, run) = freshRun()
+        val (j1, gen) = StartupJournalPolicy.begin(j0, op, subj, run, build, 2_000L)
+        val failed = StartupJournalPolicy.record(j1, op, subj, gen, JournalOutcome.EXPECTED_FAILURE, 3_000L)
+        assertTrue("precondition: the failure defers", StartupJournalPolicy.shouldDefer(failed, op, subj, 4_000L))
+        val forgotten = StartupJournalPolicy.forgetExpectedFailure(failed, op, subj)
+        assertFalse("a retry is not deferred", StartupJournalPolicy.shouldDefer(forgotten, op, subj, 4_000L))
+    }
+
+    @Test
+    fun `forgetting never clears an interruption - the crash protection stays`() {
+        val (j0, run) = freshRun()
+        val (j1, _) = StartupJournalPolicy.begin(j0, op, subj, run, build, 2_000L)
+        val (interrupted, _) = StartupJournalPolicy.startRun(j1, 3_000L)
+        assertTrue("precondition: the interruption defers", StartupJournalPolicy.shouldDefer(interrupted, op, subj, 3_500L))
+        val after = StartupJournalPolicy.forgetExpectedFailure(interrupted, op, subj)
+        assertTrue("an interrupted build stays deferred", StartupJournalPolicy.shouldDefer(after, op, subj, 3_500L))
+    }
 }

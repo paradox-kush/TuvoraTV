@@ -1,5 +1,7 @@
 package com.nuvio.tv.core.iptv.match
 
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import com.nuvio.tv.core.diagnostics.LogRedaction
 import com.nuvio.tv.core.iptv.XtreamAccount
 import com.nuvio.tv.core.iptv.XtreamClient
@@ -58,9 +60,34 @@ class XtreamStreamSource @Inject constructor(
         val streams = xtreamStreams(acc, kind, tmdbId, titles, season, episode)
         // P3: nothing found AND nothing local to search yet is "this playlist is still loading", not "not on
         // this playlist". The stream repository reports it as such instead of folding it into "No streams found".
-        if (streams.isEmpty() && resolver.catalogPending(acc.id, kind)) throw IptvCatalogPendingException(acc.name)
+        if (streams.isEmpty() && resolver.catalogPending(acc.id, kind)) {
+            // B336: a failed download held off by its backoff won't land by itself: failed (Retry), not "loading".
+            if (resolver.catalogFailed(acc.id, kind)) throw IptvCatalogFailedException(acc.name)
+            throw IptvCatalogPendingException(acc.name)
+        }
         return streams
     }
+
+    /**
+     * B336: the viewer's own Retry (never a loop). A playlist whose catalog download failed and is held off
+     * lifts its backoff and downloads now; the caller's lane budget bounds the wait, and a download that
+     * outlasts it reads as "still loading", which it then is.
+     */
+    suspend fun retryFailedCatalog(acc: XtreamAccount, type: String) {
+        if (acc.sourceType == XtreamAccount.SOURCE_STALKER) return
+        val kind = when (type) {
+            "movie" -> MatchKind.MOVIE
+            "series", "tv" -> MatchKind.SERIES
+            else -> return
+        }
+        if (!resolver.catalogFailed(acc.id, kind)) return
+        resolver.clearFailureBackoff(acc.id)
+        resolver.ensureIndexed(acc, kind, waitIfMissing = true)
+    }
+
+    /** True while [accountId]'s catalog is downloading; turns false once it lands or fails (B336 follow-up). */
+    fun catalogBusy(accountId: String): kotlinx.coroutines.flow.Flow<Boolean> =
+        resolver.indexing.map { accountId in it }.distinctUntilChanged()
 
     /** True when [acc] is an Xtream playlist with no local catalog for [type] yet (see [IptvCatalogPendingException]). */
     suspend fun catalogPending(acc: XtreamAccount, type: String): Boolean {

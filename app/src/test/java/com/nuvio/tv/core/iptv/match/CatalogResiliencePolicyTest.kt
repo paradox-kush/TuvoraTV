@@ -100,4 +100,31 @@ class CatalogResiliencePolicyTest {
         // A timeout carries no HTTP status and is not the host guard: skip that category, keep going.
         assertEquals(CategoryStep.SKIP_CATEGORY, CatalogResiliencePolicy.afterCategoryFailure(null, hostGuardRefused = false))
     }
+
+    // B336: a failed catalog download held off by the backoff read as "still loading" with no way out.
+    private val hour = 60 * 60 * 1000L
+
+    @Test
+    fun `a failed download with no local catalog is failed not loading`() {
+        assertEquals("in-memory failure stamp", CatalogAvailability.FAILED,
+            CatalogResiliencePolicy.availability(hasLocalCatalog = false, buildInFlight = false, lastFailedAtMs = 1_000L, journalDefers = false, nowMs = 2_000L, backoffMs = hour))
+        assertEquals("persisted journal failure", CatalogAvailability.FAILED,
+            CatalogResiliencePolicy.availability(hasLocalCatalog = false, buildInFlight = false, lastFailedAtMs = null, journalDefers = true, nowMs = 2_000L, backoffMs = hour))
+    }
+
+    @Test
+    fun `a download in flight or not yet tried is loading`() {
+        assertEquals("in flight", CatalogAvailability.LOADING,
+            CatalogResiliencePolicy.availability(hasLocalCatalog = false, buildInFlight = true, lastFailedAtMs = 1_000L, journalDefers = true, nowMs = 2_000L, backoffMs = hour))
+        assertEquals("never tried", CatalogAvailability.LOADING,
+            CatalogResiliencePolicy.availability(hasLocalCatalog = false, buildInFlight = false, lastFailedAtMs = null, journalDefers = false, nowMs = 2_000L, backoffMs = hour))
+        assertEquals("backoff over", CatalogAvailability.LOADING,
+            CatalogResiliencePolicy.availability(hasLocalCatalog = false, buildInFlight = false, lastFailedAtMs = 1_000L, journalDefers = false, nowMs = 1_000L + hour, backoffMs = hour))
+    }
+
+    @Test
+    fun `a local catalog is ready even after a failed refresh`() {
+        assertEquals("local rows", CatalogAvailability.READY,
+            CatalogResiliencePolicy.availability(hasLocalCatalog = true, buildInFlight = false, lastFailedAtMs = 1_000L, journalDefers = true, nowMs = 2_000L, backoffMs = hour))
+    }
 }
