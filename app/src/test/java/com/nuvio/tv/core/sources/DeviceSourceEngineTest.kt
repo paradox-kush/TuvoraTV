@@ -2,6 +2,7 @@ package com.nuvio.tv.core.sources
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -488,5 +489,41 @@ class DeviceSourceEngineTest {
         assertTrue("the refresh made its calls", seen.isNotEmpty())
         assertTrue("every call ran on the engine's context", seen.all { it === io })
         assertFalse("no call ran on the caller's dispatcher", seen.any { it === callerInterceptor })
+    }
+
+    /**
+     * TV-G / TV-19: a commit seals through the Android keystore and fsyncs prefs; dialog buttons ran setChoice,
+     * resolve, startLocal and select's first commit on Main. Every storage write must run on the engine's context.
+     * Red on the old code: offMain did not exist, and select committed on the caller's thread before refresh switched.
+     */
+    @Test fun dialogMutationsCommitOnTheEnginesCallContextNotTheCallers() = runTest {
+        val executor = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "engine-io") }
+        val io = executor.asCoroutineDispatcher()
+        try {
+            val writers = java.util.Collections.synchronizedList(mutableListOf<String>())
+            val memory = object : DevicePreferenceStorage {
+                var value: String? = cached().value
+                override fun read() = value
+                override fun write(value: String) { writers += Thread.currentThread().name; this.value = value }
+            }
+            val device = DeviceSourceEngine(memory, { name, _ ->
+                when (name) {
+                    "device_sources_list" -> json.encodeToJsonElement(listOf(source))
+                    "device_setups_list" -> JsonArray(emptyList())
+                    else -> page()
+                }
+            }, { "id" }, { "secret" }, { 1_000L }, "tv", callContext = io)
+            device.refresh(1)
+            writers.clear()
+
+            device.offMain { setChoice(1, source.sourceId, false) }
+            device.offMain { resolve(1, source.sourceId, true) }
+            device.select("This TV", profile = 1)
+
+            assertTrue("the mutations wrote storage", writers.isNotEmpty())
+            assertTrue("every storage write ran on the engine's context: $writers", writers.all { it == "engine-io" })
+        } finally {
+            executor.shutdownNow()
+        }
     }
 }
