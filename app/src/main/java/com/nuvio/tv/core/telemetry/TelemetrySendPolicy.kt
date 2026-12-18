@@ -81,6 +81,11 @@ object TelemetrySendPolicy {
                 if (outcome in loadSuccess) Decision(Action.COUNT, area = DiagArea.IPTV_LOAD, code = outcome ?: "loaded")
                 else Decision(Action.SEND, withTrail = true, area = DiagArea.IPTV_LOAD, code = outcome ?: "failed")
 
+            // Torrent starts (TorrentStartWatch): a start that played is a rate; nobody sharing or a stall is sent.
+            "torrent_start" ->
+                if (outcome == "loaded") Decision(Action.COUNT, area = DiagArea.PLAYBACK, code = "torrent_loaded")
+                else Decision(Action.SEND, withTrail = true, area = DiagArea.PLAYBACK, code = "torrent_${outcome ?: "failed"}")
+
             "epg_ingest" ->
                 if (outcome in epgSuccess) Decision(Action.COUNT, area = DiagArea.EPG, code = outcome ?: "ok")
                 else Decision(Action.SEND, withTrail = true, area = DiagArea.EPG, code = outcome ?: "failed")

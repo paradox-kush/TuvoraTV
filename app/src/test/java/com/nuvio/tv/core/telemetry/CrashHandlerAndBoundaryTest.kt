@@ -86,6 +86,9 @@ class CrashHandlerAndBoundaryTest {
             // TUVORA-DESKTOP-4 (12-14): `db_open_recovered` {store, outcome reset_ok|memory_fallback, sqlite_code} when a
             // cache database that would not open was reset or moved to memory. Closed vocabulary; never a path or message.
             "CacheDbOpenRecovery.kt",
+            // Torrent start deadline (12-18): `torrent_start` {outcome loaded|no_peers|stalled, duration_ms, peers, seeds,
+            // had_bytes} via TorrentStartWatch.reportProperties. Closed vocabulary; never an infohash, host, file or title.
+            "PlayerRuntimeControllerTorrent.kt",
         )
         assertEquals("a new direct PostHog call site appeared", known, sites)
     }

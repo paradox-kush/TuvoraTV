@@ -3327,6 +3327,8 @@
     <string name="network_fast_error_token_missing">fast.com: token not found in bundle</string>
 
     <!-- Torrent service errors -->
+    <string name="torrent_error_no_peers">No one is sharing this torrent right now, so it could not start. Retry, or pick another source.</string>
+    <string name="torrent_error_stalled">This torrent stopped sending data before it could start. Retry, or pick another source.</string>
     <string name="torrent_error_start_timeout">Torrent stream did not start within %1$ds</string>
 
     <!-- Player runtime: stream / external link errors -->

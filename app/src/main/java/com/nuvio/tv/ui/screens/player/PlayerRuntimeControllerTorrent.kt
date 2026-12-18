@@ -5,10 +5,16 @@ import com.nuvio.tv.core.diagnostics.LogRedaction
 import android.util.Log
 import com.nuvio.tv.R
 import com.nuvio.tv.core.torrent.TorrentErrorAction
+import com.nuvio.tv.core.torrent.TorrentStartWatch
 import com.nuvio.tv.core.torrent.TorrentState
 import com.nuvio.tv.core.torrent.torrentInitialLoadingProgress
 import com.nuvio.tv.domain.model.Stream
+import android.os.SystemClock
+import com.posthog.PostHog
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -61,6 +67,8 @@ internal fun PlayerRuntimeController.stopTorrentStream() {
 internal fun PlayerRuntimeController.observeTorrentState() {
     torrentStateObserverJob?.cancel()
     torrentStateObserverJob = scope.launch {
+        // Fork: the start ends (TorrentStartWatch); cancelled with the observer on stop, Retry or a new source.
+        launch { watchTorrentStart() }
         torrentService.state.collectLatest { torrentState ->
             when (torrentState) {
                 is TorrentState.Idle -> Unit
@@ -76,6 +84,83 @@ internal fun PlayerRuntimeController.observeTorrentState() {
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Fork: a torrent start always ends (CLAUDE.md "every loading state has a deadline"). In-app reports sat in
+ * `torrent_preloading` with nothing delivered until the viewer gave up. Each second the engine's own sample
+ * (peers, bytes) goes to [TorrentStartWatch]: nobody sharing or no bytes for its window fails with Retry;
+ * bytes arriving keep it waiting. Time counts only while the viewer waits (not backgrounded, paused, or with
+ * an error on screen). The outcome is reported as `torrent_start` (closed fields only).
+ */
+private suspend fun PlayerRuntimeController.watchTorrentStart() {
+    val watch = TorrentStartWatch()
+    val clock = StartDeadlineClock()
+    clock.onAttempt(null, SystemClock.elapsedRealtime(), force = true)
+    while (currentCoroutineContext().isActive) {
+        delay(TorrentStartWatch.TICK_MS)
+        val state = _uiState.value
+        val torrentState = torrentService.state.value
+        val sample = TorrentStartWatch.Sample.of(torrentState)
+        val suspended = PlayerLoadDeadlinePolicy.clockSuspended(
+            isInBackground,
+            state.error != null,
+            PlayerLoadDeadlinePolicy.viewerPaused(userPausedManually, userPauseSetByLifecycle),
+        )
+        val activeMs = clock.tick(SystemClock.elapsedRealtime(), suspended)
+        if (PlayerLoadDeadlinePolicy.started(hasRenderedFirstFrame, _exoPlayer?.isPlaying == true)) {
+            reportTorrentStart(TorrentStartWatch.OUTCOME_LOADED, activeMs, sample)
+            return
+        }
+        // An engine error is owned by the error path (observeTorrentState), which shows it with Retry.
+        if (torrentState is TorrentState.Error) return
+        if (suspended) continue
+        val verdict = watch.onSample(activeMs, sample)
+        val outcome = TorrentStartWatch.outcomeOf(verdict) ?: continue
+        Log.w(TAG, "Torrent start ended: $outcome after ${activeMs}ms peers=${sample.peers} seeds=${sample.seeds}")
+        reportTorrentStart(outcome, activeMs, sample)
+        failTorrentStart(verdict, outcome)
+        return
+    }
+}
+
+private fun reportTorrentStart(outcome: String, durationMs: Long, sample: TorrentStartWatch.Sample) {
+    runCatching {
+        PostHog.capture(
+            event = TorrentStartWatch.EVENT,
+            properties = TorrentStartWatch.reportProperties(outcome, durationMs, sample),
+        )
+    }
+}
+
+/** Stops the start (engine, route, player) and shows what happened with Retry; Retry re-opens the same torrent. */
+private fun PlayerRuntimeController.failTorrentStart(verdict: TorrentStartWatch.Verdict, outcome: String) {
+    val message = context.getString(
+        if (verdict == TorrentStartWatch.Verdict.NO_PEERS) R.string.torrent_error_no_peers else R.string.torrent_error_stalled
+    )
+    lastPlaybackFailureCode = "TORRENT_" + outcome.uppercase()
+    finishLoadingDiagnostics("torrent_$outcome")
+    // A start still waiting on metadata is cancelled; isTorrentStream/currentInfoHash stay for Retry (B285).
+    torrentStreamJob?.cancel()
+    torrentStreamJob = null
+    scope.launch {
+        releasePlayer(flushPlaybackState = false, keepTorrentStream = true)
+        torrentStateObserverJob?.cancel()
+        torrentStateObserverJob = null
+        torrentService.stopStream()
+        _uiState.update {
+            it.copy(
+                error = message,
+                showRetryErrorAction = true,
+                showLoadingOverlay = false,
+                loadingProgress = null,
+                isBuffering = false,
+                torrentBufferingMessage = null,
+                loadingIssueReportVisible = false,
+                loadingIssueElapsedMs = 0L,
+            )
         }
     }
 }
