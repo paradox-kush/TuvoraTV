@@ -68,6 +68,13 @@
         <meta-data
             android:name="io.sentry.tombstone.enable"
             android:value="true" />
+        <!-- TUVORA-ANDROID-TV-10: sentry-android-core merges this provider; it runs before Application.onCreate in
+             EVERY process start (headless ones too) and touches the cache dir for app-start profiling. We trace
+             nothing (errors and ANRs only, SentryInitializer), so it is removed as Sentry's manual-setup docs show. -->
+        <provider
+            android:name="io.sentry.android.core.SentryPerformanceProvider"
+            android:authorities="${applicationId}.SentryPerformanceProvider"
+            tools:node="remove" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

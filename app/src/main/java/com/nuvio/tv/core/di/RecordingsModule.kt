@@ -17,7 +17,13 @@ import javax.inject.Named
 import javax.inject.Singleton
 import okhttp3.OkHttpClient
 
-/** Recordings: the one [RecordingsPort] of the process. Screens inject it; receivers and the service read RecordingsAccess. */
+/**
+ * Recordings: the one [RecordingsPort] of the process. Screens inject it; receivers and the service read RecordingsAccess.
+ * NuvioApplication injects the port eagerly on Main (receivers need it headless), so building it must stay cheap:
+ * the DNS resolver is a [dagger.Lazy] (TUVORA-ANDROID-TV-11: resolver -> XtreamAccountStore -> ProfileManager ->
+ * ProfileDataStore -> Moshi built Moshi's reflective adapters on Main inside Application.onCreate). It is first
+ * resolved when a recording picks its client, on the recording's own thread.
+ */
 @Module
 @InstallIn(SingletonComponent::class)
 object RecordingsModule {
@@ -26,11 +32,12 @@ object RecordingsModule {
     fun provideRecordingsPort(
         @ApplicationContext context: Context,
         @Named("m3uIngest") client: OkHttpClient,
-        dnsResolver: PlaylistDnsResolver,
+        dnsResolver: dagger.Lazy<PlaylistDnsResolver>,
     ): RecordingsPort = RecordingsAndroid.create(context, client) { sourceId, base ->
         // The same account -> DNS lookup playback uses, applied through PlaylistDns.clientFor.
+        val resolver = dnsResolver.get()
         RecordingClientPolicy.pick(
-            sourceId, base, dnsResolver::providerForAccountId, dnsResolver::loadProviderForAccountId, dnsResolver::clientFor,
+            sourceId, base, resolver::providerForAccountId, resolver::loadProviderForAccountId, resolver::clientFor,
         )
     }
 

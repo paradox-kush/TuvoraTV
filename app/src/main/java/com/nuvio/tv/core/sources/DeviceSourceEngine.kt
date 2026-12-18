@@ -285,7 +285,17 @@ class DeviceSourceEngine(
         publish { it.copy(mode = "local",message = null) }
     }
 
-    suspend fun select(label: String, existing: DeviceSetupSummary? = null, copy: Boolean = false, profile: Int) {
+    /**
+     * Runs a storage-committing call ([setChoice], [resolve], [startLocal]) on [callContext]. Every commit seals
+     * through the Android keystore (Cipher.init is a keystore binder call) and `commit()`s prefs (fsync + rename):
+     * TUVORA-ANDROID-TV-G / -19 caught both on Main when a dialog button ran them on the Compose scope.
+     */
+    suspend fun <T> offMain(block: DeviceSourceEngine.() -> T): T = kotlinx.coroutines.withContext(callContext) { block() }
+
+    suspend fun select(label: String, existing: DeviceSetupSummary? = null, copy: Boolean = false, profile: Int): Unit =
+        kotlinx.coroutines.withContext(callContext) { selectLocked(label, existing, copy, profile) }
+
+    private suspend fun selectLocked(label: String, existing: DeviceSetupSummary?, copy: Boolean, profile: Int) {
         require(label.trim().isNotEmpty())
         val binding = SavedDeviceBinding(if (existing != null && !copy) existing.id else uuid(), label.trim(), credential(),
             generation = existing?.takeUnless { copy }?.generation ?: 1,

@@ -161,7 +161,7 @@ fun DeviceSourceSettings(engine: DeviceSourceEngine, profile: Int, localOnly: Bo
                             checked = on,
                             enabled = source.accountEnabled,
                             onToggle = { action {
-                                engine.setChoice(profile,source.sourceId,!on)
+                                engine.offMain { setChoice(profile,source.sourceId,!on) }
                                 engine.refresh(profile,refreshSources = false,forceDelta = false)
                             } },
                         )
@@ -169,8 +169,8 @@ fun DeviceSourceSettings(engine: DeviceSourceEngine, profile: Int, localOnly: Bo
                         if (pending != null) {
                             Text("Changed elsewhere. Choose which setting to keep.", style = MaterialTheme.typography.bodySmall, color = bodyColor)
                             Row(horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)) {
-                                NuvioButton(onClick = { action { engine.resolve(profile,source.sourceId,false) } }) { Text("Use saved choice") }
-                                NuvioButton(onClick = { action { engine.resolve(profile,source.sourceId,true); engine.refresh(profile,false,false) } }) { Text("Apply my choice") }
+                                NuvioButton(onClick = { action { engine.offMain { resolve(profile,source.sourceId,false) } } }) { Text("Use saved choice") }
+                                NuvioButton(onClick = { action { engine.offMain { resolve(profile,source.sourceId,true) }; engine.refresh(profile,false,false) } }) { Text("Apply my choice") }
                             }
                         }
                     }
@@ -178,7 +178,7 @@ fun DeviceSourceSettings(engine: DeviceSourceEngine, profile: Int, localOnly: Bo
             }
             if (view.mode == "storage_error" && localOnly) {
                 Text("Saved choices could not be read. Starting again uses account defaults.", style = MaterialTheme.typography.bodyMedium, color = bodyColor)
-                NuvioButton(onClick = { action { engine.startLocal() } }) { Text("Start local setup again") }
+                NuvioButton(onClick = { action { engine.offMain { startLocal() } } }) { Text("Start local setup again") }
             }
             if (view.ready && !localOnly) NuvioButton(onClick = { managing = !managing }) { Text("Manage saved setups") }
             if (choosing) {
