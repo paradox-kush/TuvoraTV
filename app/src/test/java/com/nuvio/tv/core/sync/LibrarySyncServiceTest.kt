@@ -163,6 +163,45 @@ class LibrarySyncServiceTest {
 
     // These tests exercise the sync logic for a signed-in device, so canSync is true. The entry
     // gate itself (canSync == false -> failure) is covered by the sync services' own gate reasoning.
+    @Test
+    fun automaticStatusGoesThroughTheStatusOnlyRpcNeverAFullUpsert() = runBlocking {
+        val synced = libraryItem("a").copy(status = TrackingListStatus.PLAN_TO_WATCH, statusUpdatedAt = 1L)
+        val local = InMemoryLibrarySyncStore(
+            LibrarySyncReducer.setStatusLocal(
+                LibrarySyncState(items = listOf(synced), deltaInitialized = true), "a", "movie", TrackingListStatus.COMPLETED, 50L
+            )
+        )
+        val remote = FakeLibrarySyncRemote()
+        LibrarySyncService(remote, local, authManagerCanSync()).syncFromRemote(profileId = 2).getOrThrow()
+
+        assertEquals("no full upsert", emptyList<SavedLibraryItem>(), remote.pushedItems)
+        assertEquals("status-only", listOf("a" to TrackingListStatus.COMPLETED), remote.statusPushes.map { it.id to it.status })
+        assertFalse(local.state.hasPendingMutations)
+    }
+
+    @Test
+    fun missingStatusRpcKeepsTheChangeLocalWithoutWedgingTheQueue() = runBlocking {
+        val synced = libraryItem("a").copy(status = TrackingListStatus.PLAN_TO_WATCH, statusUpdatedAt = 1L)
+        val withStatus = LibrarySyncReducer.setStatusLocal(
+            LibrarySyncState(items = listOf(synced), deltaInitialized = true), "a", "movie", TrackingListStatus.COMPLETED, 50L
+        )
+        val local = InMemoryLibrarySyncStore(LibrarySyncReducer.upsertLocal(withStatus, libraryItem("added"), nowEpochMs = 60L))
+        val remote = FakeLibrarySyncRemote(statusRpcAvailable = false)
+        val service = LibrarySyncService(remote, local, authManagerCanSync())
+
+        assertTrue("an old server is not a failed sync", service.syncFromRemote(profileId = 2).isSuccess)
+        assertEquals("the add still went out", listOf("added"), remote.pushedItems.map { it.id })
+        assertEquals("never a full-upsert fallback for the status", listOf("added"), remote.pushedItems.map { it.id })
+        assertEquals("upserts acknowledged", emptyList<LibrarySyncKey>(), local.state.pendingUpsertKeys)
+        assertEquals("status kept for later", listOf("a"), local.state.pendingStatusKeys.map { it.contentId })
+        assertEquals(TrackingListStatus.COMPLETED, local.state.items.first { it.id == "a" }.status)
+
+        remote.statusRpcAvailable = true
+        service.syncFromRemote(profileId = 2).getOrThrow()
+        assertEquals("delivered once the server has the RPC", listOf("a"), remote.statusPushes.map { it.id })
+        assertFalse(local.state.hasPendingMutations)
+    }
+
     private fun authManagerCanSync(): AuthManager =
         mockk(relaxed = true) { every { canSync } returns true }
 
@@ -249,11 +288,13 @@ private class InMemoryLibrarySyncStore(
 
     override suspend fun acknowledgePush(
         profileId: Int,
-        expectedMutationRevision: Long
+        expectedMutationRevision: Long,
+        statusDelivered: Boolean
     ): Boolean {
         val updated = LibrarySyncReducer.acknowledgePush(
             state = state,
-            expectedMutationRevision = expectedMutationRevision
+            expectedMutationRevision = expectedMutationRevision,
+            statusDelivered = statusDelivered
         ) ?: return false
         state = updated
         return true
@@ -264,10 +305,23 @@ private class FakeLibrarySyncRemote(
     private val snapshot: List<SavedLibraryItem> = emptyList(),
     private val cursor: Long = 0L,
     private val events: List<LibraryDeltaEvent> = emptyList(),
-    private val deleteFailure: Exception? = null
+    private val deleteFailure: Exception? = null,
+    /** False models a server without `sync_set_library_item_status` (before the backend deploy). */
+    var statusRpcAvailable: Boolean = true
 ) : LibrarySyncRemoteDataSource {
     val calls = mutableListOf<String>()
     val pushedItems = mutableListOf<SavedLibraryItem>()
+    val statusPushes = mutableListOf<SavedLibraryItem>()
+
+    override suspend fun setItemStatuses(
+        profileId: Int,
+        items: Collection<SavedLibraryItem>
+    ): Boolean {
+        calls += "status:$profileId"
+        if (!statusRpcAvailable) return false
+        statusPushes += items
+        return true
+    }
     val deletedKeys = mutableListOf<LibrarySyncKey>()
 
     override suspend fun pullSnapshot(

@@ -144,11 +144,19 @@ class LibrarySyncService @Inject constructor(
 
         val upsertItems = LibrarySyncReducer.pendingUpsertItems(state).filterNot { ServerItemRef.isServerId(it.id) }
         val deleteKeys = state.pendingDeleteKeys.filterNot { ServerItemRef.isServerId(it.contentId) }
+        val statusItems = LibrarySyncReducer.pendingStatusItems(state).filterNot { ServerItemRef.isServerId(it.id) }
         remoteDataSource.pushItems(profileId, upsertItems)
         remoteDataSource.deleteItems(profileId, deleteKeys)
+        // Status-only: never a full upsert (that would re-create an item deleted elsewhere). A server without the
+        // RPC keeps the changes local for a later sync; the adds and deletes above are still acknowledged.
+        val statusDelivered = statusItems.isEmpty() || remoteDataSource.setItemStatuses(profileId, statusItems)
+        if (!statusDelivered) {
+            Log.i(TAG, "Library status RPC not on this server yet; ${statusItems.size} status change(s) kept local")
+        }
         val acknowledged = localStore.acknowledgePush(
             profileId = profileId,
-            expectedMutationRevision = state.mutationRevision
+            expectedMutationRevision = state.mutationRevision,
+            statusDelivered = statusDelivered
         )
         if (!acknowledged) {
             Log.d(TAG, "Library mutations changed during push for profile $profileId")

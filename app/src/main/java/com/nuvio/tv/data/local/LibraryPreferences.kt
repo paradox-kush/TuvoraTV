@@ -42,6 +42,7 @@ class LibraryPreferences @Inject constructor(
     private val deltaCursorKey = longPreferencesKey("library_delta_cursor")
     private val deltaInitializedKey = booleanPreferencesKey("library_delta_initialized")
     private val pendingUpsertKeysKey = stringSetPreferencesKey("library_pending_upserts")
+    private val pendingStatusKeysKey = stringSetPreferencesKey("library_pending_statuses")
     private val pendingDeleteKeysKey = stringSetPreferencesKey("library_pending_deletes")
     private val mutationRevisionKey = longPreferencesKey("library_mutation_revision")
     private val snapshotVersionKey = intPreferencesKey("library_snapshot_version")
@@ -370,13 +371,15 @@ class LibraryPreferences @Inject constructor(
 
     override suspend fun acknowledgePush(
         profileId: Int,
-        expectedMutationRevision: Long
+        expectedMutationRevision: Long,
+        statusDelivered: Boolean
     ): Boolean {
         var acknowledged = false
         store(profileId).edit { preferences ->
             val updated = LibrarySyncReducer.acknowledgePush(
                 state = preferences.toLibrarySyncState(),
-                expectedMutationRevision = expectedMutationRevision
+                expectedMutationRevision = expectedMutationRevision,
+                statusDelivered = statusDelivered
             )
             if (updated != null) {
                 preferences.writeLibrarySyncState(updated)
@@ -394,6 +397,7 @@ class LibraryPreferences @Inject constructor(
                 deltaInitialized = this[deltaInitializedKey] ?: false,
                 pendingUpsertKeys = decodeSet(pendingUpsertKeysKey, LibrarySyncKey::class.java),
                 pendingDeleteKeys = decodeSet(pendingDeleteKeysKey, LibrarySyncKey::class.java),
+                pendingStatusKeys = decodeSet(pendingStatusKeysKey, LibrarySyncKey::class.java),
                 mutationRevision = this[mutationRevisionKey] ?: 0L,
                 snapshotVersion = this[snapshotVersionKey] ?: 0
             )
@@ -407,6 +411,7 @@ class LibraryPreferences @Inject constructor(
         this[deltaInitializedKey] = sanitized.deltaInitialized
         this[pendingUpsertKeysKey] = sanitized.pendingUpsertKeys.map(gson::toJson).toSet()
         this[pendingDeleteKeysKey] = sanitized.pendingDeleteKeys.map(gson::toJson).toSet()
+        this[pendingStatusKeysKey] = sanitized.pendingStatusKeys.map(gson::toJson).toSet()
         this[mutationRevisionKey] = sanitized.mutationRevision
         this[snapshotVersionKey] = sanitized.snapshotVersion
     }

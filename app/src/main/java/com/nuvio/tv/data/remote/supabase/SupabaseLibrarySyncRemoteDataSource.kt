@@ -4,6 +4,8 @@ import com.nuvio.tv.core.auth.AuthManager
 import com.nuvio.tv.core.sync.SyncClientIdentity
 import com.nuvio.tv.core.sync.library.LIBRARY_MUTATION_BATCH_SIZE
 import com.nuvio.tv.core.sync.library.LibrarySyncRemoteDataSource
+import com.nuvio.tv.core.sync.library.LibraryStatusPushOutcome
+import com.nuvio.tv.core.sync.library.LibraryStatusPushPolicy
 import com.nuvio.tv.core.sync.library.collectOffsetPages
 import com.nuvio.tv.core.sync.library.forEachMutationBatch
 import com.nuvio.tv.core.sync.putSyncOriginClientId
@@ -13,6 +15,7 @@ import com.nuvio.tv.domain.model.LibrarySyncKey
 import com.nuvio.tv.domain.model.PosterShape
 import com.nuvio.tv.domain.model.SavedLibraryItem
 import io.github.jan.supabase.postgrest.Postgrest
+import io.github.jan.supabase.postgrest.exception.PostgrestRestException
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -121,6 +124,32 @@ class SupabaseLibrarySyncRemoteDataSource @Inject constructor(
         }
     }
 
+    override suspend fun setItemStatuses(
+        profileId: Int,
+        items: Collection<SavedLibraryItem>
+    ): Boolean {
+        val sendable = LibraryStatusPushPolicy.statusPushItems(items)
+        if (sendable.isEmpty()) return true
+        var supported = true
+        forEachMutationBatch(sendable, LIBRARY_MUTATION_BATCH_SIZE) { batch ->
+            if (!supported) return@forEachMutationBatch
+            val params = buildJsonObject {
+                put("p_profile_id", profileId)
+                put("p_items", json.encodeToJsonElement(batch.mapNotNull(SavedLibraryItem::toStatusDto)))
+                putSyncOriginClientId(syncClientIdentity)
+            }
+            try {
+                withJwtRefreshRetry {
+                    postgrest.rpc("sync_set_library_item_status", params)
+                }
+            } catch (error: PostgrestRestException) {
+                val outcome = LibraryStatusPushPolicy.classifyFailure(error.code, error.statusCode) ?: throw error
+                if (outcome == LibraryStatusPushOutcome.Unsupported) supported = false
+            }
+        }
+        return supported
+    }
+
     private suspend fun <T> withJwtRefreshRetry(block: suspend () -> T): T {
         return try {
             block()
@@ -210,6 +239,14 @@ private data class LibraryMutationDto(
 )
 
 @Serializable
+private data class LibraryStatusDto(
+    @SerialName("content_id") val contentId: String,
+    @SerialName("content_type") val contentType: String,
+    val status: String,
+    @SerialName("status_updated_at") val statusUpdatedAt: Long
+)
+
+@Serializable
 private data class LibraryDeleteDto(
     @SerialName("content_id") val contentId: String,
     @SerialName("content_type") val contentType: String
@@ -248,9 +285,15 @@ private fun SavedLibraryItem.toMutationDto(): LibraryMutationDto {
         genres = genres,
         addonBaseUrl = addonBaseUrl,
         addedAt = addedAt,
-        status = status?.wireValue,
-        statusUpdatedAt = status?.let { statusUpdatedAt }
+        // A live channel never carries a status (backend contract); the server ignores none it is not sent.
+        status = LibraryStatusPushPolicy.wireStatus(this)?.wireValue,
+        statusUpdatedAt = LibraryStatusPushPolicy.wireStatus(this)?.let { statusUpdatedAt }
     )
+}
+
+private fun SavedLibraryItem.toStatusDto(): LibraryStatusDto? {
+    val status = LibraryStatusPushPolicy.wireStatus(this) ?: return null
+    return LibraryStatusDto(contentId = id, contentType = type, status = status.wireValue, statusUpdatedAt = statusUpdatedAt)
 }
 
 private fun LibrarySyncKey.toDeleteDto(): LibraryDeleteDto {

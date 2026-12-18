@@ -393,6 +393,11 @@ class LibraryRepositoryImpl @Inject constructor(
         if (changed) triggerRemoteSync(profileId)
     }
 
+    /**
+     * Automatic statuses (LibraryStatusAutomation) queue status-only changes (LibrarySyncReducer.setStatusLocal), sent
+     * through `sync_set_library_item_status`: they update existing server rows only, so they cannot re-create an
+     * item another device deleted, and a remote delete drops them. Never a full-item upsert.
+     */
     override suspend fun applyAutomaticStatusChanges(profileId: Int, changes: List<LibraryStatusChange>) {
         if (libraryPreferences.applyStatusChanges(changes, profileId)) triggerRemoteSync(profileId)
     }

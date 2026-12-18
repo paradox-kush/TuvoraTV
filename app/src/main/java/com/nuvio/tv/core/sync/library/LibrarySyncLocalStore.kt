@@ -22,8 +22,10 @@ interface LibrarySyncLocalStore {
 
     suspend fun queueAllItemsForPush(profileId: Int): LibrarySyncState
 
+    /** [statusDelivered] false keeps the status-only changes queued (the server has no status RPC yet). */
     suspend fun acknowledgePush(
         profileId: Int,
-        expectedMutationRevision: Long
+        expectedMutationRevision: Long,
+        statusDelivered: Boolean = true
     ): Boolean
 }

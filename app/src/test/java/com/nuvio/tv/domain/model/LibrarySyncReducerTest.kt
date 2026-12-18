@@ -262,7 +262,9 @@ class LibrarySyncReducerTest {
 
         assertEquals(TrackingListStatus.DROPPED, result.items.single().status)
         assertEquals(20L, result.items.single().statusUpdatedAt)
-        assertEquals(listOf("show"), result.pendingUpsertKeys.map { it.contentId })
+        // Status sync contract (2026-12-18): a status change on a synced item is status-only, never a full upsert.
+        assertEquals(listOf("show"), result.pendingStatusKeys.map { it.contentId })
+        assertEquals(emptyList<LibrarySyncKey>(), result.pendingUpsertKeys)
         assertEquals(5L, result.mutationRevision)
     }
 
@@ -302,11 +304,18 @@ class LibrarySyncReducerTest {
 
         val result = LibrarySyncReducer.applyDelta(
             state,
-            listOf(LibraryDeltaEvent(1L, "upsert", libraryItem("show", status = TrackingListStatus.COMPLETED, statusUpdatedAt = 3L)))
+            listOf(LibraryDeltaEvent(1L, "upsert", libraryItem("show", status = TrackingListStatus.COMPLETED, statusUpdatedAt = 7L)))
         )
 
         assertEquals(TrackingListStatus.COMPLETED, result.state.items.single().status)
-        assertEquals(3L, result.state.items.single().statusUpdatedAt)
+        assertEquals(7L, result.state.items.single().statusUpdatedAt)
+
+        // Last writer wins on the status clock (status sync contract): an older remote status never replaces it.
+        val older = LibrarySyncReducer.applyDelta(
+            state,
+            listOf(LibraryDeltaEvent(1L, "upsert", libraryItem("show", status = TrackingListStatus.COMPLETED, statusUpdatedAt = 3L)))
+        )
+        assertEquals(TrackingListStatus.ON_HOLD to 5L, older.state.items.single().let { it.status to it.statusUpdatedAt })
     }
 
     @Test
@@ -333,9 +342,11 @@ class LibrarySyncReducerTest {
         val a = result.items.first { it.id == "a" }
         val b = result.items.first { it.id == "b" }
         assertEquals(TrackingListStatus.COMPLETED to 200L, a.status to a.statusUpdatedAt)
-        assertEquals(1L, a.addedAt)
+        // Only a status is pending (status-only path), so the server's row is authoritative for everything else.
+        assertEquals(9L, a.addedAt)
         assertEquals(TrackingListStatus.DROPPED to 300L, b.status to b.statusUpdatedAt)
-        assertEquals(setOf("a", "b"), result.pendingUpsertKeys.mapTo(mutableSetOf()) { it.contentId })
+        assertEquals("a newer remote status leaves nothing to send for a", setOf("b"), result.pendingStatusKeys.mapTo(mutableSetOf()) { it.contentId })
+        assertEquals(emptyList<LibrarySyncKey>(), result.pendingUpsertKeys)
     }
 
     @Test
