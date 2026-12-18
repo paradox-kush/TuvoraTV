@@ -1154,6 +1154,7 @@ class MetaDetailsViewModel @Inject constructor(
             initialNextToWatch = cachedNextToWatch,
             cachedMdbListRatings = cachedMdbListRatings
         )
+        requestProviderTail()   // B340
 
         val contentId = _effectiveContentId.value
 
@@ -1864,6 +1865,42 @@ class MetaDetailsViewModel @Inject constructor(
 
     internal fun selectEntryEpisodeSeason(season: Int) {
         selectSeason(season, SeasonSelectionMode.ENTRY_EPISODE)
+    }
+
+    /**
+     * B340 (fork): a daily soap's metadata stops long before the playlist does, so episodes a playlist carries past
+     * the last listed one are appended once they arrive ([com.nuvio.tv.core.contracts.EpisodeTailAccess]). Additive
+     * and late: the metadata's own list is already on screen, and nothing changes if another title replaced it.
+     */
+    private fun requestProviderTail() {
+        val meta = _uiState.value.meta ?: return
+        if (isServerItem || meta.videos.isEmpty() || !isSeriesLikeType(meta.apiType, includeAnime = false)) return
+        viewModelScope.launch {
+            val extra = try {
+                kotlinx.coroutines.withContext(Dispatchers.IO) { com.nuvio.tv.core.contracts.EpisodeTailAccess.tailEpisodes(meta) }
+            } catch (c: CancellationException) {
+                throw c
+            } catch (t: Throwable) {
+                Log.w(TAG, "tailEpisodes failed: ${t.javaClass.simpleName}")
+                return@launch
+            }
+            if (extra.isEmpty()) return@launch
+            _uiState.update { state ->
+                val shown = state.meta ?: return@update state
+                if (shown.id != meta.id) return@update state
+                val videos = com.nuvio.tv.core.contracts.EpisodeTailAccess.merged(shown.videos, extra)
+                if (videos.size == shown.videos.size) return@update state
+                val updated = shown.copy(videos = videos)
+                val seasons = videos.filter { it.season != null || it.episode != null }.map { it.season ?: 0 }.distinct().sorted()
+                val keptRange = state.selectedEpisodeRange
+                val withEpisodes = state.copy(meta = updated, seasons = seasons)
+                    .withEpisodesForSeason(getEpisodesForSeason(updated, state.selectedSeason))
+                // Keep the range the viewer was looking at; the added episodes only add ranges after it.
+                val bucket = withEpisodes.episodeRanges.firstOrNull { it.label == keptRange }
+                if (bucket == null) withEpisodes
+                else withEpisodes.copy(selectedEpisodeRange = bucket.label, episodesForSeason = withEpisodes.allEpisodesForSeason.sliceForBucket(bucket))
+            }
+        }
     }
 
     private fun selectSeason(season: Int, mode: SeasonSelectionMode = SeasonSelectionMode.MANUAL) {

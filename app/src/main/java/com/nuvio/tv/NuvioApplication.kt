@@ -100,6 +100,7 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory, Configurat
     @Inject lateinit var profileDataStoreFactory: com.nuvio.tv.data.local.ProfileDataStoreFactory
     @Inject lateinit var simklAnimeIdPreferenceHolder: dagger.Lazy<SimklAnimeIdPreferenceHolder>
     @Inject lateinit var xtreamIptvSearchProvider: dagger.Lazy<com.nuvio.tv.core.iptv.XtreamIptvSearchProvider>
+    @Inject lateinit var iptvEpisodeTailSource: dagger.Lazy<com.nuvio.tv.core.iptv.IptvEpisodeTailSource>
     @Inject lateinit var serverUserStateProjection: dagger.Lazy<ServerUserStateProjection>
     @Inject lateinit var serverTrust: com.nuvio.tv.data.mediaserver.ServerTrust
     @Inject lateinit var serverRepository: dagger.Lazy<com.nuvio.tv.data.mediaserver.ServerRepository>
@@ -220,6 +221,11 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory, Configurat
         // The search provider is built on its first use, not here (its graph is the IPTV index + overlay).
         com.nuvio.tv.core.iptv.IptvSourceRegistrations.register(
             com.nuvio.tv.core.iptv.LazyIptvSearchProvider { xtreamIptvSearchProvider.get() }
+        )
+        // B340: playlist episodes past a series' metadata, built on first use like the search provider.
+        com.nuvio.tv.core.contracts.EpisodeTailSourceRegistry.register(
+            com.nuvio.tv.core.iptv.IptvSourceRegistrations.NAME,
+            com.nuvio.tv.core.iptv.LazyEpisodeTailSource { iptvEpisodeTailSource.get() }
         )
         // Resolve the memory tier once, before anything sizes a cache from it.
         com.nuvio.tv.core.memory.AndroidMemoryTierProbe.tier(this)

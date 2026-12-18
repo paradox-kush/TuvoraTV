@@ -62,6 +62,10 @@ object SetupCode {
         val hasSeparatedPrefix = upper.startsWith(PREFIX) && upper.length > PREFIX.length &&
             (upper[PREFIX.length].isWhitespace() || upper[PREFIX.length] == '-')
         if (hasSeparatedPrefix || (s.length == LENGTH + PREFIX.length && s.startsWith(PREFIX))) s = s.drop(PREFIX.length)
+        // B342: typed key by key, the field shows its own "TUV-" lead after the first key, so the person's own
+        // "TUV-" arrives as code characters. Past twelve, a leading "TUV" is that typed prefix: a real code is
+        // exactly twelve, so it never reaches this.
+        if (s.length > LENGTH && s.startsWith(PREFIX)) s = s.drop(PREFIX.length)
         s = s.take(LENGTH)
         if (s.isEmpty()) return ""
         return (listOf(PREFIX) + s.chunked(4)).joinToString("-")

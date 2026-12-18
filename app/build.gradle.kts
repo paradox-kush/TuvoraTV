@@ -575,10 +575,13 @@ val forkedMedia3Hashes = mapOf(
     "lib-decoder-ffmpeg-release.aar" to "8fde3ac3d0269571e6df14bd5ea9606fbd8c87bd8f39a2a386031d3b3785fcef",
 )
 
-// Sync 16 (2026-11-19): libmpv is the stock Maven artifact (io.github.abdallahmehiz:mpv-android-lib, resolved and
-// verified by Gradle), so there is no vendored fork AAR to pin. The patched 0.1.12 fork (presented-frame counter,
-// affirmative surface/destroy results) was retired; see playback-provenance/README.md.
-val forkedMpvHashes = emptyMap<String, String>()
+// Sync 16 (2026-11-19) moved libmpv to the stock Maven artifact (io.github.abdallahmehiz:mpv-android-lib) and
+// retired the patched 0.1.12 fork; see playback-provenance/README.md. 2026-12-18: the stock 0.2.2 AAR is vendored
+// again with only libavcodec rebuilt (native/mpv-ffmpeg), so it is pinned here.
+val forkedMpvHashes = mapOf(
+    // native/mpv-ffmpeg/build.sh output; the stock 0.2.2 AAR with a patched libavcodec (TV-R).
+    "mpv-android-lib-0.2.2-tuvora1.aar" to "30abc0372541706a08ab8b90ec76b327bfff5d09d062bf767158f175ceff4703",
+)
 
 val verifyPlaybackEngineArtifacts by tasks.registering {
     group = "verification"
@@ -826,7 +829,14 @@ dependencies {
     implementation("androidx.media3:media3-effect:$approvedMedia3Version")
     // Local nextlib-mediainfo fork (static FFmpeg; no libav*.so in final AAR)
     implementation(files("libs/nextlib-mediainfo-local.aar"))
-    implementation("io.github.abdallahmehiz:mpv-android-lib:0.2.2")
+    // libmpv: mpv-android-lib 0.2.2 with libavcodec rebuilt from the same FFmpeg commit plus one fix
+    // (Sentry TUVORA-ANDROID-TV-R: hevc_mediacodec aborted on HEVC live TS with in-band parameter sets).
+    // ARM only. Rebuild recipe and test: native/mpv-ffmpeg/README.md. Pinned in forkedMpvHashes.
+    implementation(files("libs/mpv-android-lib-0.2.2-tuvora1.aar"))
+    // What the Maven module declared, so the resolved runtime classpath is unchanged.
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+    implementation("androidx.appcompat:appcompat:1.7.1")
+    implementation("org.jetbrains.kotlinx:atomicfu:0.27.0")
     implementation("dev.chrisbanes.haze:haze-android:1.7.2") {
         exclude(group = "org.jetbrains.compose.ui")
         exclude(group = "org.jetbrains.compose.foundation")

@@ -75,6 +75,23 @@ class SetupCodeTest {
         assertEquals("TUV-ABCD-EFGH-JKMN", SetupCode.liveFormat("TUVABCDEFGHJKMN"))
     }
 
+    /** What the field holds after each key, as the entry screen feeds it back through [SetupCode.liveFormat]. */
+    private fun typeKeyByKey(keys: String): String = keys.fold("") { field, key -> SetupCode.liveFormat(field + key) }
+
+    @Test
+    fun `typing the printed code key by key does not swallow it into the field's own prefix B342`() {
+        assertEquals("TUV-YZCQ-8P22-H9S2", typeKeyByKey("TUV-YZCQ-8P22-H9S2"))
+        assertEquals("TUV-YZCQ-8P22-H9S2", typeKeyByKey("tuv yzcq 8p22 h9s2"))
+        assertEquals("TUV-YZCQ-8P22-H9S2", typeKeyByKey("TUVYZCQ8P22H9S2"))
+        assertEquals("TUV-YZCQ-8P22-H9S2", typeKeyByKey("YZCQ8P22H9S2"))
+    }
+
+    @Test
+    fun `typing key by key keeps a real code that starts with TUV B342`() {
+        assertEquals("TUV-TUVW-XYZ2-3456", typeKeyByKey("TUVWXYZ23456"))
+        assertEquals("TUV-TUVW-XYZ2-3456", typeKeyByKey("TUV-TUVW-XYZ2-3456"))
+    }
+
     @Test
     fun `live format keeps a bare TUV start as code characters and caps at twelve`() {
         assertEquals("TUV-TUVW", SetupCode.liveFormat("TUVW"))
