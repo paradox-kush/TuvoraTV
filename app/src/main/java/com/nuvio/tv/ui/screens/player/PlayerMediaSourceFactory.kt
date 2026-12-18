@@ -286,7 +286,7 @@ internal class PlayerMediaSourceFactory(private val context: Context) {
         parallelStartupPrefetchUnlocked.set(!useChunkSessionSource)
         val networkProgressiveFactory: DataSource.Factory = if (useChunkSessionSource) {
             val sessionConnections = parallelConnectionCount
-            val chunkClient = playbackDns?.let { playbackHttpClient.newBuilder().dns(it).build() } ?: playbackHttpClient
+            val chunkClient = playbackDns?.let { PlayerPlaybackNetworking.withPlaylistDns(playbackHttpClient, it) } ?: playbackHttpClient
             val okHttpFactory = OkHttpDataSource.Factory(chunkClient).apply {
                 setDefaultRequestProperties(sanitizedHeaders)
                 if (sanitizedHeaders.none { it.key.equals("User-Agent", ignoreCase = true) }) {

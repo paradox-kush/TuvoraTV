@@ -121,4 +121,36 @@ class SingleUseReplayWiringTest {
         assertTrue("the bar ignores LEFT/RIGHT when not seekable", screen.contains("if (!seekable) return@onPreviewKeyEvent true"))
         assertTrue("and says why", screen.contains("R.string.player_replay_not_seekable"))
     }
+
+    /**
+     * Sync 21: the shared playback client carries upstream's HTTP/2 fallback with `singleUseLink=false` and
+     * `playlistDnsInUse=false`. Its retry repeats the request (a second use of a single-use URL) through a client
+     * that resolves with the system DNS (bypassing a playlist's DoH). Only a caller with proxy headers got the
+     * guarded outer interceptor, so a plain single-use or playlist-DNS stream kept the unguarded one.
+     */
+    @Test
+    fun `a single-use or playlist-DNS client carries no HTTP-2 fallback`() {
+        val doh = okhttp3.Dns { host -> okhttp3.Dns.SYSTEM.lookup(host) }
+        val proxy = mapOf("X-Addon" to "1")
+        assertTrue("a plain add-on stream keeps upstream's 426 fallback",
+            PlayerPlaybackNetworking.hasHttp2Fallback(PlayerPlaybackNetworking.createHttpClient()))
+        assertFalse("single-use link",
+            PlayerPlaybackNetworking.hasHttp2Fallback(PlayerPlaybackNetworking.createHttpClient(singleUseLink = true)))
+        assertFalse("single-use link with proxy headers",
+            PlayerPlaybackNetworking.hasHttp2Fallback(PlayerPlaybackNetworking.createHttpClient(defaultHeaders = proxy, singleUseLink = true)))
+        assertFalse("playlist DNS",
+            PlayerPlaybackNetworking.hasHttp2Fallback(PlayerPlaybackNetworking.createHttpClient(dns = doh)))
+        assertFalse("playlist DNS with proxy headers",
+            PlayerPlaybackNetworking.hasHttp2Fallback(PlayerPlaybackNetworking.createHttpClient(defaultHeaders = proxy, dns = doh)))
+        assertFalse("the parallel-chunk client on a playlist DNS",
+            PlayerPlaybackNetworking.hasHttp2Fallback(
+                PlayerPlaybackNetworking.withPlaylistDns(PlayerPlaybackNetworking.playbackHttpClient, doh)))
+    }
+
+    @Test
+    fun `the parallel-chunk client takes the playlist resolver through the stripping helper`() {
+        val factory = source("PlayerMediaSourceFactory.kt")
+        assertTrue(factory.contains("PlayerPlaybackNetworking.withPlaylistDns(playbackHttpClient, it)"))
+        assertFalse("no bare .dns() on the chunk client", factory.contains("playbackHttpClient.newBuilder().dns("))
+    }
 }

@@ -1,6 +1,8 @@
 package com.nuvio.tv.core.player
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class Http2RetryPolicyTest {
@@ -45,5 +47,12 @@ class Http2RetryPolicyTest {
         assertEquals("cleartext", false, allowed(https = false))
         assertEquals("no host", false, allowed(host = null))
         assertEquals("blank host", false, allowed(host = "  "))
+    }
+
+    @Test
+    fun `only a plain stream's client may carry the fallback at all`() {
+        assertTrue("add-on / CDN", Http2RetryPolicy.clientMayCarryFallback(singleUseLink = false, playlistDnsInUse = false))
+        assertFalse("single-use link", Http2RetryPolicy.clientMayCarryFallback(singleUseLink = true, playlistDnsInUse = false))
+        assertFalse("playlist DNS", Http2RetryPolicy.clientMayCarryFallback(singleUseLink = false, playlistDnsInUse = true))
     }
 }

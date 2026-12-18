@@ -27,4 +27,11 @@ object Http2RetryPolicy {
         if (isPanelHost(normalized) || isMediaServerHost(normalized)) return false
         return true
     }
+
+    /**
+     * Whether a playback client may carry the HTTP/2 fallback at all. Not for a single-use link (the retry is a
+     * second use) nor on a playlist's own DNS (the retry client resolves with the system DNS). Sync 21.
+     */
+    fun clientMayCarryFallback(singleUseLink: Boolean, playlistDnsInUse: Boolean): Boolean =
+        !singleUseLink && !playlistDnsInUse
 }

@@ -384,6 +384,21 @@ internal object PlayerPlaybackNetworking {
         return builder.build()
     }
 
+    /** True when any HTTP/2 fallback (base or caller-scoped) rides on [client]. For the wiring tests. */
+    internal fun hasHttp2Fallback(client: OkHttpClient): Boolean =
+        client.interceptors.any { it is Http2FallbackInterceptor }
+
+    /**
+     * [client] resolving through an IPTV playlist's own [dns] (the parallel-chunk client). Its HTTP/2 fallbacks are
+     * stripped: their retry clients resolve with the default DNS, so a retry would bypass the playlist's resolver.
+     */
+    internal fun withPlaylistDns(client: OkHttpClient, dns: okhttp3.Dns): OkHttpClient =
+        client.newBuilder().dns(dns).withoutHttp2Fallback().build()
+
+    private fun OkHttpClient.Builder.withoutHttp2Fallback(): OkHttpClient.Builder = apply {
+        interceptors().removeAll { it is Http2FallbackInterceptor }
+    }
+
     internal fun withHttp2On403Fallback(
         http1Client: OkHttpClient,
         singleUseLink: Boolean = false,
@@ -419,6 +434,11 @@ internal object PlayerPlaybackNetworking {
         ) {
             builder.interceptors().removeAll { it is UserAgentFallbackInterceptor }
         }
+        // Fork (sync 21): the shared client's base HTTP/2 fallback is built unguarded (singleUseLink=false,
+        // playlistDnsInUse=false). Its retry repeats the request (a second use of a single-use link) through a
+        // client on the system DNS (bypassing the playlist's DoH). Such a stream gets no HTTP/2 fallback at all.
+        val mayCarryHttp2Fallback = Http2RetryPolicy.clientMayCarryFallback(singleUseLink = singleUseLink, playlistDnsInUse = dns != null)
+        if (!mayCarryHttp2Fallback) builder.withoutHttp2Fallback()
         if (useLongReadTimeout) {
             builder.readTimeout(LOOPBACK_READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
         }
@@ -440,7 +460,7 @@ internal object PlayerPlaybackNetworking {
         val http1Client = builder
             .let { NuvioExoPlayerPerformanceHelper.applyNetworkOptimizations(it) }
             .build()
-        if (proxyHeaders.isEmpty()) return http1Client
+        if (proxyHeaders.isEmpty() || !mayCarryHttp2Fallback) return http1Client
 
         return withHttp2On403Fallback(http1Client, singleUseLink, playlistDnsInUse = dns != null)
     }
