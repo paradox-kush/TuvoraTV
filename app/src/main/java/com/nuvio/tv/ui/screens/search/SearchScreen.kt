@@ -130,7 +130,6 @@ import com.nuvio.tv.R
 
 /** Skeleton rows shown while a search is pending, matching the two mobile renders. */
 private const val SEARCH_SKELETON_ROW_COUNT = 2
-private const val IME_FOCUS_RESET_WINDOW_MS = 500L
 
 private val NAVIGATION_KEYS = setOf(
     KeyEvent.KEYCODE_DPAD_UP,
@@ -1434,7 +1433,7 @@ private fun SearchInputField(
         // The Leanback IME restarts its input session when the field regains focus or is selected
         // again, and within milliseconds reports an empty value that nobody typed. Such an edit
         // is dropped so the query survives.
-        var focusGainedAtMs by remember { mutableLongStateOf(Long.MIN_VALUE) }
+        var focusGainedAtMs by remember { mutableLongStateOf(SearchImeResetGuard.NEVER_FOCUSED) }
 
         // Hold the TextFieldValue here instead of using the String overload. That overload starts
         // its selection at 0 whenever the field is recreated, which happens each time this
@@ -1450,8 +1449,12 @@ private fun SearchInputField(
         OutlinedTextField(
             value = fieldValue,
             onValueChange = { newValue ->
-                val isImeResetOnFocus = newValue.text.isEmpty() && fieldValue.text.isNotEmpty() &&
-                    SystemClock.uptimeMillis() - focusGainedAtMs < IME_FOCUS_RESET_WINDOW_MS
+                val isImeResetOnFocus = SearchImeResetGuard.isImeResetOnFocus(
+                    newText = newValue.text,
+                    currentText = fieldValue.text,
+                    nowMs = SystemClock.uptimeMillis(),
+                    focusGainedAtMs = focusGainedAtMs
+                )
                 if (!isImeResetOnFocus) {
                     fieldValue = newValue
                     if (newValue.text != query) onQueryChanged(newValue.text)
