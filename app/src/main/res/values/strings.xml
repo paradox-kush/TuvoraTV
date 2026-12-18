@@ -3170,6 +3170,7 @@
     <string name="player_error_stream_rate_limited">\n\nToo many requests to the stream source. Wait a moment and try again.</string>
     <string name="player_error_stream_unavailable">\n\nThe stream server is currently unavailable. Try a different source.</string>
     <string name="player_error_source_invalid_content">Source error: The stream source returned invalid or unplayable content. The link may have expired or the server returned an error page instead of video.\n\nTry a different source. [%1$s]</string>
+    <string name="player_error_source_not_media">This source sent a web page instead of video. The link may have expired. Retry, or pick another source.</string>
     <string name="player_error_decoder">Decoder error</string>
     <string name="player_error_unsupported_format">This stream uses a format your device may not support. Try a different source. [%1$s]</string>
     <string name="player_error_initialize_failed">Failed to initialize player</string>
@@ -3330,6 +3331,8 @@
     <string name="network_fast_error_token_missing">fast.com: token not found in bundle</string>
 
     <!-- Torrent service errors -->
+    <string name="torrent_error_no_peers">No one is sharing this torrent right now, so it could not start. Retry, or pick another source.</string>
+    <string name="torrent_error_stalled">This torrent stopped sending data before it could start. Retry, or pick another source.</string>
     <string name="torrent_error_start_timeout">Torrent stream did not start within %1$ds</string>
 
     <!-- Player runtime: stream / external link errors -->

@@ -105,4 +105,16 @@ class TelemetryPolicyTest {
         assertEquals("dropped", Action.COUNT, decide("sports_alert", "outcome" to "dropped", "reason" to "quiet_hours").action)
         assertEquals("no reason", Action.COUNT, decide("sports_alert", "outcome" to "dropped").action)
     }
+
+    /** Torrent start outcomes: a start that played is a rate; a torrent nobody shares or that stalls is sent. */
+    @Test
+    fun torrentStartFailuresAreSentAndLoadsCounted() {
+        assertEquals("loaded torrent", Action.COUNT, decide("torrent_start", "outcome" to "loaded").action)
+        for (outcome in listOf("no_peers", "stalled")) {
+            val d = decide("torrent_start", "outcome" to outcome)
+            assertEquals("torrent_start $outcome", Action.SEND, d.action)
+            assertTrue("trail attached for $outcome", d.withTrail)
+            assertEquals("playback area", DiagArea.PLAYBACK, d.area)
+        }
+    }
 }

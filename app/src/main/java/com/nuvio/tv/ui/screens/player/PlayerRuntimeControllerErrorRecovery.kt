@@ -82,6 +82,8 @@ internal fun PlayerRuntimeController.attemptStartupRecovery(
  * Decoder-init and DRM errors are considered fatal.
  */
 internal fun isRetryablePlaybackError(error: PlaybackException): Boolean {
+    // 12-18: a page instead of media answers the same on every request; re-asking only adds wait.
+    if (error.isNotMediaAnswer()) return false
     return when (error.errorCode) {
         // --- Source / IO errors (the 2xxx range) ---
         PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
@@ -185,6 +187,9 @@ internal fun httpStatusExplanation(context: android.content.Context, code: Int):
     }
 }
 
+/** The VOD source answered with a page instead of media ([NotMediaResponseException]). */
+internal fun PlaybackException.isNotMediaAnswer(): Boolean = findCause<NotMediaResponseException>() != null
+
 internal fun PlaybackException.findInvalidResponseCodeException(): HttpDataSource.InvalidResponseCodeException? {
     var current: Throwable? = cause
     while (current != null) {
@@ -209,6 +214,11 @@ internal fun PlaybackException.toDisplayMessage(context: android.content.Context
             append(" [$errorCodeName]")
             append(providerHint)
         }
+    }
+
+    // 12-18: the source answered with a web page (or an empty page), not video (NotMediaGuardDataSource).
+    if (isNotMediaAnswer()) {
+        return context.getString(com.nuvio.tv.R.string.player_error_source_not_media)
     }
 
     // Check for unrecognized format (provider returned non-video content)
