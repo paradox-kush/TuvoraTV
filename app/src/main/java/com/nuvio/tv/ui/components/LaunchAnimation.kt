@@ -29,11 +29,6 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ShaderBrush
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
@@ -53,8 +48,6 @@ import com.airbnb.lottie.LottieCompositionFactory
 import com.airbnb.lottie.LottieDrawable
 import com.nuvio.tv.R
 import com.nuvio.tv.ui.theme.NuvioTheme
-import com.nuvio.tv.ui.theme.accentBrush
-import kotlin.math.roundToInt
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -68,7 +61,7 @@ private val OpeningSize = 220.dp
 private val WordmarkSize = 352.dp
 private val SpinnerOffset = 96.dp
 private const val OPENING_HOLD_MS = 350L
-private const val WORDMARK_REVEAL = 0.42f
+private const val WORDMARK_REVEAL = LaunchIntroPolicy.WORDMARK_REVEAL_PROGRESS
 
 internal class LaunchAnimationState(@param:RawRes val resource: Int, @param:DrawableRes val icon: Int) {
     val windowEntered = CompletableDeferred<Unit>()
@@ -76,9 +69,10 @@ internal class LaunchAnimationState(@param:RawRes val resource: Int, @param:Draw
 }
 
 /**
- * The launch splash. Once its surface shows the first frame, [LaunchAnimationPlayer] draws everything,
- * including the loading spinner and the fade-out when [fadingOut] turns true. The Compose icon and
- * spinner below are only visible before that, or if the animation fails to load.
+ * The launch splash (DR-63). Once its surface shows the first frame, [LaunchAnimationPlayer] draws everything:
+ * the intro, then the glow loop as the only loading cue, and the fade-out when [fadingOut] turns true, on
+ * whatever frame it is on. The Compose icon below is only visible before that; the Compose spinner only if the
+ * animation fails to load (no animation plays, so the standard indicator shows).
  */
 @Composable
 internal fun LaunchAnimation(state: LaunchAnimationState, fadingOut: Boolean, modifier: Modifier = Modifier) {
@@ -106,12 +100,9 @@ private fun SurfaceLaunchAnimation(state: LaunchAnimationState, fadingOut: Boole
     val context = LocalContext.current
     val background = colorResource(R.color.splash_background)
     val density = LocalDensity.current
-    val spinnerSize = NuvioTheme.spacing.xxxl
-    val spinnerBrush = NuvioTheme.palette.accentBrush()
     var surfaceShowing by remember { mutableStateOf(false) }
     var surfaceFailed by remember { mutableStateOf(false) }
     val player = remember(state) {
-        val spinnerPx = with(density) { spinnerSize.toPx() }
         LaunchAnimationPlayer(
             context = context,
             resource = state.resource,
@@ -119,13 +110,14 @@ private fun SurfaceLaunchAnimation(state: LaunchAnimationState, fadingOut: Boole
             sizePx = with(density) { WordmarkSize.roundToPx() },
             openingScale = OpeningSize / WordmarkSize,
             revealFraction = WORDMARK_REVEAL,
-            spinner = LaunchAnimationPlayer.Spinner(spinnerPx, with(density) { SpinnerOffset.toPx() }),
             onFirstFrame = { surfaceShowing = true }
         )
     }
-    DisposableEffect(player) { onDispose { player.release() } }
-    LaunchedEffect(player, spinnerBrush) {
-        player.setSpinnerBrush(spinnerBrush, with(density) { spinnerSize.toPx() })
+    DisposableEffect(player) {
+        onDispose {
+            player.release()
+            state.playing = false
+        }
     }
 
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -148,7 +140,11 @@ private fun SurfaceLaunchAnimation(state: LaunchAnimationState, fadingOut: Boole
         state.playing = false
     }
     LaunchedEffect(fadingOut) {
-        if (fadingOut) player.fadeOut()
+        // Content won (DR-63): leave now, mid-intro or mid-loop. The intro no longer holds input either.
+        if (fadingOut) {
+            player.fadeOut()
+            state.playing = false
+        }
     }
 
     // Compose must stay transparent under a visible surface, or the overlay's own fade would
@@ -184,7 +180,7 @@ private fun SurfaceLaunchAnimation(state: LaunchAnimationState, fadingOut: Boole
             modifier = Modifier.offset(y = SpinnerOffset),
             enter = fadeIn(tween(delayMillis = 400))
         ) {
-            LoadingIndicator(modifier = Modifier.size(spinnerSize))
+            LoadingIndicator(modifier = Modifier.size(NuvioTheme.spacing.xxxl))
         }
     }
 }
@@ -224,11 +220,22 @@ private fun WindowLaunchAnimation(state: LaunchAnimationState, modifier: Modifie
         withTimeoutOrNull(500) { state.windowEntered.await() }
         val loadedComposition = loaded.await()
         opening.join()
-        if (loadedComposition != null) {
-            progress.animateTo(1f, tween(loadedComposition.duration.roundToInt(), easing = LinearEasing))
+        if (loadedComposition == null) {
+            state.playing = false
+            return@LaunchedEffect
         }
+        progress.animateTo(
+            LaunchIntroPolicy.INTRO_END_PROGRESS,
+            tween(LaunchIntroPolicy.INTRO_MILLIS, easing = LinearEasing)
+        )
         state.playing = false
+        // DR-63: still loading, so loop until the splash leaves composition. Frame 156 equals frame 60.
+        while (true) {
+            progress.snapTo(LaunchIntroPolicy.INTRO_END_PROGRESS)
+            progress.animateTo(1f, tween(LaunchIntroPolicy.LOOP_MILLIS, easing = LinearEasing))
+        }
     }
+    DisposableEffect(state) { onDispose { state.playing = false } }
 
     Box(
         modifier = modifier.fillMaxSize().background(colorResource(R.color.splash_background)),
@@ -259,18 +266,13 @@ private fun WindowLaunchAnimation(state: LaunchAnimationState, modifier: Modifie
                     }
             )
         }
+        // The loop is the loading cue; the indicator shows only when the animation failed to load.
         AnimatedVisibility(
-            visible = !state.playing,
+            visible = composition == null && !state.playing,
             modifier = Modifier.offset(y = SpinnerOffset),
             enter = fadeIn(tween(delayMillis = 400))
         ) {
             LoadingIndicator(modifier = Modifier.size(NuvioTheme.spacing.xxxl))
         }
     }
-}
-
-private fun LaunchAnimationPlayer.setSpinnerBrush(brush: Brush, sizePx: Float) = when (brush) {
-    is ShaderBrush -> setSpinnerPaint(brush.createShader(Size(sizePx, sizePx)), 0)
-    is SolidColor -> setSpinnerPaint(null, brush.value.toArgb())
-    else -> setSpinnerPaint(null, Color.White.toArgb())
 }

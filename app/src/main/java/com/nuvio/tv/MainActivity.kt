@@ -527,7 +527,10 @@ open class MainActivity : ComponentActivity() {
             val activeProfileId by profileManager.activeProfileId.collectAsState()
             val startupSplashEnabled by profileManager.startupSplashEnabled.collectAsState()
             val motionScale = rememberCoroutineScope().coroutineContext[MotionDurationScale]
-            val intro = launchAnimation?.takeIf { startupSplashEnabled && motionScale?.scaleFactor != 0f }
+            // DR-63: no intro and no loop with the startup splash off or animations off (static wordmark + indicator).
+            val intro = launchAnimation?.takeIf {
+                com.nuvio.tv.ui.components.LaunchIntroPolicy.shouldPlayIntro(startupSplashEnabled, motionScale?.scaleFactor)
+            }
             LaunchedEffect(intro) {
                 if (intro == null) launchAnimation?.playing = false
             }
@@ -1600,7 +1603,9 @@ open class MainActivity : ComponentActivity() {
                         destination = startupDestination
                     )
                     StartupSplashOverlay(
-                        showSplash = showSplash || intro?.playing == true,
+                        // DR-63: content wins. The intro never holds the splash (was `|| intro?.playing == true`);
+                        // the splash fades out on whatever frame it is on once content is ready.
+                        showSplash = showSplash,
                         intro = intro,
                         startupDestination = startupDestination,
                         splashBackground = splashBackground,
