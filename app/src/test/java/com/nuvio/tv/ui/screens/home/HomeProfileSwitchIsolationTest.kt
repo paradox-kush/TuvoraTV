@@ -468,7 +468,11 @@ class HomeProfileSwitchIsolationTest {
                 every { listTabs } returns MutableStateFlow(emptyList())
             },
             mockk(relaxed = true), episodeShuffleStore, EpisodeShuffle(), mockk(relaxed = true), layoutPrefs,
-            mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), traktPrefs,
+            mockk(relaxed = true),
+            mockk<com.nuvio.tv.data.local.TmdbSettingsDataStore>(relaxed = true) {
+                every { settings } returns MutableStateFlow(TmdbSettings(enabled = false))
+            },
+            mockk(relaxed = true), traktPrefs,
             mockk<AuthSessionNoticeDataStore>(relaxed = true) { every { pendingNotice } returns MutableStateFlow(null) },
             mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true),
             WatchedSeriesStateHolder(inMemoryStoreFactory(), watchedSeriesProfileManager), cwEnrichmentCache, profileManager,

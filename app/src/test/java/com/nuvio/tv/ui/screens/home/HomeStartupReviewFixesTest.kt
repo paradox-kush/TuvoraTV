@@ -1056,7 +1056,9 @@ class HomeStartupReviewFixesTest {
             collectionsDataStore = mockk(relaxed = true),
             layoutPreferenceDataStore = layoutPreferenceDataStore,
             playerSettingsDataStore = mockk(relaxed = true),
-            tmdbSettingsDataStore = mockk(relaxed = true),
+            tmdbSettingsDataStore = mockk<com.nuvio.tv.data.local.TmdbSettingsDataStore>(relaxed = true) {
+                every { settings } returns MutableStateFlow(com.nuvio.tv.domain.model.TmdbSettings(enabled = false))
+            },
             mdbListSettingsDataStore = mockk(relaxed = true),
             traktSettingsDataStore = traktSettingsDataStore,
             authSessionNoticeDataStore = authSessionNoticeDataStore,
