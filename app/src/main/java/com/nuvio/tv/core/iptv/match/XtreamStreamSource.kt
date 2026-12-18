@@ -153,6 +153,60 @@ class XtreamStreamSource @Inject constructor(
      * show's first-air year, so year-guarding would drop later seasons (same reasoning as the
      * Stalker series path).
      */
+    /**
+     * B340: every episode [acc] carries of the TMDB series [metaId] at or after [fromSeason], at its real season
+     * ([ProviderEpisodeTailPolicy.realEpisodes]); the caller keeps the part past the metadata's last episode. The
+     * editions are gathered exactly as [seriesStreams] / [stalkerStreams] gather them for playback, so a listed
+     * episode is one the stream lookup then finds. An edition whose get_series_info fails is skipped: these rows
+     * are additive, and the metadata's own list is already on screen.
+     */
+    suspend fun episodesFrom(acc: XtreamAccount, metaId: String, type: String, fromSeason: Int): List<ProviderEpisodeTailPolicy.Ep> {
+        if (!IptvSourceCategoryPolicy.offers(acc, IptvSourceCategoryPolicy.typeOf(MatchKind.SERIES))) return emptyList()
+        val tmdbId = tmdbService.ensureTmdbId(metaId, type)?.toIntOrNull() ?: return emptyList()
+        val titles = tmdbService.titleBundle(tmdbId, type) ?: return emptyList()
+        val stalker = acc.sourceType == XtreamAccount.SOURCE_STALKER
+        // (name, series id) per edition, then that edition's episode list.
+        val editions: List<Pair<String, Int>> = if (stalker) {
+            val query = titles.primary?.takeIf { it.isNotBlank() } ?: return emptyList()
+            val wantKeys = StalkerTitleMatchPolicy.wantKeys(listOf(titles.primary, titles.original))
+            if (wantKeys.isEmpty()) return emptyList()
+            IptvSourceCategoryPolicy.keepCapped(
+                acc, XtreamAccount.TYPE_SERIES,
+                stalkerClient.searchSeries(acc, query).filter { StalkerTitleMatchPolicy.seriesMatches(it.name, wantKeys, fromSeason) },
+                cap = MAX_STALKER_EDITIONS,
+            ) { it.categoryId }.map { it.name to it.seriesId }
+        } else {
+            val allowed = IptvSourceCategoryPolicy.keep(acc, XtreamAccount.TYPE_SERIES, seriesEntries(acc, tmdbId, titles)) { it.categoryId }
+            XtreamSeriesEpisodePolicy.editionsForSeason(allowed, fromSeason).take(MAX_SERIES_EDITIONS).map { it.name to it.sid }
+        }
+        val seriesClient: com.nuvio.tv.core.iptv.IptvClient = if (stalker) stalkerClient else client
+        return editions.flatMap { (name, sid) ->
+            val outcome = com.nuvio.tv.core.iptv.BoundedLoad.run(
+                surface = com.nuvio.tv.core.iptv.LoadSurface.SERIES_INFO,
+                report = mapOf("path" to "episode_tail", "source_type" to acc.sourceType),
+            ) { seriesClient.seriesInfo(acc, sid).getOrThrow() }
+            val episodes = outcome.valueOrNull()?.episodes ?: return@flatMap emptyList()   // failed: no rows to add
+            ProviderEpisodeTailPolicy.realEpisodes(name, episodes)
+        }
+    }
+
+    /** Every catalog entry for a TMDB show on an Xtream panel: the verified match, tmdb-id entries, and name probes. */
+    private suspend fun seriesEntries(
+        acc: XtreamAccount,
+        tmdbId: Int,
+        titles: com.nuvio.tv.core.tmdb.TmdbTitleBundle,
+    ): List<IndexedItem> {
+        val entries = LinkedHashSet<IndexedItem>()
+        resolver.resolve(acc, MatchKind.SERIES, tmdbId, titles)?.let { entries.add(it.item) }
+        entries.addAll(index.byTmdb(acc.id, MatchKind.SERIES, tmdbId))
+        for (key in listOfNotNull(titles.primary, titles.original)
+            .map { TitleNormalizer.normKey(it) }.filter { it.isNotEmpty() }.toSet()
+        ) {
+            entries.addAll(index.probe(acc.id, MatchKind.SERIES, key))
+        }
+        return entries.toList()
+    }
+
     private suspend fun seriesStreams(
         acc: XtreamAccount,
         tmdbId: Int,
@@ -162,20 +216,12 @@ class XtreamStreamSource @Inject constructor(
     ): List<Stream> {
         val s = season ?: return emptyList()
         val e = episode ?: return emptyList()
-        val entries = LinkedHashSet<IndexedItem>()
         // resolve() contributes the verified/synced entry (and keeps the cross-device cache warm);
         // it may be null on split panels where the earliest season's year misses the show's first-
-        // air year — that's fine, the name probe below is the real source of truth for series.
-        resolver.resolve(acc, MatchKind.SERIES, tmdbId, titles)?.let { entries.add(it.item) }
-        entries.addAll(index.byTmdb(acc.id, MatchKind.SERIES, tmdbId))
-        for (key in listOfNotNull(titles.primary, titles.original)
-            .map { TitleNormalizer.normKey(it) }.filter { it.isNotEmpty() }.toSet()
-        ) {
-            entries.addAll(index.probe(acc.id, MatchKind.SERIES, key))
-        }
+        // air year — that's fine, the name probe is the real source of truth for series.
         // B19: drop editions in categories the playlist's settings hide BEFORE the cap, so hidden
         // editions can't crowd allowed ones out of it.
-        val allowed = IptvSourceCategoryPolicy.keep(acc, XtreamAccount.TYPE_SERIES, entries.toList()) { it.categoryId }
+        val allowed = IptvSourceCategoryPolicy.keep(acc, XtreamAccount.TYPE_SERIES, seriesEntries(acc, tmdbId, titles)) { it.categoryId }
         val editions = XtreamSeriesEpisodePolicy.editionsForSeason(allowed, s)
             .take(MAX_SERIES_EDITIONS) // one get_series_info per edition — bound it
         // B134: a failed get_series_info is its own outcome, never an empty list. It throws, and the stream
