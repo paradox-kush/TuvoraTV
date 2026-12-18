@@ -314,8 +314,11 @@ internal class PlayerMediaSourceFactory(private val context: Context) {
         } else {
             httpDataSourceFactory
         }
+        // 12-18: a progressive VOD answer that is a page, not media, ends the open at once (NotMediaResponsePolicy).
+        val guardedProgressiveFactory: DataSource.Factory =
+            if (isHls || isDash) networkProgressiveFactory else NotMediaGuardDataSource.Factory(networkProgressiveFactory, url)
         val progressiveUpstreamFactory: DataSource.Factory =
-            RedirectReportingDataSource.Factory(networkProgressiveFactory, url) { resolvedUrl ->
+            RedirectReportingDataSource.Factory(guardedProgressiveFactory, url) { resolvedUrl ->
                 onStreamRedirected?.invoke(url, resolvedUrl)
             }
 
@@ -1406,6 +1409,10 @@ private class PlayerLoadErrorHandlingPolicy : DefaultLoadErrorHandlingPolicy(6) 
     }
 
     override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
+        // A page instead of media (NotMediaGuardDataSource) answers the same way on every request: never re-asked.
+        if (loadErrorInfo.exception.findCause<NotMediaResponseException>() != null) {
+            return androidx.media3.common.C.TIME_UNSET
+        }
         val httpException = loadErrorInfo.exception.findCause<androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException>()
         if (httpException != null) {
             val code = httpException.responseCode

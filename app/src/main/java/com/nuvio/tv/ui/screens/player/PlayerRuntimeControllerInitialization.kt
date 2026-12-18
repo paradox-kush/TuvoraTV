@@ -1803,10 +1803,13 @@ internal fun PlayerRuntimeController.initializePlayer(
                             return
                         }
 
+                        // 12-18: a page instead of media would be the same page to the other engine; skip the
+                        // failover (the auto-retry skips it too, isRetryablePlaybackError).
+                        val notMediaAnswer = error.isNotMediaAnswer()
                         if (tryParsingErrorProbeFallback(
                             error = error,
                             detailedError = detailedError,
-                            allowEngineFailover = allowEngineFailover,
+                            allowEngineFailover = allowEngineFailover && !notMediaAnswer,
                             savedPosition = currentPosition,
                             paused = userPausedManually
                         )) {
@@ -1822,7 +1825,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                         }
 
                         // ── Main Engine Failover ──
-                        if (!audioDrmFailure && !permanentUsenetFailure && maybeAutoSwitchInternalPlayerOnStartupError(detailedError = detailedError, allowEngineFailover = allowEngineFailover)) {
+                        if (!audioDrmFailure && !permanentUsenetFailure && maybeAutoSwitchInternalPlayerOnStartupError(detailedError = detailedError, allowEngineFailover = allowEngineFailover && !notMediaAnswer)) {
                             return
                         }
                         if (attemptAutoRetry(error, detailedError)) {
