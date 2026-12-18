@@ -1,6 +1,7 @@
 package com.nuvio.tv.ui.screens.home
 
 import android.util.Log
+import com.nuvio.tv.core.diagnostics.LogRedaction
 import com.nuvio.tv.core.profile.ProfileManager
 import com.nuvio.tv.data.local.LayoutPreferenceDataStore
 import com.nuvio.tv.data.mediaserver.ServerCatalog
@@ -104,7 +105,8 @@ class HomeCatalogPrefetcher @Inject constructor(
                 }
                 Log.d(HomeViewModel.TAG, "Prefetched ${eagerCatalogs.size} eager home catalogs")
             }.onFailure { error ->
-                Log.w(HomeViewModel.TAG, "Home catalog prefetcher failed", error)
+                // Add-on URLs carry debrid keys in the path: never hand Log the throwable (its message repeats them).
+                Log.w(HomeViewModel.TAG, "Home catalog prefetcher failed: ${error.javaClass.simpleName}: ${LogRedaction.text(error.message)}")
             }
         }
     }

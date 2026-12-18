@@ -21,6 +21,26 @@ class PlayerLogRedactionGuardTest {
         assertEquals("wrap these in LogRedaction.url(...) / LogRedaction.text(...):\n" + offenders.joinToString("\n"), 0, offenders.size)
     }
 
+    /**
+     * Sync 21: upstream's frame-rate probe logged the stream host and the raw exception message (which repeats the
+     * URL), and the Home catalog prefetcher logged its throwable whole (add-on URLs carry debrid keys in the path).
+     * These sit outside the player directory, so they are scanned by name, and no host is logged at all.
+     */
+    @Test
+    fun `the frame-rate probe and the home prefetcher log no url, host or raw throwable`() {
+        val offenders = EXTRA_SOURCES.flatMap { path ->
+            val file = File(mainRoot(), path)
+            val text = file.readText()
+            unredactedInterpolations(text).map { (line, expr) -> "${file.name}:$line  \${$expr}" } +
+                LOG_CALL.findAll(text).filter { call -> text.substring(call.range.first, text.indexOf('\n', call.range.first)).contains("parseUriHost(") }
+                    .map { call -> "${file.name}:${text.substring(0, call.range.first).count { it == '\n' } + 1}  host" }
+        }
+        assertEquals("wrap these in LogRedaction, and log no host:\n" + offenders.joinToString("\n"), 0, offenders.size)
+        val prefetcher = File(mainRoot(), "ui/screens/home/HomeCatalogPrefetcher.kt").readText()
+        assertEquals("the prefetcher never hands Log a throwable (its message and cause carry the add-on URL)",
+            0, Regex("""\bLog\.[dewiv]\([^\n]*,\s*(error|e|t|throwable)\)""").findAll(prefetcher).count())
+    }
+
     @Test
     fun `the scanner itself flags a bare url and accepts a redacted one`() {
         val bad = "Log.d(TAG, \"open url=\$url id=\${stream.videoId} err=\${e.message}\")"
@@ -51,10 +71,14 @@ class PlayerLogRedactionGuardTest {
         return hits
     }
 
-    private fun playerSources(): List<File> {
+    private fun mainRoot(): File {
         val root = generateSequence(File(requireNotNull(System.getProperty("user.dir"))).canonicalFile) { it.parentFile }
             .firstOrNull { File(it, "app/src/main").isDirectory } ?: error("Cannot locate NuvioTV root")
-        val dir = File(root, "app/src/main/java/com/nuvio/tv/ui/screens/player")
+        return File(root, "app/src/main/java/com/nuvio/tv")
+    }
+
+    private fun playerSources(): List<File> {
+        val dir = File(mainRoot(), "ui/screens/player")
         // clean/ is the live pipeline (its own logging rules), not the VOD player.
         return dir.walkTopDown()
             .onEnter { it.name != "clean" }
@@ -63,6 +87,7 @@ class PlayerLogRedactionGuardTest {
     }
 
     private companion object {
+        val EXTRA_SOURCES = listOf("core/player/FrameRateUtils.kt", "ui/screens/home/HomeCatalogPrefetcher.kt")
         val LOG_CALL = Regex("""\bLog\.[dewiv]\(""")
         val INTERPOLATION = Regex("""\$\{((?:[^{}]|\{[^{}]*\})*)\}|\$([A-Za-z_][A-Za-z0-9_]*)""")
         val SENSITIVE = Regex("""(?i)(url|uri\b|uri\.|videoid|contentid|\bcmd\b|location|\.message\b|localizedMessage)""")
