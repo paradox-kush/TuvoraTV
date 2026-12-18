@@ -82,4 +82,17 @@ class StartupWorkPolicyTest {
             StartupWorkPolicy.tasksFor(StartupTrigger.FIRST_ACTIVITY).filter(StartupWorkPolicy::runsOnMainThread),
         )
     }
+
+    /**
+     * Sync 21: the Home catalog prefetch waits at most 1.5 s for the add-ons, so it only helps if it starts before
+     * Home composes. Queued behind the sync graph (STARTUP_SYNC, REALTIME_SYNC, XTREAM_MATCH_WARMUP...) on a budget
+     * box it started after Home had already asked for the same catalogs. It is the first off-Main first-UI task.
+     */
+    @Test
+    fun `the home catalog prefetch is the first off-main first-UI work`() {
+        val offMain = StartupWorkPolicy.tasksFor(StartupTrigger.FIRST_ACTIVITY).filterNot(StartupWorkPolicy::runsOnMainThread)
+        assertEquals("runs before any sync graph is built", StartupTask.HOME_CATALOG_PREFETCH, offMain.first())
+        assertTrue("before the startup sync pull",
+            offMain.indexOf(StartupTask.HOME_CATALOG_PREFETCH) < offMain.indexOf(StartupTask.STARTUP_SYNC))
+    }
 }

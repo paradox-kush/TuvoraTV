@@ -50,6 +50,12 @@ enum class StartupTask(
     /** Recording rules listen for guide changes: a guide the refresh worker ingests headless schedules too. */
     RECORDING_RULES(StartupPhase.BACKGROUND),
 
+    /**
+     * Upstream cold-start Home catalog prefetch (starts the first catalog fetches before Home composes). First of
+     * the off-Main first-UI work (sync 21): it waits at most 1.5 s for the add-ons, so queued behind the sync graph
+     * on a budget box it started after Home had already asked. Cheap to build; launches its own coroutine.
+     */
+    HOME_CATALOG_PREFETCH(StartupPhase.FIRST_UI),
     /** Startup sync pull on sign-in (network + egress): only worth it when someone is looking. */
     STARTUP_SYNC(StartupPhase.FIRST_UI),
     /** Realtime invalidation socket. */
@@ -68,8 +74,6 @@ enum class StartupTask(
     XTREAM_MATCH_WARMUP(StartupPhase.FIRST_UI),
     /** Media-server watch state projection. */
     SERVER_USER_STATE(StartupPhase.FIRST_UI),
-    /** Upstream cold-start Home catalog prefetch (starts the first catalog fetches before Home composes). */
-    HOME_CATALOG_PREFETCH(StartupPhase.FIRST_UI),
     /** Upstream library statuses follow watch activity (local reads; changes queue a library push). */
     LIBRARY_STATUS_AUTOMATION(StartupPhase.FIRST_UI),
     /** Calendar's optional Home row: registered before Home first collects. */
