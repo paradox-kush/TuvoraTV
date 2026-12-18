@@ -699,6 +699,15 @@ class XtreamClient @Inject constructor(
             .info?.cover?.takeIf { it.isNotBlank() }
     }
 
+    /**
+     * A VOD item's real container extension from get_vod_info `movie_data.container_extension` — for a match
+     * replayed from the synced mapping, which carries only the sid (see [XtreamMovieExtensionPolicy]).
+     * null = the panel didn't say.
+     */
+    suspend fun vodContainerExtension(acc: XtreamAccount, vodId: Int): Result<String?> = call {
+        vodInfo(acc, vodId).movieData?.containerExtension
+    }
+
     /** What get_vod_info can confirm about a candidate during TMDB->stream matching. */
     suspend fun vodMatchSignal(acc: XtreamAccount, vodId: Int): Result<XtreamVodSignal> = call {
         val info = vodInfo(acc, vodId).info
