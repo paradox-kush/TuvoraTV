@@ -11,8 +11,11 @@ import javax.inject.Singleton
 
 @Singleton
 class MemberAccessRemoteDataSource @Inject constructor(
-    private val postgrest: Postgrest
+    // Lazy: MainActivity injects MemberAccessRepository on Main; resolving Postgrest builds the Supabase client (TV-E).
+    private val postgrestLazy: dagger.Lazy<Postgrest>
 ) {
+    private val postgrest: Postgrest get() = postgrestLazy.get()
+
     suspend fun getMemberAccess(): MemberAccess {
         val remote = postgrest.rpc("get_my_member_access")
             .decodeList<MemberAccessResponse>()

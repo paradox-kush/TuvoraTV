@@ -1,0 +1,40 @@
+diff --git a/libass/ass_render.c b/libass/ass_render.c
+index 22a3095..25eb045 100644
+--- a/libass/ass_render.c
++++ b/libass/ass_render.c
+@@ -5845,6 +5845,9 @@ bool ass_run_vertical_filter(ASS_Renderer *renderer, FilterFunc *plain,
+     pool->job_kind = JOB_IDLE;
+     memset(&pool->vertical, 0, sizeof(pool->vertical));
+     pthread_mutex_unlock(&pool->lock);
++    // Keep the idle-pool invariant: worker message buffers are empty whenever
++    // job_kind is JOB_IDLE, so the next job's ass_msg_buffer_begin() holds.
++    drain_worker_messages(pool);
+     return true;
+ }
+ 
+@@ -5880,6 +5883,7 @@ bool ass_run_blur_slices(ASS_Renderer *renderer, BlurSliceFunc *fn, void *ctx,
+     pool->job_kind = JOB_IDLE;
+     memset(&pool->slice, 0, sizeof(pool->slice));
+     pthread_mutex_unlock(&pool->lock);
++    drain_worker_messages(pool);
+     return true;
+ }
+ 
+@@ -6234,6 +6238,9 @@ static bool render_events_parallel(ASS_Renderer *priv, ASS_Track *track,
+         pthread_cond_wait(&pool->done, &pool->lock);
+     pool->job_kind = JOB_IDLE;
+     pthread_mutex_unlock(&pool->lock);
++    // Drain before the dominant event: its blur may slice across these workers,
++    // and a worker must not begin a job with the events job's messages buffered.
++    drain_worker_messages(pool);
+     if (dominant_slot >= 0) {
+         // Pool is JOB_IDLE now: render the dominant heavy event on owner so all 4 cores
+         // can slice its Gaussian blur.
+@@ -6258,7 +6265,6 @@ static bool render_events_parallel(ASS_Renderer *priv, ASS_Track *track,
+             h->cost_us = pool->events[i].cost_us;
+         }
+     }
+-    drain_worker_messages(pool);
+     {
+         uint64_t work_ns = main_ns;
+         bool valid = main_ns != UINT64_MAX;

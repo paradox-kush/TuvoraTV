@@ -27,7 +27,7 @@ class IptvOverlayBatchPinPushTest {
     private val postgrest = mockk<Postgrest>(relaxed = true)
     private val profiles = mockk<ProfileManager> { every { activeProfileId } returns MutableStateFlow(1) }
     private val auth = mockk<AuthManager> { every { canSync } returns true }
-    private val repo = IptvOverlayRepository(db, postgrest, profiles, auth)
+    private val repo = IptvOverlayRepository(db, dagger.Lazy { postgrest }, profiles, auth)
 
     @Test
     fun `pinning four channels writes four pins and pushes once`() {

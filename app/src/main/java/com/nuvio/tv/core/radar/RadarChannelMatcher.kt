@@ -593,7 +593,10 @@ class RadarChannelMatcher @Inject constructor(
         lineupLoads.keys.filter { it.startsWith(account.id + ":") && it != catalogKey }
             .forEach { stale -> lineupLoads.remove(stale)?.cancel() }
         if (channelCache[catalogKey] != null) return catalogKey to null
-        return catalogKey to lineupLoads.computeIfAbsent(catalogKey) {
+        val load = lineupLoads.computeIfAbsent(catalogKey) {
+            // Re-checked under the map's per-key lock: a load that finished between the check above and here has
+            // already cached its lineup (cache write happens before its finally-remove), so start no second download.
+            if (channelCache[catalogKey] != null) return@computeIfAbsent alreadyCached
             // The load runs in the matcher's OWN scope: a caller that gives up (the game screen's bounded
             // lookup) cancels only its wait, never the load, so the next attempt finds it finished or
             // still running instead of restarting a multi-second panel download from zero.
@@ -621,7 +624,15 @@ class RadarChannelMatcher @Inject constructor(
                 }
             }
         }
+        if (load === alreadyCached) {
+            lineupLoads.remove(catalogKey, alreadyCached)
+            return catalogKey to null
+        }
+        return catalogKey to load
     }
+
+    /** Marker for "the lineup landed in [channelCache] while we were starting a load": never awaited. */
+    private val alreadyCached: kotlinx.coroutines.Deferred<List<XtreamChannel>> = kotlinx.coroutines.CompletableDeferred(emptyList())
 
     private suspend fun epgFor(channel: CandidateChannel): List<XtreamProgram> {
         val account = accountStore.accounts.first().firstOrNull { it.id == channel.playlistId }

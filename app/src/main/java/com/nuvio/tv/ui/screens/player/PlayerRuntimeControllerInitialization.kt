@@ -212,6 +212,8 @@ internal fun PlayerRuntimeController.initializePlayer(
             lastPlaybackDiagnosticsForReport = LastPlaybackDiagnostics.EMPTY
             lastPlaybackFailureCode = null
             lastPlaybackHttpStatus = null
+            lastPlaybackResponse = emptyMap()
+            PlaybackResponseLedger.shared.begin()
             currentVideoDecoderName = null
             playbackReportSubmitter.reset()
             playbackAnalyticsDiagnostics.reset()
@@ -1648,7 +1650,7 @@ internal fun PlayerRuntimeController.initializePlayer(
 
                         // Fork: a catch-up replay that has not played yet tries the next URL shape
                         // before any recovery rung below spends the connection on the wrong one.
-                        if (advanceCatchUpDialect(error.errorCode)) return
+                        if (advanceCatchUpDialect(error.errorCode, error.findInvalidResponseCodeException()?.responseCode)) return
 
                         // Fork (B1): an expired single-use IPTV link is re-minted once, before any
                         // rung below could replay it.
@@ -1846,6 +1848,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                         lastPlaybackDiagnosticsForReport = errorDiagnostics
                         lastPlaybackFailureCode = error.errorCodeName
                         lastPlaybackHttpStatus = error.findInvalidResponseCodeException()?.responseCode
+                        lastPlaybackResponse = PlaybackResponseLedger.shared.factsAt(System.currentTimeMillis())
                         scope.launch {
                             runCatching {
                                 playerSettingsDataStore.setLastPlaybackDiagnostics(errorDiagnostics)

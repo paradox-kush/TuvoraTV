@@ -3683,6 +3683,7 @@
     <string name="player_replay_not_seekable">This provider\'s replays can\'t be skipped</string>
     <string name="collections_import_file_own_export_only">Couldn\'t open nuvio-collections.json.\nThis TV only lets Tuvora read a copy it exported here itself. A file copied into Downloads from a phone, computer or browser can\'t be opened. Use From URL instead.</string>
     <string name="collections_import_file_unavailable">This TV doesn\'t let Tuvora read files from Downloads.\nUse From URL instead.</string>
+    <string name="player_error_catchup_no_recording">The provider has no recording of this programme. Press Retry to try again, or go back and pick another programme.</string>
     <string name="player_error_catchup_no_answer">The provider didn’t start this replay in time. Press Retry to try again, or go back and pick another programme.</string>
     <string name="player_error_offline">No internet connection. Check your network; playback will retry when it is back, or press Retry.</string>
     <string name="player_error_start_timeout">This stream didn\'t start in time. It may be slow, or its video output failed to start. Retry, or pick another source.</string>
@@ -3801,7 +3802,7 @@
     <string name="iptv_hub_empty_title">Nothing here yet</string>
     <string name="iptv_hub_empty_subtitle">This playlist has no categories in this section. Try again, pick another section, or add a different playlist.</string>
     <string name="iptv_hub_empty_checked">Checked just now, still empty</string>
-    <string name="iptv_hub_empty_add_playlist">Add Playlist</string>
+    <string name="iptv_hub_empty_add_playlist">Add playlist</string>
     <string name="iptv_hub_row_failed">Couldn’t load · Retry</string>
     <string name="iptv_hub_error_timeout">This playlist didn’t answer in time. Check the portal is up and try again.</string>
     <string name="iptv_settings_load_failed">Couldn’t load this from the provider.</string>
@@ -4137,6 +4138,7 @@
     <string name="cd_iptv_setup_qr">QR code that opens the setup page on your phone</string>
     <string name="playback_net_http2">Enable HTTP/2</string>
     <string name="playback_net_http2_sub">Enable HTTP/2 protocol for network connections, allowing request multiplexing and faster handshake times.</string>
+    <string name="stream_source_catalog_failed">Couldn’t load this playlist’s catalog. Check the playlist in Settings, then retry.</string>
     <string name="stream_source_catalog_loading">Still loading its catalog on this device. Try again in a minute.</string>
     <string name="stream_plugins_lane_label">Plugins</string>
     <string name="stream_source_query_timed_out">Source search timed out. Some sources did not finish. Try again.</string>
@@ -4228,6 +4230,9 @@
     <string name="rec_problem_unsupported_format">This provider only offers HLS replay, which can’t be saved yet.</string>
     <string name="rec_problem_live_pending">Recording live TV isn’t available on this device yet.</string>
     <string name="rec_problem_unknown">Something went wrong while saving it.</string>
+    <string name="rec_problem_background_not_allowed">Android didn’t let Tuvora record in the background. Choose Retry to record it now.</string>
+    <string name="rec_problem_time_limit">Android’s daily background limit was reached before anything was saved.</string>
+    <string name="rec_problem_time_limit_cut_short">Stopped, Android’s daily background limit was reached. Kept what was saved.</string>
     <string name="rec_sheet_record">Record</string>
     <string name="rec_sheet_record_series">Record series</string>
     <string name="rec_sheet_cancel">Cancel recording</string>

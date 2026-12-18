@@ -8,7 +8,30 @@ package com.nuvio.tv.core.iptv.match
  *
  * Twin of NuvioMobile's `CatalogResiliencePolicy` (same decisions, same constants).
  */
+/** Whether a playlist's catalog can answer a title lookup on this device. Twin of Mobile's. */
+internal enum class CatalogAvailability { READY, LOADING, FAILED }
+
 internal object CatalogResiliencePolicy {
+
+    /**
+     * B336: with no local catalog, a download that FAILED (held off by the failure backoff, in memory/prefs
+     * or in the persisted journal) is not "still loading" — it will not land on its own, so the stream list
+     * must say the playlist failed, and Retry must try again. In flight / not tried yet = LOADING.
+     */
+    fun availability(
+        hasLocalCatalog: Boolean,
+        buildInFlight: Boolean,
+        lastFailedAtMs: Long?,
+        journalDefers: Boolean,
+        nowMs: Long,
+        backoffMs: Long,
+    ): CatalogAvailability = when {
+        hasLocalCatalog -> CatalogAvailability.READY
+        buildInFlight -> CatalogAvailability.LOADING
+        lastFailedAtMs != null && nowMs - lastFailedAtMs in 0 until backoffMs -> CatalogAvailability.FAILED
+        journalDefers -> CatalogAvailability.FAILED
+        else -> CatalogAvailability.LOADING
+    }
 
     /** After a full list fails part-way, the provider is asked category by category for this long. */
     const val AVOID_FULL_MS = 6 * 60 * 60 * 1000L

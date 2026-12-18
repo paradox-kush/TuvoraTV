@@ -24,8 +24,11 @@ internal data class PartyIdentity(
 
 @Singleton
 class PartyApi @Inject constructor(
-    private val postgrest: Postgrest,
+    // Lazy: injecting the party graph (MainActivity, the player) must not build the Supabase client on Main (TV-E).
+    private val postgrestLazy: dagger.Lazy<Postgrest>,
 ) {
+    private val postgrest: Postgrest get() = postgrestLazy.get()
+
     internal suspend fun create(identity: PartyIdentity, media: PartyMedia, playback: PartyPlayback?): PartySnapshot =
         callWithProfile("watch_party_create", identity.profileIndex, buildJsonObject {
             putIdentity(identity)

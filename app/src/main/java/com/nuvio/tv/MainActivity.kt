@@ -294,6 +294,13 @@ private data class MainUiPrefs(
     val alwaysBackdropWithLogo: Boolean = false
 )
 
+/** Process-wide, so an old Activity's onStop call still runs before a recreated one's onStart call. */
+private val startupSyncCalls = com.nuvio.tv.core.startup.SerialOffMain()
+
+/** First get() of a lazily injected service off Main: it may build a Supabase-backed graph. */
+private suspend fun <T : Any> dagger.Lazy<T>.resolveOffMain(): T =
+    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { get() }
+
 @AndroidEntryPoint
 open class MainActivity : ComponentActivity() {
 
@@ -321,11 +328,15 @@ open class MainActivity : ComponentActivity() {
     @Inject
     lateinit var trackingProgressRefreshCoordinator: TrackingProgressRefreshCoordinator
 
+    // Lazy + called through [startupSyncCalls] (off Main, in order): its graph is every sync service and the Supabase
+    // client, built off Main by the FIRST_UI STARTUP_SYNC task at the same moment this Activity is injected. Eager, Main
+    // waited for that build in Dagger's DoubleCheck lock (B322 pattern, TV-E).
     @Inject
-    lateinit var startupSyncService: StartupSyncService
+    lateinit var startupSyncService: dagger.Lazy<StartupSyncService>
 
+    // Lazy, resolved off Main (part of StartupSyncService's graph; only used from coroutines here).
     @Inject
-    lateinit var profileSyncService: ProfileSyncService
+    lateinit var profileSyncService: dagger.Lazy<ProfileSyncService>
 
     @Inject
     lateinit var profileManager: ProfileManager
@@ -382,6 +393,11 @@ open class MainActivity : ComponentActivity() {
 
     private val pendingDeepLinkUrl = MutableStateFlow<String?>(null)
     private val pendingLaunchIntent = MutableStateFlow<Intent?>(null)
+
+    /** Every StartupSyncService call from this Activity: off Main, in call order (see [startupSyncService]). */
+    private fun startupSync(call: StartupSyncService.() -> Unit) {
+        startupSyncCalls.post { startupSyncService.get().call() }
+    }
 
     private lateinit var jankStats: JankStats
 
@@ -512,7 +528,7 @@ open class MainActivity : ComponentActivity() {
 
             LaunchedEffect(authState, profiles) {
                 if (authState is AuthState.FullAccount) {
-                    profileSyncService.pullProfileLockStates()
+                    profileSyncService.resolveOffMain().pullProfileLockStates()
                         .onSuccess { profilePinStates = it }
                         .onFailure { profilePinStates = emptyMap() }
                 } else {
@@ -535,7 +551,7 @@ open class MainActivity : ComponentActivity() {
             LaunchedEffect(shouldAutoSelectProfile) {
                 if (shouldAutoSelectProfile) {
                     if (authManager.authState.value is AuthState.FullAccount) {
-                        startupSyncService.requestSyncNow()
+                        startupSync { requestSyncNow() }
                     }
                     // Preload profile background catalog so the splash can show it
                     activeProfile?.profileBackgroundId?.let {
@@ -866,7 +882,7 @@ open class MainActivity : ComponentActivity() {
                                         val maxAttempts = 3
                                         var synced = false
                                         for (attempt in 0 until maxAttempts) {
-                                            val result = profileSyncService.pullFromRemote()
+                                            val result = profileSyncService.resolveOffMain().pullFromRemote()
                                             if (result.isSuccess) {
                                                 synced = true
                                                 break
@@ -887,7 +903,7 @@ open class MainActivity : ComponentActivity() {
                                     onboardingProfileSyncInProgress = false
                                 }
                                 if (authManager.authState.value is AuthState.FullAccount) {
-                                    startupSyncService.requestSyncNow()
+                                    startupSync { requestSyncNow() }
                                 }
                             }
                         )
@@ -921,7 +937,7 @@ open class MainActivity : ComponentActivity() {
                             onProfileSelected = {
                                 hasSelectedProfileThisSession = true
                                 if (authManager.authState.value is AuthState.FullAccount) {
-                                    startupSyncService.requestSyncNow()
+                                    startupSync { requestSyncNow() }
                                 }
                             }
                         )
@@ -1059,7 +1075,7 @@ open class MainActivity : ComponentActivity() {
                             val leftPlayer = previousRoute == Screen.Player.route
                             val returnedHome = previousRoute != null && route == Screen.Home.route
                             if (leftPlayer || returnedHome) {
-                                startupSyncService.requestNavigationSync()
+                                startupSync { requestNavigationSync() }
                             }
                             previousRoute = route
                         }
@@ -1592,9 +1608,7 @@ open class MainActivity : ComponentActivity() {
         // and here via requestForegroundSync at most every 15 min (DeviceReportPolicy). Upstream's
         // DeviceSessionRegistration (register_current_device) is deliberately not injected: on our
         // backend that RPC only forwards to report_device, so it wrote the same row a second time.
-        lifecycleScope.launch {
-            startupSyncService.requestForegroundSync()
-        }
+        startupSync { requestForegroundSync() }
         lifecycleScope.launch {
             val refreshIntent = if (isFirstResumeAfterCreate) {
                 isFirstResumeAfterCreate = false
@@ -1681,13 +1695,13 @@ open class MainActivity : ComponentActivity() {
         // tracked; onActivityResult keeps it for a completion or dismisses it otherwise.
         externalPlaybackTracker.raiseAutoNextOverlayOnReturn()
         super.onStart()
-        startupSyncService.startPeriodicSurfacePulls()
+        startupSync { startPeriodicSurfacePulls() }
     }
 
     override fun onStop() {
         externalPlaybackTracker.onExternalPlayerCoveredApp()
         super.onStop()
-        startupSyncService.stopPeriodicSurfacePulls()
+        startupSync { stopPeriodicSurfacePulls() }
     }
 
     override fun onDestroy() {

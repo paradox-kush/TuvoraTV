@@ -34,6 +34,26 @@ private const val MemberAvatarBucket = "membership-profile-avatars"
 private const val MemberAvatarTag = "MemberAvatars"
 private const val AvatarCatalogRefreshIntervalMs = 15 * 60_000L
 
+private const val MemberAvatarDirName = "member_profile_avatars"
+
+/**
+ * Maps each avatar id to the cached file name with the highest asset version
+ * (`<id>-v<version>.<ext>`). Pure, so the choice is tested without a disk.
+ */
+internal fun latestMemberAvatarFileNames(names: Collection<String>): Map<String, String> {
+    val best = HashMap<String, Pair<Int, String>>()
+    for (name in names) {
+        if (name.startsWith('.')) continue
+        val marker = name.lastIndexOf("-v")
+        if (marker <= 0) continue
+        val id = name.substring(0, marker)
+        val version = name.substring(marker + 2).substringBefore('.').toIntOrNull() ?: Int.MIN_VALUE
+        val current = best[id]
+        if (current == null || version > current.first) best[id] = version to name
+    }
+    return best.mapValues { it.value.second }
+}
+
 internal fun isAvatarCatalogRefreshDue(lastRefreshAtMs: Long, nowMs: Long): Boolean {
     return lastRefreshAtMs <= 0L ||
         nowMs < lastRefreshAtMs ||
@@ -99,6 +119,15 @@ class AvatarRepository @Inject constructor(
     private var memberRefreshJob: Job? = null
     private var lastStandardRefreshAtMs = 0L
     private var lastMemberRefreshAtMs = 0L
+
+    // Avatar id -> newest cached member avatar file. Built off the main thread: lookups run
+    // during composition and must never list the cache folder there (TUVORA-ANDROID-TV-1A).
+    @Volatile
+    private var cachedMemberAvatarFiles: Map<String, File> = emptyMap()
+
+    init {
+        scope.launch { rebuildCachedMemberAvatarIndex() }
+    }
 
     suspend fun getAvatarCatalog(hasMemberAccess: Boolean = false): List<AvatarCatalogItem> {
         val hadStandardCache = cachedStandardCatalog != null
@@ -329,6 +358,7 @@ class AvatarRepository @Inject constructor(
             temporaryFile.copyTo(imageFile, overwrite = true)
             temporaryFile.delete()
         }
+        rebuildCachedMemberAvatarIndex()
         imageFile
     }
 
@@ -336,16 +366,17 @@ class AvatarRepository @Inject constructor(
         val extension = item.storagePath.substringAfterLast('.', "img")
         .takeIf { it.length in 2..5 && it.all(Char::isLetterOrDigit) }
         ?: "img"
-        return context.cacheDir.resolve("member_profile_avatars/${item.id}-v${item.assetVersion}.$extension")
+        return context.cacheDir.resolve("$MemberAvatarDirName/${item.id}-v${item.assetVersion}.$extension")
     }
 
-    private fun latestCachedMemberAvatar(avatarId: String): File? {
-        val prefix = "$avatarId-v"
-        return context.cacheDir.resolve("member_profile_avatars").listFiles()
-            ?.filter { file -> file.isFile && file.length() > 0L && file.name.startsWith(prefix) }
-            ?.maxByOrNull { file ->
-                file.name.removePrefix(prefix).substringBefore('.').toIntOrNull() ?: Int.MIN_VALUE
-            }
+    private fun latestCachedMemberAvatar(avatarId: String): File? = cachedMemberAvatarFiles[avatarId]
+
+    private fun rebuildCachedMemberAvatarIndex() {
+        val files = context.cacheDir.resolve(MemberAvatarDirName).listFiles()
+            ?.filter { file -> file.isFile && file.length() > 0L }
+            .orEmpty()
+            .associateBy { it.name }
+        cachedMemberAvatarFiles = latestMemberAvatarFileNames(files.keys).mapValues { files.getValue(it.value) }
     }
 
     private fun File.toFileUriString(): String {

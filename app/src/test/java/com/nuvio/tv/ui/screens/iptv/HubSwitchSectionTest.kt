@@ -1,6 +1,9 @@
 package com.nuvio.tv.ui.screens.iptv
 
+import com.nuvio.tv.core.iptv.LoadStatus
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -44,4 +47,43 @@ class HubSwitchSectionTest {
         tried += series
         assertNull("every tab tried: stop", HubEntrySectionPolicy.advanceFrom(series, all, tried))
     }
+
+    // UX273 device pass 2026-12-11: series categories listed, every row empty; the page went blank and stayed on Series.
+    private val ids = listOf("1", "2", "3")
+    private fun loaded(vararg withItems: String) = ids.associateWith { if (it in withItems) listOf("x") else emptyList() }
+
+    @Test
+    fun `categories whose rows all loaded empty count as an empty tab`() {
+        assertEquals("hand over", HubEntrySectionPolicy.EntryOutcome.EMPTY,
+            HubEntrySectionPolicy.entryOutcome(LoadStatus.Loaded, ids, loaded(), emptyMap()))
+        assertTrue("show the empty state, not a blank page", HubEntrySectionPolicy.allRowsEmpty(ids, loaded()))
+    }
+
+    @Test
+    fun `an empty category list is an empty tab as before`() {
+        assertEquals("list empty", HubEntrySectionPolicy.EntryOutcome.EMPTY,
+            HubEntrySectionPolicy.entryOutcome(LoadStatus.Empty, emptyList(), emptyMap(), emptyMap()))
+    }
+
+    @Test
+    fun `one row with items is content and rows still loading keep the decision pending`() {
+        assertEquals("content", HubEntrySectionPolicy.EntryOutcome.CONTENT,
+            HubEntrySectionPolicy.entryOutcome(LoadStatus.Loaded, ids, loaded("2"), emptyMap()))
+        assertFalse("rows with items are not an empty page", HubEntrySectionPolicy.allRowsEmpty(ids, loaded("2")))
+        val partial = mapOf("1" to emptyList<String>())
+        assertEquals("not decided yet", HubEntrySectionPolicy.EntryOutcome.PENDING,
+            HubEntrySectionPolicy.entryOutcome(LoadStatus.Loaded, ids, partial, emptyMap()))
+        assertFalse("still loading is not empty", HubEntrySectionPolicy.allRowsEmpty(ids, partial))
+        assertEquals("list not loaded", HubEntrySectionPolicy.EntryOutcome.PENDING,
+            HubEntrySectionPolicy.entryOutcome(LoadStatus.Idle, emptyList(), emptyMap(), emptyMap()))
+    }
+
+    @Test
+    fun `a failed list or row never hands over`() {
+        assertEquals("list failed", HubEntrySectionPolicy.EntryOutcome.FAILED,
+            HubEntrySectionPolicy.entryOutcome(LoadStatus.Failed(timedOut = false), emptyList(), emptyMap(), emptyMap()))
+        assertEquals("row failed shows Retry", HubEntrySectionPolicy.EntryOutcome.FAILED,
+            HubEntrySectionPolicy.entryOutcome(LoadStatus.Loaded, ids, mapOf("1" to emptyList<String>()), mapOf("2" to LoadStatus.Failed(timedOut = true))))
+    }
 }
+

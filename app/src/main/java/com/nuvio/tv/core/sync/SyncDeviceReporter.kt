@@ -30,10 +30,12 @@ private const val TAG = "SyncDeviceReporter"
 @Singleton
 class SyncDeviceReporter @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val postgrest: Postgrest,
+    private val postgrestLazy: dagger.Lazy<Postgrest>,
     private val syncClientIdentity: SyncClientIdentity,
     private val authManager: AuthManager,
 ) {
+    // Lazy: resolving Postgrest builds the Supabase client; injection may run on Main (TV-E).
+    private val postgrest: Postgrest get() = postgrestLazy.get()
     private class LastReport(val clientId: String, val atMs: Long)
 
     private val stateLock = Any()

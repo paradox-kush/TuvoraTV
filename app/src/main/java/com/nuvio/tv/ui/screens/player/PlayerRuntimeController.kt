@@ -596,6 +596,8 @@ class PlayerRuntimeController(
     internal var lastPlaybackFailureCode: String? = null
     /** HTTP status of the last HTTP playback failure (a number, never the URL); reported with a VOD report. */
     internal var lastPlaybackHttpStatus: Int? = null
+    /** What the server answered Media3 with at the last failure (closed classes, PlaybackResponseLedger); with a VOD report. */
+    internal var lastPlaybackResponse: Map<String, String> = emptyMap()
     internal val playbackReportSubmitter = PlaybackReportSubmitter(telemetry)
     internal val playbackAnalyticsDiagnostics = PlayerPlaybackAnalyticsDiagnostics()
     internal val loadingDiagnosticEvents: ArrayDeque<PlayerLoadingDiagnosticEvent> = ArrayDeque()

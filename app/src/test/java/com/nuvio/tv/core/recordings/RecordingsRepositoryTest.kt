@@ -65,6 +65,11 @@ private class FakeFiles : RecordingFiles {
     override fun freeBytes() = free
     override fun sizeOf(path: String) = sizes[path] ?: 0L
     override suspend fun delete(path: String) { deleted += path; sizes.remove(path) }
+    override suspend fun rename(from: String, to: String): Boolean {
+        val size = sizes.remove(from) ?: return false
+        sizes[to] = size
+        return true
+    }
 }
 
 private class FakeSaver : RecordingSaver {
@@ -923,5 +928,86 @@ class RecordingsRepositoryTest {
         val rig = Rig(files = files)
         rig.repo.start(NOW)
         assertEquals("both done", listOf(RecordingStatus.DONE, RecordingStatus.DONE), rig.repo.state.value.recordings.map { it.status })
+    }
+
+    // ---- Android stops or refuses a recording (Play dataSync budget, background start) ----------------------------
+
+    @Test
+    fun `Android's daily limit keeps the part saved so far as a recording cut short`() = runTest {
+        val rig = Rig()
+        rig.files.texts["recordings.json"] = stateText(dueCatchUp())
+        val started = CompletableDeferred<SaveRequest>()
+        rig.saver.next = { req, _ ->
+            rig.files.sizes[req.targetPath + ".part"] = 5_000_000L
+            started.complete(req)
+            CompletableDeferred<Unit>().await()
+            SaveOutcome.Done(1)
+        }
+        val result = async { rig.repo.fire("s1", NOW) }
+        val req = started.await()
+        assertTrue("precondition: a transport stream (playable when cut)", req.targetPath.endsWith(".ts"))
+
+        val row = assertNotNull(rig.repo.interrupt("s1", RecordingProblem.TIME_LIMIT))
+        assertEquals("fire ends as a save", FireResult.Saved, result.await())
+        assertEquals("kept as a recording", RecordingStatus.DONE, row.status)
+        assertEquals("the note says why it is short", RecordingProblem.TIME_LIMIT, row.problem)
+        assertEquals("what was written is the recording", 5_000_000L, row.sizeBytes)
+        assertEquals("moved under the final name", 5_000_000L, rig.files.sizes[req.targetPath])
+        assertTrue("not re-armed: Android would refuse again", rig.repo.state.value.schedules.isEmpty())
+        val doc = RecordingsCodec.decode(rig.files.texts["recordings.json"])!!
+        assertEquals("ledger: done", FireState.DONE, doc.ledgerState.entries.single().state)
+        assertTrue("not a user cancel", rig.repo.state.value.recordings.none { it.status == RecordingStatus.CANCELLED })
+    }
+
+    @Test
+    fun `Android's daily limit before anything was saved is a failure with Retry and TIME_LIMIT in the ledger`() = runTest {
+        val rig = Rig()
+        rig.files.texts["recordings.json"] = stateText(dueCatchUp())
+        val started = CompletableDeferred<Unit>()
+        rig.saver.next = { _, _ -> started.complete(Unit); CompletableDeferred<Unit>().await(); SaveOutcome.Done(1) }
+        val result = async { rig.repo.fire("s1", NOW) }
+        started.await()
+
+        val row = assertNotNull(rig.repo.interrupt("s1", RecordingProblem.TIME_LIMIT))
+        assertEquals(FireResult.Failed(RecordingProblem.TIME_LIMIT), result.await())
+        assertEquals(RecordingStatus.FAILED, row.status)
+        assertEquals(RecordingProblem.TIME_LIMIT, row.problem)
+        assertTrue("Retry is offered", row.retrySource != null)
+        assertNull("no alarm retry", rig.alarms.armed["s1"])
+        val doc = RecordingsCodec.decode(rig.files.texts["recordings.json"])!!
+        assertEquals(RecordingProblem.TIME_LIMIT, doc.ledgerState.entries.single().problem)
+        assertEquals(FireState.FAILED, doc.ledgerState.entries.single().state)
+    }
+
+    @Test
+    fun `a recording Android would not start is a failure with Retry recorded in the ledger`() = runTest {
+        val rig = Rig()
+        rig.files.texts["recordings.json"] = stateText(dueCatchUp())
+        val row = assertNotNull(rig.repo.notStarted("s1", RecordingProblem.BACKGROUND_NOT_ALLOWED, NOW))
+        assertEquals(RecordingStatus.FAILED, row.status)
+        assertEquals(RecordingProblem.BACKGROUND_NOT_ALLOWED, row.problem)
+        assertTrue("Retry is offered", row.retrySource != null)
+        assertTrue("the saver never ran", rig.saver.calls.isEmpty())
+        assertTrue("the schedule became the failed row", rig.repo.state.value.schedules.isEmpty())
+        val doc = RecordingsCodec.decode(rig.files.texts["recordings.json"])!!
+        assertEquals(RecordingProblem.BACKGROUND_NOT_ALLOWED, doc.ledgerState.entries.single().problem)
+
+        rig.repo.retry(row.id, NOW)
+        assertEquals("Retry puts it back on the schedule", listOf("s1"), rig.repo.state.value.schedules.map { it.id })
+    }
+
+    @Test
+    fun `a refusal for a schedule that is already running changes nothing`() = runTest {
+        val rig = Rig()
+        rig.files.texts["recordings.json"] = stateText(dueCatchUp())
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        rig.saver.next = { _, _ -> started.complete(Unit); release.await(); SaveOutcome.Done(2_000_000_000L) }
+        val result = async { rig.repo.fire("s1", NOW) }
+        started.await()
+        assertNull(rig.repo.notStarted("s1", RecordingProblem.BACKGROUND_NOT_ALLOWED, NOW))
+        release.complete(Unit)
+        assertEquals(FireResult.Saved, result.await())
+        assertEquals(RecordingStatus.DONE, rig.repo.state.value.recordings.single().status)
     }
 }

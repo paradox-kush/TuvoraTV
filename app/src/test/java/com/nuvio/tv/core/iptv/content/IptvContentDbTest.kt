@@ -583,7 +583,7 @@ class IptvContentDbTest {
         val name = "iptv_content_reopen_tx.db"
         IptvContentDb(RuntimeEnvironment.getApplication(), name).builtAt(pid) // first open creates every table
         val inTransaction = mutableListOf<Boolean>()
-        val reopened = IptvContentDb(RuntimeEnvironment.getApplication(), name) { inTransaction += it }
+        val reopened = IptvContentDb(RuntimeEnvironment.getApplication(), name, openStatementProbe = { inTransaction += it })
 
         assertNull(reopened.builtAt(pid)) // reopening (tables already there) still opens and reads
 

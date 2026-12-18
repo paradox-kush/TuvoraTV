@@ -102,7 +102,9 @@ object RecordingSchedulePolicy {
      */
     private fun neverRetried(problem: RecordingProblem) = when (problem) {
         RecordingProblem.NO_SPACE, RecordingProblem.NO_CATCH_UP, RecordingProblem.UNSUPPORTED_FORMAT,
-        RecordingProblem.CANCELLED_BY_USER, RecordingProblem.MISSED -> true
+        RecordingProblem.CANCELLED_BY_USER, RecordingProblem.MISSED,
+        // Android said no: an alarm retry would only be refused again. The user retries from the app.
+        RecordingProblem.BACKGROUND_NOT_ALLOWED, RecordingProblem.TIME_LIMIT -> true
         else -> false
     }
 

@@ -142,6 +142,22 @@ class AddonRepositoryImpl(
     private val gson = Gson()
     private val manifestCache = mutableMapOf<String, Addon>()
     private val manifestCacheLock = Any()
+    /**
+     * TV-B (SHIELD ANR, Main in QueuedWork.processPendingWork on Activity stop): each manifest that landed called
+     * `apply()` with the WHOLE cache, so a start-up sweep queued one full rewrite + fsync per add-on, and Android drains
+     * that queue on Main when the Activity stops. Now: one synchronous `commit()` on [syncScope] (nothing is left in
+     * QueuedWork), and a burst of landings folds into at most one further write of the latest snapshot.
+     */
+    // Declared before anything that can fetch during construction (installedAddonsFlow, init).
+    private val manifestCacheWriter = com.nuvio.tv.core.util.CoalescingWriter(syncScope) {
+        try {
+            val snapshot = synchronized(manifestCacheLock) { manifestCache.toMap() }
+            val prefs = context.getSharedPreferences(MANIFEST_CACHE_PREFS, Context.MODE_PRIVATE)
+            prefs.edit().putString(MANIFEST_CACHE_KEY, gson.toJson(snapshot)).commit()
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to persist manifest cache to disk", e)
+        }
+    }
     private val manifestCacheRevision = MutableStateFlow(0L)
     fun onDeviceSourcesChanged() { manifestCacheRevision.update { it + 1 } }
     @Volatile
@@ -227,7 +243,7 @@ class AddonRepositoryImpl(
         try {
             val prefs = context.getSharedPreferences(MANIFEST_CACHE_PREFS, Context.MODE_PRIVATE)
             if (prefs.contains(LEGACY_MANIFEST_CACHE_KEY)) {
-                prefs.edit().remove(LEGACY_MANIFEST_CACHE_KEY).apply()
+                prefs.edit().remove(LEGACY_MANIFEST_CACHE_KEY).commit() // on [dispatcher]: nothing left for QueuedWork
             }
             val json = prefs.getString(MANIFEST_CACHE_KEY, null) ?: return@withContext
             val type = object : TypeToken<Map<String, Addon>>() {}.type
@@ -248,17 +264,7 @@ class AddonRepositoryImpl(
         }
     }
 
-    private fun persistManifestCacheToDisk() {
-        syncScope.launch {
-            try {
-                val snapshot = synchronized(manifestCacheLock) { manifestCache.toMap() }
-                val prefs = context.getSharedPreferences(MANIFEST_CACHE_PREFS, Context.MODE_PRIVATE)
-                prefs.edit().putString(MANIFEST_CACHE_KEY, gson.toJson(snapshot)).apply()
-            } catch (e: Exception) {
-                Log.w(TAG, "Failed to persist manifest cache to disk", e)
-            }
-        }
-    }
+    private fun persistManifestCacheToDisk() = manifestCacheWriter.request()
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private val addonDiscoveryFlow: kotlinx.coroutines.flow.StateFlow<AddonDiscoveryState> =

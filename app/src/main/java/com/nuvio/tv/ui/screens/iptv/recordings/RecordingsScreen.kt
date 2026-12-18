@@ -589,6 +589,7 @@ private fun rowStatus(row: RecordingRow, reasonOnOwnLine: Boolean = false): Stri
 @Composable
 private fun rowProblemText(row: RecordingRow): String = when (RecordingRowTextPolicy.problemTextKind(row)) {
     RecordingRowTextPolicy.ProblemTextKind.CUT_SHORT -> stringResource(R.string.rec_problem_no_space_cut_short)
+    RecordingRowTextPolicy.ProblemTextKind.TIME_LIMIT_CUT_SHORT -> stringResource(R.string.rec_problem_time_limit_cut_short)
     RecordingRowTextPolicy.ProblemTextKind.NO_SPACE_KNOWN -> stringResource(
         R.string.rec_problem_no_space_known,
         RecordingRowFormat.amount(row.problemNeedBytes ?: 0L), RecordingRowFormat.amount(row.problemFreeBytes ?: 0L),
@@ -610,6 +611,8 @@ private fun problemText(problem: RecordingProblem): String = stringResource(
         RecordingProblem.UNSUPPORTED_FORMAT -> R.string.rec_problem_unsupported_format
         RecordingProblem.LIVE_CAPTURE_PENDING -> R.string.rec_problem_live_pending
         RecordingProblem.UNKNOWN -> R.string.rec_problem_unknown
+        RecordingProblem.BACKGROUND_NOT_ALLOWED -> R.string.rec_problem_background_not_allowed
+        RecordingProblem.TIME_LIMIT -> R.string.rec_problem_time_limit
     },
 )
 

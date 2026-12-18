@@ -830,6 +830,21 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
 
     fun readTrackSnapshot(): MpvTrackSnapshot = synchronized(coreLock) { readTrackSnapshotLocked() }
 
+    /**
+     * TUVORA-ANDROID-TV-R: the selected video track's codec and height and the decoder in use, for the
+     * `native_player` crash context. Three reads; mpv lane only ([MpvReads]), never Main.
+     */
+    fun readCrashContextVideo(): MpvCrashContextVideo = synchronized(coreLock) {
+        if (!initialized) return@synchronized MpvCrashContextVideo()
+        runCatching {
+            MpvCrashContextVideo(
+                codec = mpv.getPropertyString("current-tracks/video/codec"),
+                height = mpv.getPropertyInt("current-tracks/video/demux-h"),
+                hwdec = mpv.getPropertyString("hwdec-current"),
+            )
+        }.getOrElse { MpvCrashContextVideo() }
+    }
+
     private fun readTrackSnapshotLocked(): MpvTrackSnapshot {
         if (!initialized) return MpvTrackSnapshot(emptyList(), emptyList())
         val trackCount = runCatching { mpv.getPropertyInt("track-list/count") ?: 0 }
@@ -1138,6 +1153,9 @@ private class MpvTrackListCache(
     fun awaitsChannelCount(): Boolean =
         channelCountRetriesLeft > 0 && tracks.any { it.type == "audio" && it.channelCount == null }
 }
+
+/** Raw values only; [com.nuvio.tv.core.diagnostics.NativePlayerFacts] reduces them to closed codes. */
+data class MpvCrashContextVideo(val codec: String? = null, val height: Int? = null, val hwdec: String? = null)
 
 data class MpvTrackSnapshot(
     val audioTracks: List<MpvTrack>,

@@ -4,6 +4,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -13,6 +14,7 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.R
+import com.nuvio.tv.core.foreground.ForegroundServiceGate
 
 /**
  * Foreground service that prevents the system from killing Nuvio while an
@@ -44,6 +46,9 @@ class ExternalPlaybackKeepAliveService : Service() {
 
         fun start(context: Context) {
             if (!BuildConfig.FEATURE_EXTERNAL_PLAYBACK_KEEP_ALIVE_ENABLED) return
+            // A plain start would only fail to promote and stop again: nothing to keep alive without the permission
+            // (or where this build removes the service: playstore).
+            if (!ForegroundServiceGate.canEnterForeground(context, ComponentName(context, ExternalPlaybackKeepAliveService::class.java))) return
             lastStartRequestAtMs = SystemClock.elapsedRealtime()
             synchronized(lock) {
                 wanted = true
@@ -53,11 +58,7 @@ class ExternalPlaybackKeepAliveService : Service() {
                 val intent = Intent(context, ExternalPlaybackKeepAliveService::class.java)
                     .putExtra(EXTRA_REQUEST_ID, requestId)
                 try {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        context.startForegroundService(intent)
-                    } else {
-                        context.startService(intent)
-                    }
+                    ForegroundServiceGate.start(context, intent, wantsForeground = true)
                     Log.d(TAG, "Service start requested")
                 } catch (e: Exception) {
                     policy.onStartFailed(requestId)
@@ -129,8 +130,10 @@ class ExternalPlaybackKeepAliveService : Service() {
                 true
             } catch (e: Exception) {
                 // ForegroundServiceStartNotAllowedException on Android 12+ when the app is no
-                // longer allowed to run a foreground service. Stopping is safe here: AOSP clears
-                // the foreground-required flag before every throw inside startForeground().
+                // longer allowed to run a foreground service. Stopping is safe for that one: AOSP
+                // clears the foreground-required flag before throwing it. NOT for the SecurityException
+                // of a missing FOREGROUND_SERVICE permission (thrown before the flag is cleared), which
+                // is why start() never runs without it (ForegroundServiceGate).
                 Log.w(TAG, "startForeground() not allowed, stopping: ${e.message}")
                 false
             }
