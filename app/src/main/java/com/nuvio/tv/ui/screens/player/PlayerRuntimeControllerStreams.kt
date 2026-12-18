@@ -1147,19 +1147,26 @@ internal fun PlayerRuntimeController.switchToSourceStream(
     resetPostPlayOverlayState(clearEpisode = false)
 
     _exoPlayer?.let { player ->
+        // Fork: decided once, as in initializePlayer. A single-use link is never opened by a probe.
+        val singleUseLink = isSingleUseCatchUp()
         scope.launch {
             try {
                 val playerSettings = playerSettingsDataStore.playerSettings.first()
-                runAfrPreflightIfEnabled(
-                    url = playbackUrl,
-                    headers = playbackHeaders,
-                    frameRateMatchingMode = playerSettings.frameRateMatchingMode,
-                    resolutionMatchingEnabled = playerSettings.resolutionMatchingEnabled,
-                    mimeType = currentStreamMimeType
-                )
+                if (SingleUseReplayPolicy.allowsOpeningProbes(singleUseLink)) {
+                    runAfrPreflightIfEnabled(
+                        url = playbackUrl,
+                        headers = playbackHeaders,
+                        frameRateMatchingMode = playerSettings.frameRateMatchingMode,
+                        resolutionMatchingEnabled = playerSettings.resolutionMatchingEnabled,
+                        mimeType = currentStreamMimeType
+                    )
+                } else {
+                    Log.i(PlayerRuntimeController.TAG, "AFR preflight skipped on switch: single-use replay link")
+                }
                 player.setMediaSource(
                     mediaSourceFactory.createMediaSource(
                         context = context,
+                        singleUseLink = singleUseLink,
                         url = playbackUrl,
                         headers = playbackHeaders,
                         filename = currentFilename,

@@ -1,6 +1,7 @@
 package com.nuvio.tv.core.player
 
 import com.nuvio.tv.core.diagnostics.LogRedaction
+import com.nuvio.tv.ui.screens.settings.MemoryBudget
 import android.app.Activity
 import android.content.Context
 import android.media.MediaExtractor
@@ -48,7 +49,6 @@ object FrameRateUtils {
     private const val HLS_MAX_SEGMENTS_TO_PROBE = 3
     private const val HLS_TS_CHUNK_BYTES = 512L * 1024
     private const val HLS_TS_PES_TARGET_SAMPLES = 64
-    private const val HLS_PROBE_PREFIX_FALLBACK_MAX_BYTES = 32L * 1024 * 1024
     private const val HLS_MIN_PES_SAMPLES = 40
     private const val HLS_MAX_PES_SAMPLES = 400
     private const val TS_PACKET_SIZE = 188
@@ -2358,10 +2358,11 @@ object FrameRateUtils {
             isCancelled = isCancelled
         )?.takeIf { it.isNotEmpty() }?.let { return it }
 
-        val needed = rangeBase + length
-        if (needed > HLS_PROBE_PREFIX_FALLBACK_MAX_BYTES || needed > Int.MAX_VALUE) {
+        // Fork: capped by memory tier (a Range-ignoring server must not cost a low-RAM box 32 MiB of heap).
+        if (!HlsProbePrefixPolicy.allowsPlainGet(rangeBase, length, MemoryBudget.isLowRamTier)) {
             return null
         }
+        val needed = rangeBase + length
         val data = fetchHttpGetBytes(url, headers, needed, isCancelled) ?: return null
         if (data.size.toLong() <= rangeBase) return null
         val end = minOf(data.size.toLong(), needed).toInt()

@@ -122,6 +122,16 @@ class SingleUseReplayWiringTest {
         assertTrue("and says why", screen.contains("R.string.player_replay_not_seekable"))
     }
 
+    @Test
+    fun `an in-player stream switch skips the AFR probe for a single-use link`() {
+        val body = functionBody(source("PlayerRuntimeControllerStreams.kt"), "internal fun PlayerRuntimeController.switchToSourceStream(")
+        val afr = body.indexOf("runAfrPreflightIfEnabled(")
+        assertTrue("the switch still runs AFR", afr >= 0)
+        val gate = body.lastIndexOf("SingleUseReplayPolicy.allowsOpeningProbes(", afr)
+        assertTrue("AFR on a switch is gated like initializePlayer's", gate in 0 until afr)
+        assertTrue("and the factory is told the same decision", body.contains("singleUseLink = singleUseLink"))
+    }
+
     /**
      * Sync 21: the shared playback client carries upstream's HTTP/2 fallback with `singleUseLink=false` and
      * `playlistDnsInUse=false`. Its retry repeats the request (a second use of a single-use URL) through a client
