@@ -1,0 +1,39 @@
+From 0f0bf572068ae748523bd21752d8c424a62004db Mon Sep 17 00:00:00 2001
+From: kush-mac <kush-mac@Kushs-MacBook-Pro.local>
+Date: Fri, 18 Dec 2026 12:09:18 +0530
+Subject: [PATCH] avcodec/mediacodecdec: don't parse empty HEVC extradata
+
+An HEVC stream in MPEG-TS can carry its VPS/SPS/PPS only in-band, so the
+decoder can be opened with no extradata. hevc_set_extradata() passes
+avctx->extradata (NULL) and extradata_size (0) to ff_hevc_decode_extradata(),
+which calls bytestream2_init() on them. Since 6ba0b59d8b
+("avcodec/bytestream2: don't allow using NULL pointers") that aborts:
+
+  Assertion buf && buf_size >= 0 failed at libavcodec/bytestream.h:141
+
+Skip the parsing when there is no extradata, as the function already does
+when no parameter sets are found, and let MediaCodec read them in-band.
+---
+ libavcodec/mediacodecdec.c | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/libavcodec/mediacodecdec.c b/libavcodec/mediacodecdec.c
+index bbfe429b90..d80a1af2b0 100644
+--- a/libavcodec/mediacodecdec.c
++++ b/libavcodec/mediacodecdec.c
+@@ -214,6 +214,12 @@ static int hevc_set_extradata(AVCodecContext *avctx, FFAMediaFormat *format)
+     int sps_data_size = 0;
+     int pps_data_size = 0;
+ 
++    if (!avctx->extradata || avctx->extradata_size <= 0) {
++        av_log(avctx, AV_LOG_DEBUG,
++               "No extradata, expecting VPS/SPS/PPS in-band\n");
++        return 0;
++    }
++
+     ret = ff_hevc_decode_extradata(avctx->extradata, avctx->extradata_size,
+                                    &ps, &sei, &is_nalff, &nal_length_size, 0, 1, avctx);
+     if (ret < 0) {
+-- 
+2.50.1 (Apple Git-155)
+
