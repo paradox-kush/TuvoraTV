@@ -262,6 +262,24 @@ class DeviceSourceEngineTest {
         assertFalse(device.allows(1,"iptv",source.sourceRef))
     }
 
+    // Sentry DESKTOP-5/6/7 (B337): the guest source list is committed from a screen effect, and a failed protected-storage
+    // write threw out of it (TV caught it at the call site; Desktop crashed). Old code: localSources rethrew.
+    @Test fun aGuestSourceListThatCannotBeSavedIsReportedNotThrown() {
+        val disk = Memory()
+        val guest = engine(disk,local = true)
+        guest.startLocal()
+        disk.fail = true
+        guest.localSources(1,listOf(source))
+        assertEquals("the failed save is shown",DeviceSourceEngine.LOCAL_SAVE_FAILED,guest.state.value.message)
+        assertEquals("sources stay usable for this session","local",guest.state.value.mode)
+        assertTrue(guest.allows(1,"iptv",source.sourceRef))
+        assertEquals("kept in memory",listOf(source.sourceId),guest.state.value.disk.sources[1]!!.map { it.sourceId })
+        disk.fail = false
+        guest.localSources(1,listOf(source)) // The next emission retries the same list.
+        assertNull("cleared once saved",guest.state.value.message)
+        assertTrue("the retried list reached storage",disk.value!!.contains(source.sourceRef))
+    }
+
     @Test fun guestChoicesSurviveEmptyStartupListsAndFreshUiIds() {
         val addon = source.copy(sourceId = "addon-id",kind = "addon",sourceRef = "https://guest.example/manifest.json")
         val disk = Memory(json.encodeToString(DevicePreferenceDisk(sources = mapOf(1 to listOf(source,addon)))))

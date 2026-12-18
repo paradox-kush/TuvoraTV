@@ -149,7 +149,8 @@ class DeviceSourceEngine(
         val disk = transform(mutable.value.disk)
         if (onlyIfChanged && disk == mutable.value.disk) return@synchronized
         store.write(json.encodeToString(disk))
-        update(mutable.value.copy(disk = disk))
+        // The whole blob is now on disk, including a guest list an earlier save could not write.
+        update(mutable.value.copy(disk = disk, message = mutable.value.message?.takeUnless { it == LOCAL_SAVE_FAILED }))
     }
 
     fun choice(profile: Int, source: String): Boolean {
@@ -267,16 +268,35 @@ class DeviceSourceEngine(
         }
     }
 
+    /**
+     * Records the guest's current source list. Called from a screen effect on every repository emission, so it must
+     * never throw (Sentry DESKTOP-5/6/7, B337: a failed protected-storage write took the whole app down). A save that
+     * fails keeps the list in memory - the next successful commit writes the whole blob, so nothing is lost - and
+     * says so in [DeviceSourceView.message] instead of reading as saved.
+     */
     fun localSources(profile: Int, sources: List<DeviceSourceDescriptor>) {
         if (!localOnly) return
-        commit(onlyIfChanged = true) { d ->
-            val registry = (d.localRegistry + d.sources.values.flatten()).distinctBy { it.kind to it.sourceRef }
-            val stable = sources.map { incoming ->
-                val saved = registry.firstOrNull { it.kind == incoming.kind && it.sourceRef == incoming.sourceRef }
-                incoming.copy(sourceId = saved?.sourceId ?: incoming.sourceId)
+        synchronized(lock) {
+            val disk = mutable.value.disk.let { d ->
+                val registry = (d.localRegistry + d.sources.values.flatten()).distinctBy { it.kind to it.sourceRef }
+                val stable = sources.map { incoming ->
+                    val saved = registry.firstOrNull { it.kind == incoming.kind && it.sourceRef == incoming.sourceRef }
+                    incoming.copy(sourceId = saved?.sourceId ?: incoming.sourceId)
+                }
+                d.copy(sources = d.sources + (profile to stable),
+                    localRegistry = (registry + stable).distinctBy { it.kind to it.sourceRef })
             }
-            d.copy(sources = d.sources + (profile to stable),
-                localRegistry = (registry + stable).distinctBy { it.kind to it.sourceRef })
+            val unsaved = mutable.value.message == LOCAL_SAVE_FAILED
+            // Unchanged and already on disk: no write (this runs on every emission). An earlier failed save is
+            // retried by the next emission, never by a timer.
+            if (disk == mutable.value.disk && !unsaved) return@synchronized
+            val persisted = try { store.write(json.encodeToString(disk)); true } catch (_: Exception) { false }
+            if (disk == mutable.value.disk && unsaved && !persisted) return@synchronized
+            update(mutable.value.copy(disk = disk, message = when {
+                !persisted -> LOCAL_SAVE_FAILED
+                unsaved -> null
+                else -> mutable.value.message
+            }))
         }
     }
     fun startLocal() {
@@ -457,5 +477,11 @@ class DeviceSourceEngine(
     private suspend inline fun <reified T> call(name: String, args: JsonObject): T =
         json.decodeFromJsonElement(withTimeout(CALL_TIMEOUT_MS) { rpc(name,args) })
 
-    private companion object { const val CALL_TIMEOUT_MS = 12_000L }
+
+    companion object {
+        private const val CALL_TIMEOUT_MS = 12_000L
+
+        /** Shown in "Sources on this device" when the guest source list could not be written to protected storage. */
+        const val LOCAL_SAVE_FAILED = "Couldn't save the sources on this device. They apply until Tuvora closes."
+    }
 }
