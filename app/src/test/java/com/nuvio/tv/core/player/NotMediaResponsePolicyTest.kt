@@ -3,6 +3,7 @@ package com.nuvio.tv.core.player
 import com.nuvio.tv.core.telemetry.playback.PlaybackTelemetryKeys
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class NotMediaResponsePolicyTest {
@@ -84,5 +85,19 @@ class NotMediaResponsePolicyTest {
         assertFalse("prefixed ttml", notMedia(null, "<?xml version=\"1.0\"?><tt:tt xmlns:tt=\"x\">"))
         assertFalse("smil", notMedia("application/smil+xml", "<?xml version=\"1.0\"?><smil>"))
         assertFalse("root not yet in the peeked bytes", notMedia("application/xml", "<?xml version=\"1.0\"?>"))
+    }
+
+    // 12-19 sim pass: an XML error document was worded "sent a web page", which it is not.
+    @Test
+    fun anXmlOrJsonAnswerIsWordedAsAnErrorMessage() {
+        assertEquals("xml", NotMediaResponsePolicy.Wording.ERROR_MESSAGE, NotMediaResponsePolicy.wordingFor("xml"))
+        assertEquals("json", NotMediaResponsePolicy.Wording.ERROR_MESSAGE, NotMediaResponsePolicy.wordingFor("json"))
+    }
+
+    @Test
+    fun anHtmlOrEmptyAnswerIsWordedAsAWebPage() {
+        assertEquals("html", NotMediaResponsePolicy.Wording.WEB_PAGE, NotMediaResponsePolicy.wordingFor("html"))
+        assertEquals("empty", NotMediaResponsePolicy.Wording.WEB_PAGE, NotMediaResponsePolicy.wordingFor("empty"))
+        assertEquals("text", NotMediaResponsePolicy.Wording.WEB_PAGE, NotMediaResponsePolicy.wordingFor("text"))
     }
 }

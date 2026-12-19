@@ -61,4 +61,14 @@ object NotMediaResponsePolicy {
         bodyClass == "xml" -> xmlRoot != null && xmlRoot !in MEDIA_XML_ROOTS
         else -> false
     }
+
+    /** How the error screen words a not-media answer. */
+    enum class Wording { WEB_PAGE, ERROR_MESSAGE }
+
+    /**
+     * 12-19 (sim pass): an XML storage/debrid error document was worded "sent a web page". XML and JSON bodies are an
+     * error or API answer; everything else (HTML, empty, plain text) reads as a web page. Twin of NuvioMobile's.
+     */
+    fun wordingFor(bodyClass: String): Wording =
+        if (bodyClass == "xml" || bodyClass == "json") Wording.ERROR_MESSAGE else Wording.WEB_PAGE
 }

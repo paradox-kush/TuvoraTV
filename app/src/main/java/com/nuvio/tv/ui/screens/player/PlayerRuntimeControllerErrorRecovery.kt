@@ -217,8 +217,14 @@ internal fun PlaybackException.toDisplayMessage(context: android.content.Context
     }
 
     // 12-18: the source answered with a web page (or an empty page), not video (NotMediaGuardDataSource).
-    if (isNotMediaAnswer()) {
-        return context.getString(com.nuvio.tv.R.string.player_error_source_not_media)
+    // 12-19: an XML/JSON error document is worded as an error message, not a web page.
+    findCause<NotMediaResponseException>()?.let { notMedia ->
+        return when (com.nuvio.tv.core.player.NotMediaResponsePolicy.wordingFor(notMedia.bodyClass)) {
+            com.nuvio.tv.core.player.NotMediaResponsePolicy.Wording.ERROR_MESSAGE ->
+                context.getString(com.nuvio.tv.R.string.player_error_source_error_message)
+            com.nuvio.tv.core.player.NotMediaResponsePolicy.Wording.WEB_PAGE ->
+                context.getString(com.nuvio.tv.R.string.player_error_source_not_media)
+        }
     }
 
     // Check for unrecognized format (provider returned non-video content)
