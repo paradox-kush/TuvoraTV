@@ -1,5 +1,8 @@
 package com.nuvio.tv.core.iptv
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
 /**
  * F1/F2: every copy of one channel across the viewer's enabled playlists — the sources list and the failover walk
  * ([SourceFailoverSession]) both read it. Hand-ported twin of NuvioMobile `LiveTvData.channelCopies` / `matchingCopies`.
@@ -27,8 +30,15 @@ class ChannelCopies(
     /**
      * Copies of the channel [contentId] named [name] (guide id [guideId]) across [accounts], the tuned one first, then
      * the rest of its own playlist, then other playlists in their order.
+     *
+     * Runs on [Dispatchers.Default] whoever calls it: the guide calls it from viewModelScope (Main) on every tune, and
+     * folding a whole lineup's names there stalled low-memory TVs on GC until the system killed the app for an ANR
+     * (Sentry TUVORA-ANDROID-TV-B, 12-18). Mobile's `LiveTvData.channelCopies` already runs on Default.
      */
-    suspend fun copiesOf(contentId: String, name: String, guideId: String?, accounts: List<XtreamAccount>): List<Copy> {
+    suspend fun copiesOf(contentId: String, name: String, guideId: String?, accounts: List<XtreamAccount>): List<Copy> =
+        withContext(Dispatchers.Default) { copiesOffMain(contentId, name, guideId, accounts) }
+
+    private suspend fun copiesOffMain(contentId: String, name: String, guideId: String?, accounts: List<XtreamAccount>): List<Copy> {
         val ownPlaylist = XtreamItemRegistry.parseId(contentId)?.accountId
         val target = DuplicateChannelGrouping.Candidate(contentId, name, guideId)
         val first = Copy(contentId, name, ownPlaylist, accounts.firstOrNull { it.id == ownPlaylist }?.name.orEmpty())
