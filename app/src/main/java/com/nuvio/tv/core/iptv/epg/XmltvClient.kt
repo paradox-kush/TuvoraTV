@@ -463,7 +463,15 @@ class XmltvClient @Inject constructor(
      * difference by necessity: [storedWindow] falls back from a pick whose rows are empty in ITS window; a search
      * spans a fortnight, so the pick simply wins (as on Mobile). Channels with no key are absent.
      */
-    suspend fun guideKeysBySid(acc: XtreamAccount): Map<Int, String> {
+    /**
+     * Sentry TUVORA-ANDROID-TV-1Z: CPU-bound lineup walks run here, never on the caller's thread (the guide calls
+     * from viewModelScope = Main). Swappable only in tests.
+     */
+    @Volatile
+    internal var cpuDispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.Default
+
+    // TUVORA-ANDROID-TV-1Z: hashing every lineup channel's identity blocked Main 12 s on a big lineup.
+    suspend fun guideKeysBySid(acc: XtreamAccount): Map<Int, String> = withContext(cpuDispatcher) {
         val partition = partitionOf(acc)
         val mapped = db.epgChannelMap(partition)
         // sid -> (provider guide id, entity id)
@@ -488,7 +496,7 @@ class XmltvClient @Inject constructor(
             )
             if (key != null) out[sid] = key
         }
-        return out
+        out
     }
 
     /** The guide channels this playlist's sources offer, for the manual picker (F14). */
