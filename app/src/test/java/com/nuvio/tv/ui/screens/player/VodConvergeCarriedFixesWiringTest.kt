@@ -67,6 +67,17 @@ class VodConvergeCarriedFixesWiringTest {
     }
 
     @Test
+    fun `a core that did not close in time leaves its Surface behind, so a retry has a picture`() {
+        val view = source("NuvioBaseMpvView.kt")
+        val unfinished = functionBody(view, "protected fun destroy(").substringAfter("if (!finished)", "")
+        assertTrue("a stuck core still draws on the old Surface: ask for a new one", unfinished.contains("renewSurface()"))
+        val renew = functionBody(view, "private fun renewSurface(")
+        val hiddenAt = renew.indexOf("visibility = GONE")
+        assertTrue("hiding drops the Surface", hiddenAt >= 0)
+        assertTrue("showing makes a new one", renew.indexOf("visibility = VISIBLE") > hiddenAt)
+    }
+
+    @Test
     fun `B5 IPTV VOD media sources use the playlist's own DNS`() {
         val controller = source("PlayerRuntimeController.kt")
         assertTrue(

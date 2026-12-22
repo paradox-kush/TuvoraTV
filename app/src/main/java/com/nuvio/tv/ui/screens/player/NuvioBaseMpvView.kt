@@ -59,7 +59,19 @@ abstract class NuvioBaseMpvView(context: Context, attrs: AttributeSet?) : Surfac
                 if (retiringInstance === retiring) retiringInstance = null
             }
         }
-        if (!finished) Log.w(TAG, "libmpv is still closing; it finishes in the background")
+        if (!finished) {
+            Log.w(TAG, "libmpv is still closing; it finishes in the background")
+            renewSurface()
+        }
+    }
+
+    /**
+     * A stuck core keeps its hold on the Surface, and Android lets only one producer draw on it: the retry then played
+     * sound on a black screen and counted as started. Hiding a SurfaceView drops its Surface, showing it makes a new one.
+     */
+    private fun renewSurface() {
+        visibility = GONE
+        post { visibility = VISIBLE }
     }
 
     protected abstract fun initOptions()
