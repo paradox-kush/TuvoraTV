@@ -3,6 +3,7 @@ package com.nuvio.tv.updater
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -14,6 +15,7 @@ import com.nuvio.tv.BuildConfig
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -26,10 +28,24 @@ private val Context.updateDataStore: DataStore<Preferences> by preferencesDataSt
 )
 
 @Singleton
-class UpdatePreferences @Inject constructor(
-    @ApplicationContext private val context: Context
+class UpdatePreferences internal constructor(
+    private val dataStore: DataStore<Preferences>
 ) {
-    private val dataStore = context.updateDataStore
+    @Inject
+    constructor(@ApplicationContext context: Context) : this(context.updateDataStore)
+
+    /**
+     * TUVORA-ANDROID-TV-2P: a box with no free storage throws on every write, and the update check writes at each
+     * launch, so the app crashed right after opening. Nothing here is worth a crash: the write is skipped, the old
+     * value stays, and the next check asks again.
+     */
+    private suspend fun save(transform: suspend (MutablePreferences) -> Unit) {
+        try {
+            dataStore.edit(transform)
+        } catch (error: IOException) {
+            android.util.Log.w("UpdatePreferences", "Update setting not saved: ${error.javaClass.simpleName}")
+        }
+    }
 
     private val ignoredTagKey = stringPreferencesKey("ignored_release_tag")
     private val lastCheckAtKey = longPreferencesKey("last_check_at_ms")
@@ -100,7 +116,7 @@ class UpdatePreferences @Inject constructor(
     }
 
     suspend fun setOptimizeDuringInstall(enabled: Boolean) {
-        dataStore.edit { prefs ->
+        save { prefs ->
             prefs[optimizeDuringInstallKey] = enabled
             // Turning it on again brings the notice back for the next optimized install.
             if (enabled) prefs.remove(optimizedInstallNoticeShownKey)
@@ -108,7 +124,7 @@ class UpdatePreferences @Inject constructor(
     }
 
     suspend fun setOptimizedInstallNoticeShown() {
-        dataStore.edit { prefs ->
+        save { prefs ->
             prefs[optimizedInstallNoticeShownKey] = true
         }
     }
@@ -116,7 +132,7 @@ class UpdatePreferences @Inject constructor(
     suspend fun getOrInitializeUpdateChannel(): UpdateChannel {
         val defaultChannel = UpdateChannel.defaultForVersion(BuildConfig.VERSION_NAME)
         var resolvedChannel = defaultChannel
-        dataStore.edit { prefs ->
+        save { prefs ->
             resolvedChannel = UpdateChannel.fromStoredValue(prefs[updateChannelKey])
                 ?: defaultChannel
             prefs[updateChannelKey] = resolvedChannel.storedValue
@@ -125,37 +141,37 @@ class UpdatePreferences @Inject constructor(
     }
 
     suspend fun setIgnoredTag(tag: String?) {
-        dataStore.edit { prefs ->
+        save { prefs ->
             if (tag == null) prefs.remove(ignoredTagKey) else prefs[ignoredTagKey] = tag
         }
     }
 
     suspend fun setLastCheckAtMs(value: Long) {
-        dataStore.edit { prefs ->
+        save { prefs ->
             prefs[lastCheckAtKey] = value
         }
     }
 
     suspend fun setRateLimitedUntilEpochSeconds(value: Long?) {
-        dataStore.edit { prefs ->
+        save { prefs ->
             if (value == null) prefs.remove(rateLimitedUntilKey) else prefs[rateLimitedUntilKey] = value
         }
     }
 
     suspend fun setUpdateBannerEnabled(enabled: Boolean) {
-        dataStore.edit { prefs ->
+        save { prefs ->
             prefs[updateBannerEnabledKey] = enabled
         }
     }
 
     suspend fun setAutoInstallEnabled(enabled: Boolean) {
-        dataStore.edit { prefs ->
+        save { prefs ->
             prefs[autoInstallEnabledKey] = enabled
         }
     }
 
     suspend fun setDownloadedUpdate(tag: String?, apkPath: String?) {
-        dataStore.edit { prefs ->
+        save { prefs ->
             if (tag == null || apkPath == null) {
                 prefs.remove(downloadedTagKey)
                 prefs.remove(downloadedApkPathKey)
@@ -167,19 +183,19 @@ class UpdatePreferences @Inject constructor(
     }
 
     suspend fun setAutoInstallNoticeEnabled(enabled: Boolean) {
-        dataStore.edit { prefs ->
+        save { prefs ->
             prefs[autoInstallNoticeEnabledKey] = enabled
         }
     }
 
     suspend fun setAutoInstalledTag(tag: String?) {
-        dataStore.edit { prefs ->
+        save { prefs ->
             if (tag == null) prefs.remove(autoInstalledTagKey) else prefs[autoInstalledTagKey] = tag
         }
     }
 
     suspend fun setUpdateChannel(channel: UpdateChannel) {
-        dataStore.edit { prefs ->
+        save { prefs ->
             prefs[updateChannelKey] = channel.storedValue
             prefs.remove(ignoredTagKey)
         }
