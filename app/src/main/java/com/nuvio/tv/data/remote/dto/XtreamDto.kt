@@ -146,7 +146,13 @@ data class XtreamSeriesDto(
 // If a panel returns "info": [] (empty array) the body fails to parse and the caller
 // falls back to non-enriched meta — acceptable (no tmdb_id available there anyway).
 data class XtreamVodInfoResponseDto(
-    val info: XtreamVodInfoDto?
+    val info: XtreamVodInfoDto?,
+    // the file's real container (mkv/avi/...) — a stream URL built with a guessed "mp4" 404s on strict panels
+    @Json(name = "movie_data") val movieData: XtreamVodMovieDataDto? = null,
+)
+
+data class XtreamVodMovieDataDto(
+    @Json(name = "container_extension") val containerExtension: String?,
 )
 
 data class XtreamVodInfoDto(

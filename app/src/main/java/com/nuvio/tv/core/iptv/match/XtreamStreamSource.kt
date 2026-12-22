@@ -127,12 +127,17 @@ class XtreamStreamSource @Inject constructor(
                     IptvSourceCategoryPolicy.keep(acc, XtreamAccount.TYPE_MOVIES, items) { it.categoryId }
                 val editions = allowed(index.byTmdb(acc.id, kind, tmdbId))
                     .ifEmpty { allowed(sameNameEditions(acc.id, kind, match.item, titles.year)) }
-                editions.map { item ->
+                // A match replayed from the synced mapping ("cache-synced") has no catalog row, so no container
+                // extension: ask the panel (bounded) instead of guessing "mp4", which 404s on a strict .mkv panel.
+                val exts = XtreamMovieExtensionPolicy.extensions(editions.map { it.sid to it.ext }) { sid ->
+                    client.vodContainerExtension(acc, sid).getOrNull()
+                }
+                editions.mapIndexed { i, item ->
                     // label with the panel's own catalog name — carries 4K/NF/language tags
                     xtreamStream(
                         acc = acc,
                         label = item.name,
-                        url = client.buildStreamUrl(acc, "movie", item.sid, item.ext ?: "mp4"),
+                        url = client.buildStreamUrl(acc, "movie", item.sid, exts[i]),
                     )
                 }
             }

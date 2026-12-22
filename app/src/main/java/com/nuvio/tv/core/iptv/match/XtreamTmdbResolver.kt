@@ -232,7 +232,7 @@ class XtreamTmdbResolver @Inject constructor(
             ) {
                 CatalogResiliencePolicy.Remembered.USE_ROW -> return XtreamMatch(row!!, "cache")
                 // P1: a match verified on this or another device plays without the catalog. Movies need
-                // only the sid (+ the "mp4" fallback extension), series go straight to get_series_info(sid).
+                // only the sid (the container extension is asked of the panel, XtreamMovieExtensionPolicy), series go straight to get_series_info(sid).
                 CatalogResiliencePolicy.Remembered.USE_SID -> return XtreamMatch(
                     IndexedItem(sid = cached.sid!!, name = cached.matchedName.orEmpty(), year = null, tmdb = tmdbId, ext = null),
                     "cache-synced",
