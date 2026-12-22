@@ -92,4 +92,26 @@ class LiveStallWatchTest {
         counters.reset()
         assertFalse("a zap or Retry", counters.hasFailed)
     }
+
+    @Test
+    fun `time away from the app is not a stall - 6CGW8YVP`() {
+        play(30_000L)
+        now += 500L
+        watch.onSample(now, false, false, false)
+        now += 2 * 60 * 60_000L
+        assertTrue("not failed on return", watch.onSample(now, true, false, false) != LiveStallWatch.Verdict.Failed)
+        val backAt = now
+        var verdict: LiveStallWatch.Verdict = LiveStallWatch.Verdict.Healthy
+        while (verdict != LiveStallWatch.Verdict.Failed && now - backAt < 200_000L) verdict = freeze(500L)
+        assertTrue("took ${now - backAt} ms", now - backAt in 50_000L..90_000L)
+    }
+
+    @Test
+    fun `leaving while the picture is stalled keeps only the time the viewer watched it`() {
+        play(30_000L)
+        assertTrue(freeze(10_000L) is LiveStallWatch.Verdict.Stalled)
+        now += 2 * 60 * 60_000L
+        val back = watch.onTick(now)
+        assertTrue("still stalled: $back", back is LiveStallWatch.Verdict.Stalled && back.incidentAgeMs <= 16_000L)
+    }
 }
