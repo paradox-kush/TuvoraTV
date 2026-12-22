@@ -114,4 +114,21 @@ class LiveStallWatchTest {
         val back = watch.onTick(now)
         assertTrue("still stalled: $back", back is LiveStallWatch.Verdict.Stalled && back.incidentAgeMs <= 16_000L)
     }
+
+    @Test
+    fun `a pause after a hiccup does not spend the reconnect budget - 6CGW8YVP`() {
+        for (afterMs in listOf(6_000L, 120_000L)) {
+            watch.reset()
+            play(30_000L)
+            freeze(4_000L)
+            play(5_000L) // Playing again, but not yet long enough to close the incident.
+            val resumeAt = now + afterMs
+            while (now < resumeAt) { // Backgrounded but not frozen: the paused engine keeps reporting.
+                now += 500L
+                watch.onSample(now, false, false, false)
+            }
+            val back = freeze(55_000L - 4_000L - 5_000L - 5_000L)
+            assertTrue("$afterMs ms: $back", back is LiveStallWatch.Verdict.Stalled)
+        }
+    }
 }

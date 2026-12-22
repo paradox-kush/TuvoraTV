@@ -22,9 +22,9 @@ package com.nuvio.tv.playback.core
  * audio. A video-only freeze (audio plays on) is shown, but never failed: failing it would cut the part that works,
  * and the reconnect ladder already answers it.
  *
- * Only watched time counts: a gap between samples longer than [MAX_COUNTED_GAP_MS] is the app away (backgrounded, or
- * its process frozen by the OS), so the clocks skip it. Counting it failed a channel on the first sample after the
- * viewer came back, before any reconnect could run (support report 6CGW8YVP).
+ * Only watched time counts: a break longer than [MAX_COUNTED_GAP_MS] between samples that want to play is a pause or the
+ * app away (backgrounded, or its process frozen by the OS), so the clocks skip it. Counting it against an incident
+ * still open from before failed the channel seconds after the viewer came back (support report 6CGW8YVP).
  *
  * Arms on the tune's first progress: the open itself is bounded by the startup budget, not here. A reconnect of
  * the same tune does NOT re-arm or reset it, which is the point — the incident runs across reconnects.
@@ -60,7 +60,7 @@ class LiveStallWatch(
     private var lastAnyProgressAtMs = 0L
     private var incidentStartedAtMs: Long? = null
     private var healthySinceMs: Long? = null
-    private var lastSampleAtMs = 0L
+    private var lastWantedAtMs = 0L
 
     /** Whether the watch has seen this tune play. */
     val isArmed: Boolean get() = armed
@@ -77,18 +77,18 @@ class LiveStallWatch(
         lastAnyProgressAtMs = 0L
         incidentStartedAtMs = null
         healthySinceMs = null
-        lastSampleAtMs = 0L
+        lastWantedAtMs = 0L
     }
 
-    /** Moves every clock past the part of a sampling gap in which nobody was watching. */
+    /** Moves every clock past the part of a break in which nobody was watching. */
     private fun skipTimeAway(nowMs: Long) {
-        val awayMs = nowMs - lastSampleAtMs - MAX_COUNTED_GAP_MS
-        lastSampleAtMs = nowMs
+        val awayMs = nowMs - lastWantedAtMs - MAX_COUNTED_GAP_MS
+        lastWantedAtMs = nowMs
         if (awayMs <= 0L) return
-        lastPictureProgressAtMs += awayMs
-        lastAnyProgressAtMs += awayMs
-        incidentStartedAtMs = incidentStartedAtMs?.plus(awayMs)
-        healthySinceMs = healthySinceMs?.plus(awayMs)
+        lastPictureProgressAtMs = minOf(nowMs, lastPictureProgressAtMs + awayMs)
+        lastAnyProgressAtMs = minOf(nowMs, lastAnyProgressAtMs + awayMs)
+        incidentStartedAtMs = incidentStartedAtMs?.let { minOf(nowMs, it + awayMs) }
+        healthySinceMs = healthySinceMs?.let { minOf(nowMs, it + awayMs) }
     }
 
     /**
@@ -106,11 +106,10 @@ class LiveStallWatch(
             lastPictureProgressAtMs = nowMs
             lastAnyProgressAtMs = nowMs
             healthySinceMs = nowMs
-            lastSampleAtMs = nowMs
+            lastWantedAtMs = nowMs
             if (videoAdvanced == true) videoAdvances = 1
             return Verdict.Healthy
         }
-        skipTimeAway(nowMs)
         if (videoAdvanced == true) videoAdvances += 1
         val judgeVideo = videoAdvanced != null && videoAdvances >= VIDEO_PROVEN_SAMPLES
         val pictureProgress = if (judgeVideo) videoAdvanced == true else anyProgress
@@ -121,6 +120,7 @@ class LiveStallWatch(
             lastAnyProgressAtMs = nowMs
             return Verdict.Healthy
         }
+        skipTimeAway(nowMs)
         if (anyProgress) lastAnyProgressAtMs = nowMs
         if (pictureProgress) {
             lastPictureProgressAtMs = nowMs
@@ -161,7 +161,7 @@ class LiveStallWatch(
         /** Uninterrupted playback that closes an incident. A stream that dies a few seconds after every reconnect (B272) never reaches it. */
         const val SUSTAINED_PLAYBACK_MS = 20_000L
 
-        /** A longer gap between samples is the app away, not the viewer waiting (same rule as `StartDeadlineClock`). */
+        /** A longer break is a pause or the app away, not the viewer waiting (same rule as `StartDeadlineClock`). */
         const val MAX_COUNTED_GAP_MS = 5_000L
 
         /** Advancing video samples before the counter is trusted to judge the picture (a still cover image moves once). */
