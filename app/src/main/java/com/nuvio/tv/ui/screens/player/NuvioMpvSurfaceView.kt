@@ -962,11 +962,10 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
         mpv.removeObserver(failureObserver)
         playbackFailure.set(null)
         removeCallbacks(aspectReapplyRunnable)
-        synchronized(coreLock) {
-            runCatching { destroy() }
-                .onFailure { Log.w(TAG, "Failed to destroy libmpv view cleanly: ${LogRedaction.text(it.message)}") }
-            initialized = false
-        }
+        // Closed first, so no new off-Main read starts; destroy() waits for one in progress, off Main.
+        initialized = false
+        runCatching { destroy(coreLock) }
+            .onFailure { Log.w(TAG, "Failed to destroy libmpv view cleanly: ${LogRedaction.text(it.message)}") }
         hasQueuedInitialMedia = false
         lastMediaRequestKey = null
         pendingInitialMediaUrl = null
