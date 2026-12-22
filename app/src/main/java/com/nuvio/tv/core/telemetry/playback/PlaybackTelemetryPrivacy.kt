@@ -99,6 +99,12 @@ object PlaybackTelemetryPrivacy {
                 parts[1] !in engines || parts[2] !in TeardownOutcome.entries.map { it.wire } -> bad("teardown value outside enums")
                 else -> null
             }
+            "fail" -> when {
+                parts.size != 4 -> bad("fail needs 4 parts")
+                parts[1] !in kinds || parts[2] !in engines || parts[3] !in FailReason.entries.map { it.wire } ->
+                    bad("fail value outside enums")
+                else -> null
+            }
             "multiview" -> when {
                 parts.size != 2 -> bad("multiview needs 2 parts")
                 parts[1] !in MultiviewEvent.entries.map { it.wire } -> bad("multiview event outside enum")

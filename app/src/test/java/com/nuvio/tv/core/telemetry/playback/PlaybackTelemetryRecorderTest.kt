@@ -193,4 +193,32 @@ class PlaybackTelemetryRecorderTest {
         PlaybackTelemetry.multiviewClosed()
         assertTrue("nothing counted", health.drain().isEmpty())
     }
+
+    // 12-19: a VOD failure is a closed session_health count fail:<kind>:<engine>:<reason>, never an event (twin of Mobile).
+    @Test
+    fun `a playback failure is counted by reason and sends no event`() {
+        val r = recorder()
+        r.fail(PlayKind.VOD, PlayEngine.LIBMPV, FailReason.of(511, "MPV_ERROR_LOADING_FAILED"))
+        r.fail(PlayKind.VOD, PlayEngine.MEDIA3, FailReason.of(null, "ERROR_CODE_IO_NETWORK_CONNECTION_FAILED"))
+        r.fail(PlayKind.VOD, PlayEngine.MEDIA3, FailReason.of(418, null))
+        assertTrue("no event", events.isEmpty())
+        assertEquals(
+            "counts",
+            mapOf("fail:vod:libmpv:http_511" to 1, "fail:vod:media3:network" to 1, "fail:vod:media3:http_4xx_other" to 1),
+            health.drain(),
+        )
+    }
+
+    @Test
+    fun `failure names map onto the closed reason set`() {
+        assertEquals("loading failed", FailReason.OPEN_FAILED, FailReason.of(null, "MPV_ERROR_LOADING_FAILED"))
+        assertEquals("decoder", FailReason.DECODER, FailReason.of(null, "ERROR_CODE_DECODER_INIT_FAILED"))
+        assertEquals("parsing", FailReason.UNSUPPORTED, FailReason.of(null, "ERROR_CODE_PARSING_CONTAINER_MALFORMED"))
+        assertEquals("timeout", FailReason.TIMEOUT, FailReason.of(null, "ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT"))
+        assertEquals("407", FailReason.HTTP_407, FailReason.of(407, "ERROR_CODE_IO_BAD_HTTP_STATUS"))
+        assertEquals("5xx", FailReason.HTTP_5XX, FailReason.of(503, null))
+        assertEquals("nothing", FailReason.UNKNOWN, FailReason.of(null, null))
+        assertEquals("valid key", null, PlaybackTelemetryPrivacy.countKeyViolation("fail:vod:libmpv:http_511"))
+        assertTrue("open reason refused", PlaybackTelemetryPrivacy.countKeyViolation("fail:vod:libmpv:evil.example.com") != null)
+    }
 }

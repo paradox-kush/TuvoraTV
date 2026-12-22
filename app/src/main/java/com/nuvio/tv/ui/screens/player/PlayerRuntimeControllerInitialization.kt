@@ -1868,6 +1868,12 @@ internal fun PlayerRuntimeController.initializePlayer(
                         lastPlaybackDiagnosticsForReport = errorDiagnostics
                         lastPlaybackFailureCode = error.errorCodeName
                         lastPlaybackHttpStatus = error.findInvalidResponseCodeException()?.responseCode
+                        // 12-19: counted by reason into session_health (TV live reports through the clean pipeline).
+                        com.nuvio.tv.core.telemetry.playback.PlaybackTelemetry.fail(
+                            com.nuvio.tv.core.telemetry.playback.PlayKind.VOD,
+                            com.nuvio.tv.core.telemetry.playback.PlayEngine.MEDIA3,
+                            com.nuvio.tv.core.telemetry.playback.FailReason.of(lastPlaybackHttpStatus, error.errorCodeName),
+                        )
                         lastPlaybackResponse = PlaybackResponseLedger.shared.factsAt(System.currentTimeMillis())
                         scope.launch {
                             runCatching {

@@ -308,6 +308,12 @@ internal fun PlayerRuntimeController.handleMpvPlaybackError(
                 "httpStatus=${mpvHttpStatusCodeFromLog()} detail=${detailedError.take(200)}"
         )
         lastPlaybackFailureCode = mpvErrorCodeName(mpvErrorCode)
+        // 12-19: counted by reason into session_health (TV live reports through the clean pipeline).
+        com.nuvio.tv.core.telemetry.playback.PlaybackTelemetry.fail(
+            com.nuvio.tv.core.telemetry.playback.PlayKind.VOD,
+            com.nuvio.tv.core.telemetry.playback.PlayEngine.LIBMPV,
+            com.nuvio.tv.core.telemetry.playback.FailReason.of(mpvHttpStatusCodeFromLog(), lastPlaybackFailureCode),
+        )
         lastPlaybackDiagnosticsForReport =
             lastPlaybackDiagnosticsForReport.copy(result = "Error: $detailedError")
 

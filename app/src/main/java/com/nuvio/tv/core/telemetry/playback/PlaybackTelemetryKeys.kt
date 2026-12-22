@@ -40,6 +40,46 @@ enum class MultiviewEndReason(val wire: String) {
 }
 
 /** What the playback telemetry builds count keys from. Same strings on every platform. */
+/**
+ * 12-19: why playback failed, as a closed set for `session_health` counts (`fail:<kind>:<engine>:<reason>`). Same
+ * names as NuvioMobile's `FailureReason`. Built from an HTTP status and an engine failure NAME (Media3
+ * `ERROR_CODE_*`, libmpv `MPV_ERROR_*`), never from message text. Statuses kept by name are the ones support keeps
+ * seeing; the rest collapse into their class.
+ */
+enum class FailReason(val wire: String) {
+    NETWORK("network"), TIMEOUT("timeout"), DECODER("decoder"), UNSUPPORTED("unsupported"),
+    SOURCE_NOT_FOUND("source_not_found"), EMPTY_RESPONSE("empty_response"), OPEN_FAILED("open_failed"),
+    HTTP_401("http_401"), HTTP_403("http_403"), HTTP_404("http_404"), HTTP_407("http_407"), HTTP_410("http_410"),
+    HTTP_429("http_429"), HTTP_456("http_456"), HTTP_511("http_511"), HTTP_4XX_OTHER("http_4xx_other"),
+    HTTP_5XX("http_5xx"), UNKNOWN("unknown");
+
+    companion object {
+        private val named = setOf(401, 403, 404, 407, 410, 429, 456, 511)
+
+        fun of(httpStatus: Int?, failureName: String?): FailReason {
+            if (httpStatus != null) {
+                return when {
+                    httpStatus in named -> valueOf("HTTP_$httpStatus")
+                    httpStatus in 400..499 -> HTTP_4XX_OTHER
+                    httpStatus in 500..599 -> HTTP_5XX
+                    else -> UNKNOWN
+                }
+            }
+            val n = failureName?.uppercase() ?: return UNKNOWN
+            return when {
+                "TIMEOUT" in n || "TIMED_OUT" in n -> TIMEOUT
+                "DECODER" in n || "DECODING" in n || "AUDIO_TRACK" in n -> DECODER
+                "PARSING" in n || "DEMUX" in n || "UNKNOWN_FORMAT" in n || "UNRECOGNIZED" in n ||
+                    "CONTAINER" in n || "UNSUPPORTED" in n -> UNSUPPORTED
+                "FILE_NOT_FOUND" in n || "NOT_FOUND" in n -> SOURCE_NOT_FOUND
+                "LOADING_FAILED" in n -> OPEN_FAILED
+                "NETWORK" in n || "CONNECTION" in n || "ERROR_CODE_IO" in n || "UNREACHABLE" in n -> NETWORK
+                else -> UNKNOWN
+            }
+        }
+    }
+}
+
 object PlaybackTelemetryKeys {
     const val MULTIVIEW_TILES_MIN = 1
     const val MULTIVIEW_TILES_MAX = 9
@@ -49,6 +89,7 @@ object PlaybackTelemetryKeys {
     fun stall(kind: PlayKind, outcome: StallOutcome) = "stall:${kind.wire}:${outcome.wire}"
     fun stallMs(kind: PlayKind, bucket: String) = "stall_ms:${kind.wire}:$bucket"
     fun teardown(engine: PlayEngine, outcome: TeardownOutcome) = "teardown:${engine.wire}:${outcome.wire}"
+    fun fail(kind: PlayKind, engine: PlayEngine, reason: FailReason) = "fail:${kind.wire}:${engine.wire}:${reason.wire}"
     fun multiview(event: MultiviewEvent) = "multiview:${event.wire}"
     fun multiviewTilesMax(tiles: Int) =
         "multiview_tiles_max:${tiles.coerceIn(MULTIVIEW_TILES_MIN, MULTIVIEW_TILES_MAX)}"
