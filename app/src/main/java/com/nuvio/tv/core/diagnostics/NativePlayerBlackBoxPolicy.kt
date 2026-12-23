@@ -66,8 +66,8 @@ object NativePlayerBlackBoxPolicy {
         return if (body.isEmpty()) head else "$head $body"
     }
 
-    /** Free text with everything that could identify a provider or a person removed; at most [MAX_TEXT] chars. */
-    fun scrub(text: String): String {
+    /** Free text with everything that could identify a provider or a person removed; at most [maxChars] chars. */
+    fun scrub(text: String, maxChars: Int = MAX_TEXT): String {
         var t = text.substringBefore('?')
         t = URL.replace(t, "<url>")
         t = USERINFO.replace(t, "<redacted>")
@@ -78,7 +78,7 @@ object NativePlayerBlackBoxPolicy {
         t = KEY_VALUE.replace(t, "=<v>")
         t = LONG_DIGITS.replace(t, "<n>")
         t = WHITESPACE.replace(t, " ").trim()
-        return t.take(MAX_TEXT).trim()
+        return t.take(maxChars).trim()
     }
 
     private fun isDecodeOrDemuxModule(module: String): Boolean =

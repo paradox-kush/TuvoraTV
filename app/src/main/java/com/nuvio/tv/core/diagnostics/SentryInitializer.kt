@@ -1,6 +1,7 @@
 package com.nuvio.tv.core.diagnostics
 
 import android.app.Application
+import android.os.Build
 import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.data.local.SentrySettingsDataStore
 import io.sentry.Sentry
@@ -54,6 +55,7 @@ object SentryInitializer {
         if (dsn.isBlank()) return
         if (active && Sentry.isEnabled()) return
 
+        val nativeCrashLog = NativeCrashLogEventProcessor(application.packageName, Build.VERSION.SDK_INT)
         SentryAndroid.init(application) { options ->
             options.dsn = dsn
             options.release = "${BuildConfig.APPLICATION_ID}@${BuildConfig.VERSION_NAME}+${BuildConfig.VERSION_CODE}"
@@ -62,7 +64,7 @@ object SentryInitializer {
             options.beforeSend = SentryOptions.BeforeSendCallback { event, hint ->
                 event.request = null
                 event.user = null
-                if (shouldDrop(event)) null else nativePlayerBlackBox.process(event, hint)
+                if (shouldDrop(event)) null else nativeCrashLog.process(nativePlayerBlackBox.process(event, hint), hint)
             }
         }
 

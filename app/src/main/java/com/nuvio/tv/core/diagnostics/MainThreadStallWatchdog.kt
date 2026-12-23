@@ -3,20 +3,27 @@ package com.nuvio.tv.core.diagnostics
 import android.os.Debug
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
 import android.os.SystemClock
+import android.system.Os
+import android.system.OsConstants
 import io.sentry.Breadcrumb
 import io.sentry.Sentry
 import io.sentry.SentryLevel
+import java.io.File
 
 /**
- * Samples the main thread while it is stuck, so the next ANR report names the real cause.
+ * Notes how the main thread is stuck while it is stuck, so the next ANR report says more than a late trace.
  *
  * Sentry's ANR v2 events are built on the next launch from ApplicationExitInfo, and that thread dump
  * is often taken after the expensive work finished. This watchdog posts one no-op to the main thread
- * per tick; once it has waited [MainThreadStallPolicy]'s threshold it samples the main thread's stack
- * every tick and persists a summary as the `main_thread_stall` scope context. Sentry's
- * PersistingScopeObserver writes contexts to its `.scope-cache`, and on the next launch
- * ApplicationExitInfoEventProcessor.backfillScope → setContexts copies them onto the ANR event.
+ * per tick; once it has waited [MainThreadStallPolicy]'s threshold it probes the main thread every tick
+ * and persists a summary as the `main_thread_stall` scope context. Sentry's PersistingScopeObserver writes
+ * contexts to its `.scope-cache`, and on the next launch ApplicationExitInfoEventProcessor.backfillScope
+ * copies them onto the ANR event.
+ *
+ * The probe reads the thread's state and its `/proc` counters, never its stack: `thread.stackTrace` on a
+ * stuck main thread makes ART abort the process (see [MainThreadStallPolicy]; NoForeignThreadStackTest).
  *
  * It sends no events of its own (free-plan quota): only a breadcrumb when a long stall recovers.
  * Runs only while crash reporting is on — [SentryInitializer] starts and stops it.
@@ -47,6 +54,9 @@ internal object MainThreadStallWatchdog {
     private class Loop : Runnable {
         private val mainHandler = Handler(Looper.getMainLooper())
         private val policy = MainThreadStallPolicy()
+        private val mainThread = Looper.getMainLooper().thread
+        private val mainStat = File("/proc/self/task/${Process.myPid()}/stat")
+        private val ticksPerSecond = runCatching { Os.sysconf(OsConstants._SC_CLK_TCK) }.getOrDefault(100L)
 
         @Volatile private var pendingSinceMs = NOT_PENDING
         @Volatile private var lastAckMs = SystemClock.uptimeMillis()
@@ -89,7 +99,7 @@ internal object MainThreadStallWatchdog {
                 debuggerAttached = Debug.isDebuggerConnected(),
             )
             if (action.sample) {
-                policy.recordSample(Looper.getMainLooper().thread.stackTrace)
+                policy.recordSample(probeMainThread(now))
             }
             if (action.writeScope) {
                 val summary = policy.summary()
@@ -102,6 +112,15 @@ internal object MainThreadStallWatchdog {
                 mainHandler.post(ack)
             }
         }
+
+        /** Nothing here stops the main thread. Its thread id is the process id. */
+        private fun probeMainThread(nowMs: Long): MainThreadStallPolicy.Probe =
+            MainThreadStallPolicy.probeOf(
+                atMs = nowMs,
+                javaState = mainThread.state,
+                statLine = runCatching { mainStat.readText() }.getOrNull(),
+                ticksPerSecond = ticksPerSecond,
+            )
 
         private fun recover(recovery: MainThreadStallPolicy.Recovery) {
             recovery.breadcrumb?.let { text ->
