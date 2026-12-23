@@ -66,6 +66,18 @@ class StalkerFailureFactsPolicyTest {
     }
 
     @Test
+    fun `the channel list's age and last fetch are closed words`() {
+        val h = 3_600_000L
+        val now = 1_000 * h
+        fun age(built: Long?) = StalkerFailureFactsPolicy.lineupFacts(built, now, null).getValue("lineup_age")
+        assertEquals("ages", listOf("lt1h", "lt6h", "lt24h", "lt72h", "ge72h"), listOf(now, now - h, now - 23 * h, now - 24 * h, now - 72 * h).map(::age))
+        assertEquals("no list, or a clock that moved back", listOf("unknown", "unknown", "unknown"), listOf(null, 0L, now + h).map(::age))
+        val fetch = listOf(null, true, false).map { StalkerFailureFactsPolicy.lineupFacts(now, now, it).getValue("lineup_fetch") }
+        assertEquals("fetch", listOf("none", "landed", "failed"), fetch)
+        assertEquals("the trail keeps both", 2, DiagTrailPolicy.sanitize(StalkerFailureFactsPolicy.lineupFacts(now, now, true)).size)
+    }
+
+    @Test
     fun `an event with no failure never carries the categories`() {
         val event = PlaybackDiagnosticEvent(generation = 1, code = PlaybackDiagnosticCode.ENGINE_OPERATION_FAILED, engine = EngineType.LIBMPV)
         val formatted = PlaybackDiagnosticFormatter.format(event, stalker = mapOf("stalker_link" to "static"))

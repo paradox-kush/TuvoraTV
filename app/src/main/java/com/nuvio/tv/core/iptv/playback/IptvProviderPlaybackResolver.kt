@@ -102,6 +102,8 @@ internal sealed interface ProviderLinkResult {
         val stalkerIdentity: com.nuvio.tv.core.iptv.stalker.StalkerStreamIdentity? = null,
         /** B275: a Stalker live link that was the channel's static cmd rather than a create_link. */
         val staticLink: Boolean = false,
+        /** 12-23: a live Stalker link's channel-list age and last fetch, for a failure report (closed words). */
+        val lineupFacts: Map<String, String> = emptyMap(),
     ) : ProviderLinkResult {
         override fun toString(): String = "ProviderLinkResult.Resolved(hasUrl=true)"
     }
@@ -161,7 +163,10 @@ class IptvProviderPlaybackResolverFactory internal constructor(
                     }
                 }
                 val staticLink = kind == "live" && (client as? StalkerClient)?.lastLiveLinkWasStatic(account) == true
-                ProviderLinkResult.Resolved(url, identity, staticLink)
+                ProviderLinkResult.Resolved(
+                    url, identity, staticLink,
+                    lineupFacts = if (kind == "live") (client as? StalkerClient)?.lineupFacts(account).orEmpty() else emptyMap(),
+                )
             } else {
                 val reason = when (client.lastResolveError) {
                     StalkerClient.SESSION_LIMIT_MESSAGE -> ProviderLinkFailureReason.SESSION_LIMIT
@@ -331,6 +336,7 @@ class IptvProviderPlaybackResolver internal constructor(
                 account, selection, link.url, dialect = null, link.stalkerIdentity, context,
                 channelHeaders = channelHeadersFor(account, selection, streamId),
                 staticLink = link.staticLink,
+                lineupFacts = link.lineupFacts,
             )
             is ProviderLinkResult.Unavailable -> unavailable(link.reason)
         }
@@ -468,6 +474,7 @@ class IptvProviderPlaybackResolver internal constructor(
         context: ProviderResolutionContext? = null,
         channelHeaders: com.nuvio.tv.core.iptv.content.M3uChannelHeaders? = null,
         staticLink: Boolean = false,
+        lineupFacts: Map<String, String> = emptyMap(),
     ): PlaybackResult<ResolvedPlaybackRequest> {
         if (url.isBlank()) return unavailable(deterministic = true)
         val declared = declaredTransport(selection, dialect)
@@ -513,7 +520,7 @@ class IptvProviderPlaybackResolver internal constructor(
                         remint = context != null && context.trigger != ProviderResolutionTrigger.INITIAL,
                         portalBase = stalkerIdentity?.portalBase,
                         streamUrl = url,
-                    )
+                    ) + lineupFacts
                 } else {
                     emptyMap()
                 },

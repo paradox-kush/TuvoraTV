@@ -298,7 +298,7 @@ class StalkerClient @Inject constructor(
         return when (StalkerLineupPolicy.decide(builtAt, liveCount, acc.autoRefreshHours, clock(), force)) {
             StalkerLineupPolicy.Action.SERVE_STORED -> liveCount > 0
             StalkerLineupPolicy.Action.SERVE_STORED_AND_REFRESH -> { refreshLineupInBackground(acc); true }
-            StalkerLineupPolicy.Action.FETCH -> refreshLineup(acc, force)
+            StalkerLineupPolicy.Action.FETCH -> refreshLineup(acc, force) != LineupFetch.NONE
         }
     }
 
@@ -319,14 +319,53 @@ class StalkerClient @Inject constructor(
         }
     }
 
+    /**
+     * "Refresh now" on a Stalker playlist: re-reads the channel list whatever its age, because a link is minted from the
+     * channel's stored cmd and a provider that renumbers its channels answers 404 to every old one. True only when a list
+     * stored during this call is in place; false (or a throw) = nothing landed, and the stored list stays. The viewer
+     * asked, so the panel's back-off is cleared first, as every other Retry does.
+     */
+    suspend fun refreshLineupNow(acc: XtreamAccount): Boolean {
+        com.nuvio.tv.core.iptv.IptvPanelGuard.resetForAccount(acc)
+        return refreshLineup(acc, force = true) == LineupFetch.FRESH
+    }
+
+    /** What one [refreshLineup] left stored: a fresh list, the previous one (nothing usable arrived), or none. */
+    private enum class LineupFetch { FRESH, KEPT, NONE }
+
+    /** Whether the last lineup fetch of each playlist in this process landed. For failure reports. */
+    private val lineupFetchLanded = ConcurrentHashMap<String, Boolean>()
+
+    /** How old the list [acc]'s links are minted from is, and how its last fetch ended ([StalkerFailureFactsPolicy]). */
+    suspend fun lineupFacts(acc: XtreamAccount): Map<String, String> = StalkerFailureFactsPolicy.lineupFacts(
+        // A report's detail must never fail the tune it describes: an unreadable store is "unknown".
+        builtAtMs = try { contentDb.builtAt(acc.id) } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (_: Exception) { null },
+        nowMs = clock(), lastFetchLanded = lineupFetchLanded[acc.id],
+    )
+
     /** Fetches and stores the lineup (one refresh at a time; callers that queued re-check freshness first). */
-    private suspend fun refreshLineup(acc: XtreamAccount, force: Boolean): Boolean {
+    private suspend fun refreshLineup(acc: XtreamAccount, force: Boolean): LineupFetch {
+        var landed = false
+        var asked = false
+        try {
+            return fetchLineup(acc, force, onAsk = { asked = true }).also { landed = it == LineupFetch.FRESH }
+        } finally {
+            // A caller that left mid-download is not a verdict on the portal, but it is still "did not land".
+            if (asked) lineupFetchLanded[acc.id] = landed
+        }
+    }
+
+    private suspend fun fetchLineup(acc: XtreamAccount, force: Boolean, onAsk: () -> Unit): LineupFetch {
+        val askedAt = if (force) contentDb.builtAt(acc.id) else null
         return liveMutex.withLock {
+            // A press that waited behind a running download takes that list: it is as fresh as a second one would be.
+            if (force && contentDb.builtAt(acc.id) != askedAt && contentDb.liveCount(acc.id) > 0) return@withLock LineupFetch.FRESH
             // The clock is read AFTER the wait: a caller queued behind a refresh used to judge that refresh's fresh
             // stamp against the time it STARTED waiting ("from the future" = stale) and download the lineup again.
             contentDb.builtAt(acc.id)?.takeIf { !force && !IptvCatalogFreshness.stale(it, acc.autoRefreshHours, clock(), fallbackHours = StalkerLineupPolicy.FALLBACK_REFRESH_HOURS) }?.let {
-                return@withLock contentDb.liveCount(acc.id) > 0
+                return@withLock if (contentDb.liveCount(acc.id) > 0) LineupFetch.FRESH else LineupFetch.NONE
             }
+            onAsk()
             val cats = runCatching { categories(acc, "itv", "get_genres").getOrThrow() }.getOrNull()
             // Each answered step is progress for the page waiting on this import (BoundedLoad's stall deadline).
             com.nuvio.tv.core.iptv.IptvImportProgress.tick(acc.id)
@@ -347,11 +386,14 @@ class StalkerClient @Inject constructor(
             val rows = mapped.map { it.first }
             // Nothing usable fetched: keep whatever lineup is stored (stale beats empty), and do
             // not stamp freshness — the next browse retries.
-            if (rows.isEmpty()) return@withLock contentDb.liveCount(acc.id) > 0
-            contentDb.replaceLiveLineup(acc.id, rows, cats.orEmpty().map { it.id to it.name })
+            if (rows.isEmpty()) return@withLock if (contentDb.liveCount(acc.id) > 0) LineupFetch.KEPT else LineupFetch.NONE
+            // The categories did not answer but the channels did: keep the stored ones, never a playlist with none.
+            val categories = cats?.map { it.id to it.name }
+                ?: contentDb.categoriesFor(acc.id, com.nuvio.tv.core.iptv.content.IptvContentDb.TYPE_LIVE).map { it.id to it.name }
+            contentDb.replaceLiveLineup(acc.id, rows, categories)
             // The page that gave up waiting re-shows, and its failed rows ask once more (event, not poll).
             com.nuvio.tv.core.iptv.IptvImportProgress.finished(acc.id)
-            true
+            LineupFetch.FRESH
         }
     }
 

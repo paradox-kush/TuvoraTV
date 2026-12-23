@@ -72,7 +72,10 @@ class IptvManualRefreshController(
                 // The rebuild is real work the viewer asked for: past the stall deadline the screen stops waiting, it keeps going.
                 cancelOnTimeout = false,
                 report = mapOf("source" to account.sourceType),
-            ) { refresh(account) }
+            ) {
+                // Nothing landed: the report must read "failed" too, not a load that ended.
+                refresh(account).also { check(it != ManualRefreshResult.FAILED) { "refresh landed nothing" } }
+            }
             val result = (outcome as? LoadOutcome.Loaded)?.value ?: (outcome as? LoadOutcome.Empty)?.value
             val at = readLastRefresh(account) ?: known
             mutableState.value = when {

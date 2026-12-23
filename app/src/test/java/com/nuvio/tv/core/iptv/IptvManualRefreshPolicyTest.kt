@@ -7,11 +7,10 @@ import org.junit.Test
 /** UX179 on TV — what "Refresh now" does per source, the monotonic per-playlist cooldown, when a rebuild landed. */
 class IptvManualRefreshPolicyTest {
     @Test
-    fun `xtream and m3u url refresh the catalog, stalker reloads on open, a file with no copy cannot`() {
-        assertEquals("xtream", IptvManualRefreshPolicy.Mode.REFRESH_CATALOG, IptvManualRefreshPolicy.modeFor(isStalker = false, isFile = false, hasLocalCopy = false))
-        assertEquals("stalker", IptvManualRefreshPolicy.Mode.RELOAD_ON_OPEN, IptvManualRefreshPolicy.modeFor(isStalker = true, isFile = false, hasLocalCopy = false))
-        assertEquals("file, no copy", IptvManualRefreshPolicy.Mode.NEEDS_LOCAL_FILE, IptvManualRefreshPolicy.modeFor(isStalker = false, isFile = true, hasLocalCopy = false))
-        assertEquals("file with copy", IptvManualRefreshPolicy.Mode.REFRESH_CATALOG, IptvManualRefreshPolicy.modeFor(isStalker = false, isFile = true, hasLocalCopy = true))
+    fun `every source refreshes its catalog, a file with no copy cannot`() {
+        assertEquals("xtream", IptvManualRefreshPolicy.Mode.REFRESH_CATALOG, IptvManualRefreshPolicy.modeFor(isFile = false, hasLocalCopy = false))
+        assertEquals("file, no copy", IptvManualRefreshPolicy.Mode.NEEDS_LOCAL_FILE, IptvManualRefreshPolicy.modeFor(isFile = true, hasLocalCopy = false))
+        assertEquals("file with copy", IptvManualRefreshPolicy.Mode.REFRESH_CATALOG, IptvManualRefreshPolicy.modeFor(isFile = true, hasLocalCopy = true))
     }
 
     @Test

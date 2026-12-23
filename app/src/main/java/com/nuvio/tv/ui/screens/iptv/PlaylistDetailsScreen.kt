@@ -399,7 +399,6 @@ private fun cardSpec(action: DetailsAction, state: PlaylistDetailsState): CardSp
                 if (r.result == ManualRefreshResult.PARTIAL) R.string.iptv_card_refresh_partial else R.string.iptv_card_refresh_failed,
             )
             r.result == ManualRefreshResult.COOLDOWN -> stringResource(R.string.iptv_card_refresh_cooldown)
-            r.result == ManualRefreshResult.RELOAD_ON_OPEN -> stringResource(R.string.iptv_card_refresh_reload_on_open)
             r.result == ManualRefreshResult.NEEDS_LOCAL_FILE -> stringResource(R.string.iptv_card_refresh_needs_file)
             else -> when (val age = r.age) {
                 null -> stringResource(R.string.iptv_card_refresh_sub)

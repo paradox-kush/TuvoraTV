@@ -4092,7 +4092,6 @@
     <string name="iptv_card_refresh_partial">Only part updated. Press OK to retry.</string>
     <string name="iptv_card_refresh_slow">Still working in the background. Check back in a few minutes.</string>
     <string name="iptv_card_refresh_cooldown">Wait a minute before refreshing again.</string>
-    <string name="iptv_card_refresh_reload_on_open">Reloads each time you open it in IPTV.</string>
     <string name="iptv_card_refresh_needs_file">No copy of the file here. Re-import it to update.</string>
     <string name="iptv_card_rematch">Re-match catalog</string>
     <string name="iptv_card_rematch_sub">Re-check missing titles</string>

@@ -22,7 +22,8 @@ import kotlinx.coroutines.sync.withLock
 /**
  * UX179 "Refresh now" on TV: rebuild one playlist's catalog immediately, whatever its interval says. Honest outcomes:
  * [ManualRefreshResult.REFRESHED] only when every enabled catalogue kind's build time CHANGED during this run; a
- * deferred, failed or backed-off build is FAILED/PARTIAL, never "done". Stalker is never refreshed in the background.
+ * deferred, failed or backed-off build is FAILED/PARTIAL, never "done". A Stalker playlist re-reads its channel list
+ * ([com.nuvio.tv.core.iptv.stalker.StalkerClient.refreshLineupNow]); only a press or an open does, no background pass.
  * The per-playlist cooldown lives here (monotonic clock), not per screen.
  */
 @Singleton
@@ -42,11 +43,9 @@ class IptvManualRefresher @Inject constructor(
 
     suspend fun refreshNow(acc: XtreamAccount): ManualRefreshResult {
         val mode = IptvManualRefreshPolicy.modeFor(
-            isStalker = acc.sourceType == XtreamAccount.SOURCE_STALKER,
             isFile = acc.sourceType == XtreamAccount.SOURCE_FILE,
             hasLocalCopy = acc.sourceType != XtreamAccount.SOURCE_FILE || fileStore.exists(acc.id),
         )
-        if (mode == IptvManualRefreshPolicy.Mode.RELOAD_ON_OPEN) return ManualRefreshResult.RELOAD_ON_OPEN
         if (mode == IptvManualRefreshPolicy.Mode.NEEDS_LOCAL_FILE) return ManualRefreshResult.NEEDS_LOCAL_FILE
         startLock.withLock {
             val since = lastStartMark[acc.id]?.elapsedNow()?.inWholeMilliseconds
@@ -59,6 +58,8 @@ class IptvManualRefresher @Inject constructor(
                     // Re-ingest (fetch + parse + atomic swap) + the piggybacked XMLTV refresh; updates built_at. Throws on failure.
                     clientFactory.m3u().ensureIngested(acc, force = true)
                     ManualRefreshResult.REFRESHED
+                } else if (acc.sourceType == XtreamAccount.SOURCE_STALKER) {
+                    if (clientFactory.stalker().refreshLineupNow(acc)) ManualRefreshResult.REFRESHED else ManualRefreshResult.FAILED
                 } else {
                     val kinds = MatchKind.entries.filter { kind ->
                         acc.typeEnabled(when (kind) {
@@ -89,11 +90,9 @@ class IptvManualRefresher @Inject constructor(
         }
     }
 
-    /** When [acc]'s catalog was last rebuilt (M3U: the ingest time; Xtream: the OLDEST enabled index), or null when unknown. */
+    /** When [acc]'s catalog was last rebuilt (M3U, Stalker: the ingest time; Xtream: the OLDEST enabled index), or null when unknown. */
     suspend fun lastRefreshAt(acc: XtreamAccount): Long? {
-        val at = if (acc.isM3UBacked()) contentDb.builtAt(acc.id) else if (acc.sourceType == XtreamAccount.SOURCE_STALKER) {
-            refreshStore.lastCheckedMs(acc.id)
-        } else {
+        val at = if (acc.isM3UBacked() || acc.sourceType == XtreamAccount.SOURCE_STALKER) contentDb.builtAt(acc.id) else {
             MatchKind.entries.filter { kind ->
                 acc.typeEnabled(when (kind) {
                     MatchKind.LIVE -> XtreamAccount.TYPE_LIVE

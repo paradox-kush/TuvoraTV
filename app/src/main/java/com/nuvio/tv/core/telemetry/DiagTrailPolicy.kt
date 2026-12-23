@@ -39,7 +39,7 @@ object DiagTrailPolicy {
         "decision", "from_hz", "to_hz", "content_fps", "device_pref", "app_setting", "switch_ms", "paused",
         "ms_since_display_switch", "display_switch_outcome",
         // B275: Stalker live source categories on a failure (closed tokens, see StalkerFailureFactsPolicy).
-        "stalker_identity", "stalker_link", "stream_host",
+        "stalker_identity", "stalker_link", "stream_host", "lineup_age", "lineup_fetch",
         // VOD report line: the HTTP status of an HTTP failure (a number; never the URL).
         "http_status",
         // 12-13: what the server answered the Media3 stack with (closed classes, see PlaybackResponseLedger).
