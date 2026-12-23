@@ -57,6 +57,9 @@ internal object PlaybackResponseSniffer : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val response = chain.proceed(chain.request())
         if (response.code in 300..399) return response
+        if (StreamStartLedger.isRangeIgnored(chain.request().header("Range"), response.code)) {
+            StreamStartLedger.shared.rangeIgnored()
+        }
         val head = try {
             response.peekBody(PlaybackResponseLedger.HEAD_BYTES).bytes()
         } catch (_: IOException) {

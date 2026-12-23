@@ -105,6 +105,12 @@ object PlaybackTelemetryPrivacy {
                     bad("fail value outside enums")
                 else -> null
             }
+            "slow_start" -> when {
+                parts.size != 3 -> bad("slow_start needs 3 parts")
+                parts[1] != PlayKind.VOD.wire || parts[2] !in SlowStartCause.entries.map { it.wire } ->
+                    bad("slow_start value outside enums")
+                else -> null
+            }
             "multiview" -> when {
                 parts.size != 2 -> bad("multiview needs 2 parts")
                 parts[1] !in MultiviewEvent.entries.map { it.wire } -> bad("multiview event outside enum")

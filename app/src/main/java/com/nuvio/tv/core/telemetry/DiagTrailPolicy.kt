@@ -44,6 +44,8 @@ object DiagTrailPolicy {
         "http_status",
         // 12-13: what the server answered the Media3 stack with (closed classes, see PlaybackResponseLedger).
         "content_type_class", "body_class",
+        // 12-23: what a start was waiting for (numbers and one flag, see StreamStartLedger).
+        "stream_opens", "stream_opens_failed", "open_waiting_ms", "open_mid_file", "received_kb", "quiet_ms", "range_ignored",
     )
 
     private val identifier = Regex("^[A-Za-z0-9_:-]{1,$MAX_STRING}$")

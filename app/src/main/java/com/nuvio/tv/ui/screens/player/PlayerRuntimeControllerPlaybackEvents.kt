@@ -703,6 +703,9 @@ internal fun PlayerRuntimeController.submitPlaybackIssueReport() {
                         response = lastPlaybackResponse.ifEmpty {
                             if (isUsingMpvEngine()) emptyMap() else PlaybackResponseLedger.shared.factsAt(System.currentTimeMillis())
                         },
+                        start = if (isUsingMpvEngine()) emptyMap() else {
+                            StreamStartLedger.shared.factsAt(android.os.SystemClock.elapsedRealtime())
+                        },
                     ),
                 ),
             ),
@@ -2071,6 +2074,7 @@ fun PlayerRuntimeController.onEvent(
             lastPlaybackHttpStatus = null
             lastPlaybackResponse = emptyMap()
             PlaybackResponseLedger.shared.begin()
+            StreamStartLedger.shared.begin()
             clearPendingEngineSwitchTrackPreference()
             resetPostPlayOverlayState(clearEpisode = false)
             _uiState.update { state ->

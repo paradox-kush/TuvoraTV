@@ -80,6 +80,20 @@ enum class FailReason(val wire: String) {
     }
 }
 
+/** What a VOD start of 8 s or more spent its time on (12-23: 15% of TV movie starts, with no way to tell why). */
+enum class SlowStartCause(val wire: String) {
+    /** The server sent the whole file although a part was asked for, so everything before that part was downloaded. */
+    RANGE_IGNORED("range_ignored"),
+    /** At least one request failed and was asked again. */
+    RETRIES("retries"),
+    /** Mostly waiting for the server's answer to each request. */
+    SERVER_WAIT("server_wait"),
+    /** Mostly waiting for the bytes to arrive. */
+    SLOW_DOWNLOAD("slow_download"),
+    /** The network was not the larger part: link lookup, decoder, device. */
+    APP("app"),
+}
+
 object PlaybackTelemetryKeys {
     const val MULTIVIEW_TILES_MIN = 1
     const val MULTIVIEW_TILES_MAX = 9
@@ -90,6 +104,7 @@ object PlaybackTelemetryKeys {
     fun stallMs(kind: PlayKind, bucket: String) = "stall_ms:${kind.wire}:$bucket"
     fun teardown(engine: PlayEngine, outcome: TeardownOutcome) = "teardown:${engine.wire}:${outcome.wire}"
     fun fail(kind: PlayKind, engine: PlayEngine, reason: FailReason) = "fail:${kind.wire}:${engine.wire}:${reason.wire}"
+    fun slowStart(cause: SlowStartCause) = "slow_start:vod:${cause.wire}"
     fun multiview(event: MultiviewEvent) = "multiview:${event.wire}"
     fun multiviewTilesMax(tiles: Int) =
         "multiview_tiles_max:${tiles.coerceIn(MULTIVIEW_TILES_MIN, MULTIVIEW_TILES_MAX)}"

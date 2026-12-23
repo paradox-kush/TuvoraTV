@@ -39,21 +39,13 @@ internal fun PlayerRuntimeController.buildSubtitleFetchRequest(): SubtitleFetchR
     )
 }
 
-internal suspend fun PlayerRuntimeController.fetchAddonSubtitlesNow(
-    onProgress: ((completed: Int, total: Int, addonName: String?) -> Unit)? = null,
-    onSubtitlesEmitted: ((List<Subtitle>) -> Unit)? = null
-): List<Subtitle> {
-    val request = buildSubtitleFetchRequest() ?: return withStreamSidecarSubtitles(emptyList())
-    val installedAddonOrder = addonRepository.getInstalledAddons().firstOrNull()
-        ?.enabledAddons()
-        ?.map { it.displayName }
-        .orEmpty()
-    _uiState.update { it.copy(installedSubtitleAddonOrder = installedAddonOrder) }
-
-    // Compute hash lazily for providers that support OpenSubtitles-style matching.
-    // Never for live, catch-up or provider-scoped streams: the range reads would spend a single-use link
-    // or a connection slot (SubtitleHashProbePolicy).
-    val mayProbeForHash = com.nuvio.tv.core.player.SubtitleHashProbePolicy.mayProbe(
+/**
+ * Whether anything beside the player may open the playing file's own link (the subtitle hash, the Matroska chapter
+ * reader). Never for live, catch-up or IPTV / media-server streams: the extra request would spend a single-use link or
+ * the playlist's only connection, and the provider then cuts the film itself (SubtitleHashProbePolicy).
+ */
+internal fun PlayerRuntimeController.mayRangeReadCurrentStream(): Boolean =
+    com.nuvio.tv.core.player.SubtitleHashProbePolicy.mayProbe(
         url = currentStreamUrl,
         contentId = contentId,
         videoId = currentVideoId,
@@ -68,7 +60,20 @@ internal suspend fun PlayerRuntimeController.fetchAddonSubtitlesNow(
         iptvId = iptvClassifier?.refreshableIptvId(listOf(currentVideoId, contentId)),
         isMatchedIptvSource = com.nuvio.tv.core.contracts.OwnSourcePolicy.isOwnStreamLabel(currentAddonName),
     )
-    if (currentVideoHash == null && mayProbeForHash) {
+
+internal suspend fun PlayerRuntimeController.fetchAddonSubtitlesNow(
+    onProgress: ((completed: Int, total: Int, addonName: String?) -> Unit)? = null,
+    onSubtitlesEmitted: ((List<Subtitle>) -> Unit)? = null
+): List<Subtitle> {
+    val request = buildSubtitleFetchRequest() ?: return withStreamSidecarSubtitles(emptyList())
+    val installedAddonOrder = addonRepository.getInstalledAddons().firstOrNull()
+        ?.enabledAddons()
+        ?.map { it.displayName }
+        .orEmpty()
+    _uiState.update { it.copy(installedSubtitleAddonOrder = installedAddonOrder) }
+
+    // Compute hash lazily for providers that support OpenSubtitles-style matching.
+    if (currentVideoHash == null && mayRangeReadCurrentStream()) {
         val result = OpenSubtitlesHasher.compute(currentStreamUrl, currentHeaders)
         if (result != null) {
             currentVideoHash = result.hash

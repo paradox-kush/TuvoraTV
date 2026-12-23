@@ -216,6 +216,7 @@ internal fun PlayerRuntimeController.initializePlayer(
             lastPlaybackHttpStatus = null
             lastPlaybackResponse = emptyMap()
             PlaybackResponseLedger.shared.begin()
+            StreamStartLedger.shared.begin()
             currentVideoDecoderName = null
             playbackReportSubmitter.reset()
             playbackAnalyticsDiagnostics.reset()

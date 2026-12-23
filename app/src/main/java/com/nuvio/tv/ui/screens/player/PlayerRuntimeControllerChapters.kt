@@ -108,6 +108,8 @@ internal fun PlayerRuntimeController.dismissChaptersPanel() {
 internal fun PlayerRuntimeController.loadExoChapters() {
     exoChapterLoadJob?.cancel()
     if (isUsingMpvEngine() || _playbackTimeline.value.isLive) return
+    // A second connection beside the film's own: an IPTV playlist often allows one, and the film would be cut.
+    if (!mayRangeReadCurrentStream()) return
     val url = currentStreamUrl
     val headers = currentHeaders
     exoChapterLoadJob = scope.launch {

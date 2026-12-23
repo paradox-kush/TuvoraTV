@@ -20,20 +20,35 @@ class LoggingDataSource(
         upstream is androidx.media3.common.ByteBufferDataReader && upstream.supportsByteBufferRead()
 
     override fun read(buffer: java.nio.ByteBuffer, length: Int): Int =
-        (upstream as androidx.media3.common.ByteBufferDataReader).read(buffer, length)
+        timedRead { (upstream as androidx.media3.common.ByteBufferDataReader).read(buffer, length) }
+
+    override fun read(buffer: ByteArray, offset: Int, length: Int): Int =
+        timedRead { upstream.read(buffer, offset, length) }
+
+    private inline fun timedRead(read: () -> Int): Int {
+        val t0 = SystemClock.elapsedRealtimeNanos()
+        val count = read()
+        val now = SystemClock.elapsedRealtimeNanos()
+        StreamStartLedger.shared.read(now / 1_000_000L, count, now - t0)
+        return count
+    }
 
     override fun open(dataSpec: DataSpec): Long {
         val t0 = SystemClock.elapsedRealtime()
         val uriName = dataSpec.uri.path?.substringAfterLast('/')?.takeIf { it.isNotBlank() } ?: "stream"
+        StreamStartLedger.shared.opening(t0, dataSpec.position)
         return try {
             val len = upstream.open(dataSpec)
             val elapsed = (SystemClock.elapsedRealtime() - t0).coerceAtLeast(0L)
+            StreamStartLedger.shared.opened(t0 + elapsed)
             val line = "[$site] file=$uriName pos=${dataSpec.position} reqLen=${dataSpec.length} -> len=$len ms=$elapsed"
             Log.i("DS_OPEN", line)
             recordEvent(line)
             len
         } catch (e: Exception) {
             val elapsed = (SystemClock.elapsedRealtime() - t0).coerceAtLeast(0L)
+            // A load the player cancels (it moved to another part of the file) is not a failed answer.
+            StreamStartLedger.shared.openFailed(t0 + elapsed, cancelled = StreamStartLedger.isCancelled(e))
             val line = "[$site] file=$uriName pos=${dataSpec.position} FAILED ${e.javaClass.simpleName}: ${e.message} ms=$elapsed"
             Log.w("DS_OPEN", line)
             recordEvent(line)

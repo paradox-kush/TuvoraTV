@@ -38,6 +38,7 @@ private fun PlayerRuntimeController.reportTimeToFirstFrame() {
     val startedAt = loadingDiagnosticsStartedAtMs
     if (startedAt <= 0L || ttffReportedForLoadAtMs == startedAt) return
     ttffReportedForLoadAtMs = startedAt
+    val tookMs = android.os.SystemClock.elapsedRealtime() - startedAt
     com.nuvio.tv.core.telemetry.playback.PlaybackTelemetry.ttff(
         kind = if (_uiState.value.isLive) {
             com.nuvio.tv.core.telemetry.playback.PlayKind.LIVE
@@ -49,8 +50,11 @@ private fun PlayerRuntimeController.reportTimeToFirstFrame() {
         } else {
             com.nuvio.tv.core.telemetry.playback.PlayEngine.MEDIA3
         },
-        ms = android.os.SystemClock.elapsedRealtime() - startedAt,
+        ms = tookMs,
     )
+    if (!_uiState.value.isLive && !isUsingMpvEngine()) {
+        StreamStartLedger.shared.slowCause(tookMs)?.let(com.nuvio.tv.core.telemetry.playback.PlaybackTelemetry::slowStart)
+    }
 }
 
 /**

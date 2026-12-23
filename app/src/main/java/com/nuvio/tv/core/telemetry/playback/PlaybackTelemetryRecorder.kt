@@ -63,6 +63,13 @@ class PlaybackTelemetryRecorder(
         count(PlaybackTelemetryKeys.fail(kind, engine, reason))
     }
 
+    /** 12-23: a movie or episode took 8 s or more to show its first picture, counted by what it waited for. */
+    fun slowStart(cause: SlowStartCause) {
+        qa.emit("slow_start", mapOf("cause" to cause.wire))
+        if (!consent()) return
+        count(PlaybackTelemetryKeys.slowStart(cause))
+    }
+
     // ---- multiview ----
 
     fun multiviewOpened() {
@@ -133,6 +140,7 @@ object PlaybackTelemetry {
     fun stall(kind: PlayKind, outcome: StallOutcome, ms: Long) { recorder?.stall(kind, outcome, ms) }
     fun teardown(engine: PlayEngine, durationMs: Long, failed: Boolean) { recorder?.teardown(engine, durationMs, failed) }
     fun fail(kind: PlayKind, engine: PlayEngine, reason: FailReason) { recorder?.fail(kind, engine, reason) }
+    fun slowStart(cause: SlowStartCause) { recorder?.slowStart(cause) }
     fun diagnosticExtras(extras: Map<String, Any>) { recorder?.diagnosticExtras(extras) }
     fun multiviewOpened() { recorder?.multiviewOpened() }
     fun multiviewTiles(tileCount: Int, playing: Int, failedTileIds: Set<Int>) {

@@ -35,6 +35,8 @@ internal object VodReportTrailPolicy {
         container: String,
         /** What the server answered the Media3 stack with (PlaybackResponseLedger); empty for libmpv, which fetches itself. */
         response: Map<String, String> = emptyMap(),
+        /** What the start has been waiting for (StreamStartLedger); empty for libmpv. */
+        start: Map<String, Any> = emptyMap(),
     ): Map<String, Any> = buildMap {
         put("engine", engine)
         put("phase", phase)
@@ -43,5 +45,6 @@ internal object VodReportTrailPolicy {
         httpStatus?.takeIf { it in 100..599 }?.let { put("http_status", it) }
         put("container", container)
         putAll(response)
+        putAll(start)
     }
 }
