@@ -572,7 +572,7 @@ val forkedMedia3Hashes = mapOf(
     "lib-decoder-av1-release.aar" to "9595be1114813e31032e300af513e7171c617869a9aea86cad186c6c4c8dcf78",
     "lib-decoder-mpegh-release.aar" to "fbb057f84d2e065b008416e44388bd1249cd64a649a50f61676186f2b177aaaa",
     "lib-decoder-iamf-release.aar" to "4ee0e15bcfdf5c0186ac5b00f1e13f4a0fbf85cc71bba2d7e57dcb39093be65c",
-    "lib-decoder-ffmpeg-release.aar" to "8fde3ac3d0269571e6df14bd5ea9606fbd8c87bd8f39a2a386031d3b3785fcef",
+    "lib-decoder-ffmpeg-release.aar" to "42626233ea5cfbf857fb469d42136e26b5ae4b8302e86e1139c1001369d58620",
 )
 
 // Sync 16 (2026-11-19) moved libmpv to the stock Maven artifact (io.github.abdallahmehiz:mpv-android-lib) and
